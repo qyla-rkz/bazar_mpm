@@ -65,7 +65,7 @@ CREATE TABLE `lokasi_bazar` (
   `bil_petak_mpm` int NOT NULL DEFAULT '0',
   `aktif` tinyint(1) NOT NULL DEFAULT '1',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `lokasi_bazar`
@@ -104,7 +104,7 @@ CREATE TABLE `maklumat` (
   `status` enum('Aktif','Tidak Aktif') NOT NULL DEFAULT 'Aktif',
   `tarikh_dicipta` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `tarikh_dikemaskini` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `maklumat`
@@ -152,7 +152,7 @@ CREATE TABLE `pengguna` (
   `peranan` enum('Admin','Super Admin') NOT NULL DEFAULT 'Admin',
   `status` enum('Aktif','Tidak Aktif') NOT NULL DEFAULT 'Aktif',
   `tarikh_dicipta` timestamp NULL DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `pengguna`
@@ -176,7 +176,7 @@ CREATE TABLE `permohonan_bazar` (
   `buku_suntikan_tifoid_pdf` varchar(255) DEFAULT NULL,
   `sijil_pengendali_makanan_pdf` varchar(255) DEFAULT NULL,
   `nama_penuh` varchar(255) NOT NULL,
-  `no_kp_pdf` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL,
+  `no_kp_pdf` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `alamat` text NOT NULL,
   `no_telefon` varchar(30) NOT NULL,
   `tifoid_status` enum('Ada','Tiada') NOT NULL,
@@ -187,7 +187,7 @@ CREATE TABLE `permohonan_bazar` (
   `kategori_jualan` varchar(100) NOT NULL,
   `jenis_kategori_jualan` text NOT NULL,
   `pengakuan` tinyint(1) NOT NULL DEFAULT '0',
-  `status` enum('Menunggu Semakan','Perlu Kemaskini','Kemaskini','Diluluskan','Ditolak') CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT 'Menunggu Semakan',
+  `status` enum('Menunggu Semakan','Perlu Kemaskini','Kemaskini','Diluluskan','Ditolak') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Menunggu Semakan',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `tarikh_kemaskini` datetime DEFAULT NULL,
   `tarikh_semakan` datetime DEFAULT NULL,
@@ -198,7 +198,7 @@ CREATE TABLE `permohonan_bazar` (
   `lokasi_id` int NOT NULL,
   `petak_ditolak_deduct` tinyint(1) NOT NULL DEFAULT '0',
   `tahun_bazar` year DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `permohonan_bazar`
@@ -224,7 +224,7 @@ CREATE TABLE `petak_tahunan` (
   `jumlah_petak` int UNSIGNED NOT NULL DEFAULT '0',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `petak_tahunan`
