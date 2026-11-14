@@ -1,0 +1,1875 @@
+<?php
+
+
+
+/* =========================================================
+   DATABASE
+========================================================= */
+
+require_once __DIR__ . '/../api/config.php';
+
+
+/* =========================================================
+   GET APPLICATION ID
+========================================================= */
+
+$id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
+if ($id <= 0) {
+
+    echo '
+        <div class="detail-error">
+
+            <i class="bi bi-exclamation-circle"></i>
+
+            <div>
+
+                <strong>Permohonan tidak sah.</strong>
+
+                <p>
+                    ID permohonan tidak dijumpai.
+                </p>
+
+            </div>
+
+        </div>
+    ';
+
+    return;
+}
+
+
+/* =========================================================
+   GET APPLICATION DATA
+========================================================= */
+
+$sql = "
+    SELECT
+
+        pb.id,
+        pb.gmail,
+        pb.username,
+
+        pb.ssm_pdf,
+        pb.buku_suntikan_tifoid_pdf,
+        pb.sijil_pengendali_makanan_pdf,
+        pb.no_kp_pdf,
+
+        pb.nama_penuh,
+        pb.alamat,
+        pb.no_telefon,
+
+        pb.lokasi_bazar,
+        pb.kategori_jualan,
+        pb.jenis_kategori_jualan,
+
+        pb.pengakuan,
+        pb.status,
+
+        pb.created_at,
+        pb.tarikh_kemaskini,
+        pb.tarikh_semakan,
+
+        pb.catatan_kemaskini,
+        pb.disemak_oleh,
+
+        pb.tahun_bazar,
+
+        p.id_staf AS semak_id_staf,
+        p.nama AS semak_nama,
+        p.jawatan AS semak_jawatan,
+        j.nama_jabatan AS semak_jabatan
+
+    FROM permohonan_bazar pb
+
+    LEFT JOIN pengguna p
+        ON pb.disemak_oleh = p.id_staf
+
+    LEFT JOIN jabatan j
+        ON p.id_jabatan = j.id_jabatan
+
+    WHERE pb.id = ?
+    AND pb.status = 'Diluluskan'
+
+    LIMIT 1
+";
+
+
+$stmt = mysqli_prepare($conn, $sql);
+
+if (!$stmt) {
+
+    echo '
+        <div class="detail-error">
+
+            <i class="bi bi-exclamation-circle"></i>
+
+            <div>
+
+                <strong>Ralat sistem.</strong>
+
+                <p>
+                    Permohonan tidak dapat diproses.
+                </p>
+
+            </div>
+
+        </div>
+    ';
+
+    return;
+}
+
+
+mysqli_stmt_bind_param(
+    $stmt,
+    "i",
+    $id
+);
+
+mysqli_stmt_execute($stmt);
+
+$result = mysqli_stmt_get_result($stmt);
+
+$permohonan = mysqli_fetch_assoc($result);
+
+mysqli_stmt_close($stmt);
+
+
+/* =========================================================
+   CHECK APPLICATION
+========================================================= */
+
+if (!$permohonan) {
+
+    echo '
+        <div class="detail-error">
+
+            <i class="bi bi-file-earmark-x"></i>
+
+            <div>
+
+                <strong>Permohonan tidak dijumpai.</strong>
+
+                <p>
+                    Rekod permohonan yang diluluskan ini mungkin
+                    telah dipadam atau tidak wujud.
+                </p>
+
+            </div>
+
+        </div>
+    ';
+
+    return;
+}
+
+
+/* =========================================================
+   HELPER FUNCTIONS
+========================================================= */
+
+function detailValue($value)
+{
+    if (
+        $value === null ||
+        trim((string)$value) === ''
+    ) {
+
+        return '<span class="not-available">-</span>';
+    }
+
+    return htmlspecialchars(
+        (string)$value,
+        ENT_QUOTES,
+        'UTF-8'
+    );
+}
+
+
+/* =========================================================
+   FORMAT DATE
+========================================================= */
+
+function detailDate($value)
+{
+    if (
+        empty($value) ||
+        $value === '0000-00-00' ||
+        $value === '0000-00-00 00:00:00'
+    ) {
+
+        return '<span class="not-available">-</span>';
+    }
+
+    $timestamp = strtotime($value);
+
+    if ($timestamp === false) {
+
+        return detailValue($value);
+    }
+
+    return date(
+        'd/m/Y H:i',
+        $timestamp
+    );
+}
+
+
+/* =========================================================
+   DOCUMENT LINK FUNCTION
+========================================================= */
+
+function documentLink($file, $label, $username)
+{
+
+    if (empty($file)) {
+
+        return '
+            <div class="document-empty">
+
+                <i class="bi bi-file-earmark-x"></i>
+
+                <span>Tiada dokumen</span>
+
+            </div>
+        ';
+    }
+
+
+    /*
+     * Bersihkan username
+     * Sama seperti folder semasa upload
+     */
+
+    $safeUsername = preg_replace(
+        '/[^A-Za-z0-9_\-]/',
+        '_',
+        $username
+    );
+
+
+    /*
+     * Ambil nama fail sahaja
+     */
+
+    $fileName = basename($file);
+
+
+    /*
+     * Laluan fail sebenar
+     */
+
+    $fileUrl =
+        '../uploads/permohonan/' .
+        $safeUsername .
+        '/' .
+        $fileName;
+
+
+    return '
+        <a
+            href="' .
+        htmlspecialchars(
+            $fileUrl,
+            ENT_QUOTES,
+            'UTF-8'
+        ) .
+        '"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="document-btn">
+
+            <i class="bi bi-file-earmark-pdf"></i>
+
+            <span>' .
+        htmlspecialchars(
+            $label,
+            ENT_QUOTES,
+            'UTF-8'
+        ) .
+        '</span>
+
+            <i class="bi bi-box-arrow-up-right document-arrow"></i>
+
+        </a>
+    ';
+}
+
+
+/* =========================================================
+   DATA
+========================================================= */
+
+$nama_penuh =
+    $permohonan['nama_penuh'] ?? '';
+
+$gmail =
+    $permohonan['gmail'] ?? '';
+
+$username =
+    $permohonan['username'] ?? '';
+
+$no_telefon =
+    $permohonan['no_telefon'] ?? '';
+
+$alamat =
+    $permohonan['alamat'] ?? '';
+
+
+$lokasi_bazar =
+    $permohonan['lokasi_bazar'] ?? '';
+
+$kategori_jualan =
+    $permohonan['kategori_jualan'] ?? '';
+
+$jenis_kategori_jualan =
+    $permohonan['jenis_kategori_jualan'] ?? '';
+
+
+$created_at =
+    $permohonan['created_at'] ?? '';
+
+$tarikh_kemaskini =
+    $permohonan['tarikh_kemaskini'] ?? '';
+
+$tarikh_semakan =
+    $permohonan['tarikh_semakan'] ?? '';
+
+$catatan_kemaskini =
+    $permohonan['catatan_kemaskini'] ?? '';
+
+$disemak_oleh =
+    $permohonan['disemak_oleh'] ?? '';
+
+$tahun_bazar =
+    $permohonan['tahun_bazar'] ?? '';
+
+
+$semak_nama =
+    $permohonan['semak_nama'] ?? '';
+
+$semak_id_staf =
+    $permohonan['semak_id_staf'] ?? '';
+
+$semak_jawatan =
+    $permohonan['semak_jawatan'] ?? '';
+
+$semak_jabatan =
+    $permohonan['semak_jabatan'] ?? '';
+
+
+$ssm_pdf =
+    $permohonan['ssm_pdf'] ?? '';
+
+$no_kp_pdf =
+    $permohonan['no_kp_pdf'] ?? '';
+
+$buku_tifoid_pdf =
+    $permohonan['buku_suntikan_tifoid_pdf'] ?? '';
+
+$sijil_makanan_pdf =
+    $permohonan['sijil_pengendali_makanan_pdf'] ?? '';
+
+?>
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0">
+
+    <title>
+        Dashboard | Sistem Pengurusan Bazar Ramadan
+    </title>
+
+    <!-- =====================================================
+         BOOTSTRAP 5
+    ====================================================== -->
+
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet">
+
+    <!-- =====================================================
+         BOOTSTRAP ICONS
+    ====================================================== -->
+
+    <link
+        rel="stylesheet"
+        href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+
+    <style>
+        /* =========================================================
+   DETAIL PAGE
+========================================================= */
+
+        .detail-page {
+            width: 210mm;
+            max-width: 100%;
+            margin: 0 auto;
+            padding: 12mm;
+            box-sizing: border-box;
+            background: #FFFFFF;
+            color: #263B3A;
+
+            border: 1px solid #333333;
+            height: auto;
+            min-height: 0;
+        }
+
+
+        /* =========================================================
+   TOP
+========================================================= */
+
+        .detail-top {
+
+            display: flex;
+
+            align-items: center;
+
+            justify-content: space-between;
+
+            margin-bottom: 20px;
+        }
+
+
+        .detail-back {
+
+            display: inline-flex;
+
+            align-items: center;
+
+            gap: 7px;
+
+            color: #657572;
+
+            text-decoration: none;
+
+            font-size: 13px;
+
+            font-weight: 600;
+        }
+
+
+        .detail-back:hover {
+
+            color: #2F8178;
+        }
+
+
+        .detail-back i {
+
+            font-size: 15px;
+        }
+
+
+        .detail-title-area {
+
+            text-align: right;
+        }
+
+
+        .detail-title-area h2 {
+
+            margin: 0;
+
+            color: #263B3A;
+
+            font-size: 22px;
+
+            font-weight: 700;
+
+            line-height: 1.3;
+        }
+
+
+        .detail-title-area p {
+
+            margin: 4px 0 0;
+
+            color: #899592;
+
+            font-size: 12px;
+        }
+
+
+        /* =========================================================
+   STATUS
+========================================================= */
+
+        .current-status {
+
+            display: flex;
+
+            align-items: center;
+
+            padding: 13px 16px;
+
+            margin-bottom: 14px;
+
+            background: #FFFFFF;
+
+            border: 1px solid #E2E9E7;
+
+            border-radius: 9px;
+        }
+
+
+        .current-status-left {
+
+            display: flex;
+
+            align-items: center;
+
+            gap: 11px;
+        }
+
+
+        .current-status-icon {
+
+            width: 34px;
+
+            height: 34px;
+
+            display: flex;
+
+            align-items: center;
+
+            justify-content: center;
+
+            border-radius: 7px;
+
+            background: #EAF5EE;
+
+            color: #33764F;
+
+            font-size: 16px;
+        }
+
+
+        .current-status-title {
+
+            margin-bottom: 4px;
+
+            color: #7C8986;
+
+            font-size: 11px;
+
+            font-weight: 600;
+        }
+
+
+        .status-badge {
+
+            display: inline-flex;
+
+            align-items: center;
+
+            min-height: 25px;
+
+            padding: 4px 10px;
+
+            border-radius: 5px;
+
+            font-size: 12px;
+
+            font-weight: 700;
+
+            background: #EAF5EE;
+
+            color: #33764F;
+        }
+
+
+        /* =========================================================
+   DETAIL CARD
+========================================================= */
+
+        .detail-card,
+        .review-card {
+
+            background: #FFFFFF;
+
+            border: 1px solid #E1E8E6;
+
+            border-radius: 9px;
+
+            margin-bottom: 14px;
+
+            overflow: hidden;
+        }
+
+
+        /* =========================================================
+   CARD HEADER
+========================================================= */
+
+        .detail-card-header {
+
+            display: flex;
+
+            align-items: center;
+
+            gap: 9px;
+
+            height: 48px;
+
+            padding: 0 16px;
+
+            background: #FAFCFB;
+
+            border-bottom: 1px solid #E8EEEC;
+        }
+
+
+        .detail-card-header i {
+
+            width: 27px;
+
+            height: 27px;
+
+            display: flex;
+
+            align-items: center;
+
+            justify-content: center;
+
+            border-radius: 6px;
+
+            background: #EDF5F3;
+
+            color: #2F8178;
+
+            font-size: 14px;
+        }
+
+
+        .detail-card-header h3 {
+
+            margin: 0;
+
+            color: #30413F;
+
+            font-size: 13.5px;
+
+            font-weight: 700;
+        }
+
+
+        /* =========================================================
+   CARD BODY
+========================================================= */
+
+        .detail-card-body {
+
+            padding: 4px 16px 6px;
+        }
+
+
+        /* =========================================================
+   INFORMATION
+========================================================= */
+
+        .info-grid {
+
+            width: 100%;
+        }
+
+
+        .info-item {
+
+            display: grid;
+
+            grid-template-columns: 180px minmax(0, 1fr);
+
+            align-items: start;
+
+            min-height: 42px;
+
+            padding: 9px 0;
+
+            border-bottom: 1px solid #EEF2F1;
+        }
+
+
+        .info-item:last-child {
+
+            border-bottom: none;
+        }
+
+
+        .info-item.full {
+
+            grid-column: auto;
+        }
+
+
+        /* =========================================================
+   LABEL
+========================================================= */
+
+        .info-label {
+
+            padding-right: 20px;
+
+            color: #71817E;
+
+            font-size: 12px;
+
+            font-weight: 600;
+
+            line-height: 1.5;
+        }
+
+
+        /* =========================================================
+   VALUE
+========================================================= */
+
+        .info-value {
+
+            min-width: 0;
+
+            color: #293A37;
+
+            font-size: 13px;
+
+            font-weight: 500;
+
+            line-height: 1.5;
+
+            overflow-wrap: anywhere;
+        }
+
+
+        /* =========================================================
+   EMPTY
+========================================================= */
+
+        .not-available {
+
+            color: #A5AEAC;
+
+            font-weight: 400;
+        }
+
+
+        /* =========================================================
+   DOCUMENTS
+========================================================= */
+
+        .document-list {
+
+            display: grid;
+
+            grid-template-columns: repeat(4, 1fr);
+
+            gap: 10px;
+
+            padding: 12px 0 14px;
+        }
+
+
+        .document-btn {
+
+            min-width: 0;
+
+            display: flex;
+
+            align-items: center;
+
+            gap: 8px;
+
+            height: 44px;
+
+            padding: 0 10px;
+
+            background: #FAFCFB;
+
+            border: 1px solid #E1E8E6;
+
+            border-radius: 7px;
+
+            color: #40514E;
+
+            text-decoration: none;
+
+            font-size: 11.5px;
+
+            font-weight: 600;
+
+            transition: 0.15s ease;
+        }
+
+
+        .document-btn:hover {
+
+            background: #F3F9F7;
+
+            border-color: #BFD9D4;
+
+            color: #2F8178;
+        }
+
+
+        .document-btn>i:first-child {
+
+            width: 26px;
+
+            height: 26px;
+
+            display: flex;
+
+            align-items: center;
+
+            justify-content: center;
+
+            flex-shrink: 0;
+
+            border-radius: 6px;
+
+            background: #FBEFEF;
+
+            color: #C05B5B;
+
+            font-size: 14px;
+        }
+
+
+        .document-btn span {
+
+            min-width: 0;
+
+            overflow: hidden;
+
+            text-overflow: ellipsis;
+
+            white-space: nowrap;
+        }
+
+
+        .document-arrow {
+
+            margin-left: auto;
+
+            flex-shrink: 0;
+
+            color: #9AA5A3 !important;
+
+            font-size: 11px !important;
+        }
+
+
+        .document-btn:hover .document-arrow {
+
+            color: #2F8178 !important;
+        }
+
+
+        /* =========================================================
+   EMPTY DOCUMENT
+========================================================= */
+
+        .document-empty {
+
+            display: flex;
+
+            align-items: center;
+
+            gap: 8px;
+
+            height: 44px;
+
+            padding: 0 10px;
+
+            background: #FCFDFD;
+
+            border: 1px dashed #DCE4E2;
+
+            border-radius: 7px;
+
+            color: #9AA5A3;
+
+            font-size: 11.5px;
+        }
+
+
+        .document-empty i {
+
+            font-size: 14px;
+        }
+
+
+        /* =========================================================
+   REVIEW CARD
+========================================================= */
+
+        .review-card {
+
+            margin-bottom: 0;
+        }
+
+
+        .review-body {
+
+            padding: 15px 16px;
+        }
+
+
+        .review-description {
+
+            margin: 0 0 13px;
+
+            color: #788683;
+
+            font-size: 12.5px;
+
+            line-height: 1.5;
+        }
+
+
+        /* =========================================================
+   REVIEW INFORMATION
+========================================================= */
+
+        .previous-review {
+
+            display: grid;
+
+            grid-template-columns: repeat(2, 1fr);
+
+            gap: 10px;
+
+            margin-bottom: 0;
+        }
+
+
+        .previous-review-item {
+
+            display: flex;
+
+            align-items: center;
+
+            gap: 10px;
+
+            padding: 11px 13px;
+
+            background: #FAFCFB;
+
+            border: 1px solid #E3EAE8;
+
+            border-radius: 8px;
+        }
+
+
+        .previous-review-icon {
+
+            width: 31px;
+
+            height: 31px;
+
+            display: flex;
+
+            align-items: center;
+
+            justify-content: center;
+
+            flex-shrink: 0;
+
+            background: #EDF5F3;
+
+            color: #2F8178;
+
+            border-radius: 7px;
+
+            font-size: 14px;
+        }
+
+
+        .previous-review-label {
+
+            margin-bottom: 3px;
+
+            color: #7C8986;
+
+            font-size: 10.5px;
+
+            font-weight: 600;
+        }
+
+
+        .previous-review-value {
+
+            color: #30413F;
+
+            font-size: 12px;
+
+            font-weight: 600;
+
+            line-height: 1.5;
+        }
+
+
+        /* =========================================================
+   CATATAN
+========================================================= */
+
+        .review-note {
+
+            margin-top: 10px;
+
+            padding: 11px 13px;
+
+            background: #FAFCFB;
+
+            border: 1px solid #E3EAE8;
+
+            border-radius: 8px;
+        }
+
+
+        .review-note-label {
+
+            margin-bottom: 5px;
+
+            color: #7C8986;
+
+            font-size: 10.5px;
+
+            font-weight: 600;
+        }
+
+
+        .review-note-value {
+
+            color: #30413F;
+
+            font-size: 12px;
+
+            line-height: 1.5;
+        }
+
+
+        /* =========================================================
+   ERROR
+========================================================= */
+
+        .detail-error {
+
+            display: flex;
+
+            align-items: flex-start;
+
+            gap: 12px;
+
+            padding: 17px;
+
+            background: #FFFFFF;
+
+            border: 1px solid #E2E9E7;
+
+            border-radius: 9px;
+
+            color: #985555;
+        }
+
+
+        .detail-error>i {
+
+            flex-shrink: 0;
+
+            font-size: 19px;
+        }
+
+
+        .detail-error strong {
+
+            display: block;
+
+            margin-bottom: 3px;
+
+            color: #7F4848;
+
+            font-size: 13.5px;
+        }
+
+
+        .detail-error p {
+
+            margin: 0;
+
+            color: #7D8987;
+
+            font-size: 12.5px;
+
+            line-height: 1.5;
+        }
+
+
+        /* =========================================================
+   TABLET
+========================================================= */
+
+        @media (max-width: 900px) {
+
+            .document-list {
+
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+        }
+
+
+        /* =========================================================
+   MOBILE
+========================================================= */
+
+        @media (max-width: 700px) {
+
+            .detail-top {
+
+                align-items: flex-start;
+
+                gap: 10px;
+            }
+
+
+            .detail-title-area {
+
+                text-align: left;
+            }
+
+
+            .detail-title-area h2 {
+
+                font-size: 20px;
+            }
+
+
+            .document-list {
+
+                grid-template-columns: 1fr;
+            }
+
+
+            .previous-review {
+
+                grid-template-columns: 1fr;
+            }
+
+        }
+
+
+        /* =========================================================
+   SMALL MOBILE
+========================================================= */
+
+        @media (max-width: 500px) {
+
+            .detail-top {
+
+                flex-direction: column;
+            }
+
+
+            .detail-title-area {
+
+                width: 100%;
+            }
+
+
+            .current-status {
+
+                padding: 12px;
+            }
+
+
+            .detail-card-header {
+
+                padding: 0 13px;
+            }
+
+
+            .detail-card-body,
+            .review-body {
+
+                padding-left: 13px;
+
+                padding-right: 13px;
+            }
+
+
+            .info-item {
+
+                grid-template-columns: 105px minmax(0, 1fr);
+
+                column-gap: 10px;
+            }
+
+        }
+
+
+
+        .borang-header {
+            width: 100%;
+            color: #263B3A;
+        }
+
+        /* 第一行：Logo + MPM */
+        .borang-identity {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+        }
+
+        .borang-logo {
+            flex: 0 0 100px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .borang-logo img {
+            display: block;
+            width: 100px;
+            height: auto;
+            object-fit: contain;
+        }
+
+        .borang-identity-info {
+            text-align: left;
+        }
+
+        .borang-identity-info h2 {
+            margin: 0 0 5px;
+            font-size: 18px;
+            font-weight: 800;
+            letter-spacing: 0.4px;
+        }
+
+        .borang-identity-info p {
+            margin: 0;
+            font-size: 11px;
+            color: #555;
+        }
+
+        /* 第二行：独立的 Borang 标题 */
+        .borang-main-title {
+            margin-top: 0;
+            text-align: center;
+            padding: 14px 8px 18px;
+            margin-bottom: 10px;
+        }
+
+        .borang-main-title div:first-child {
+            font-size: 17px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+        }
+
+        .borang-main-title div:last-child {
+            font-size: 18px;
+            font-weight: 900;
+            letter-spacing: 1.5px;
+        }
+
+        .borang-header-line {
+            border-bottom: 2px solid #263B3A;
+            margin-bottom: 18px;
+        }
+    </style>
+
+
+    <div class="detail-page">
+
+
+        <!-- =====================================================
+         TOP
+    ====================================================== -->
+
+
+        <!-- HEADER RASMI MPM -->
+
+
+        <div class="borang-header">
+
+            <!-- 第一行：Logo + MPM 名称 -->
+            <div class="borang-identity">
+                <div class="borang-logo">
+                    <img src="../assets/images/logo.png" alt="Logo Majlis Perbandaran Muar">
+                </div>
+
+                <div class="borang-identity-info">
+                    <h2>MAJLIS PERBANDARAN MUAR</h2>
+                    <p>Jalan Pintasan Muar, 84000 Muar, Johor</p>
+                </div>
+            </div>
+
+            <!-- 第二行：Borang 标题 -->
+            <div class="borang-main-title">
+                <div>BORANG BUTIRAN PERMOHONAN BAZAR RAMADAN</div>
+            </div>
+
+        </div>
+
+        <div class="borang-header-line"></div>
+
+
+
+        <div class="detail-title-area">
+
+            <h2>
+                Butiran Permohonan
+            </h2>
+
+            <p>
+
+                No. Rujukan:
+                BZ/<?php echo date('y'); ?>/<?php echo str_pad(
+                                                (int)$permohonan['id'],
+                                                4,
+                                                '0',
+                                                STR_PAD_LEFT
+                                            ); ?>
+
+            </p>
+            <br>
+        </div>
+
+
+
+        <!-- =====================================================
+         MAKLUMAT PEMOHON
+    ====================================================== -->
+
+        <div class="detail-card">
+
+            <div class="detail-card-header">
+
+                <i class="bi bi-person"></i>
+
+                <h3>
+                    Maklumat Pemohon
+                </h3>
+
+            </div>
+
+
+            <div class="detail-card-body">
+
+                <div class="info-grid">
+
+
+                    <div class="info-item">
+
+                        <div class="info-label">
+                            Nama Penuh
+                        </div>
+
+                        <div class="info-value">
+
+                            <?php
+                            echo detailValue(
+                                $nama_penuh
+                            );
+                            ?>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="info-item">
+
+                        <div class="info-label">
+                            Username
+                        </div>
+
+                        <div class="info-value">
+
+                            <?php
+                            echo detailValue(
+                                $username
+                            );
+                            ?>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="info-item">
+
+                        <div class="info-label">
+                            No. Telefon
+                        </div>
+
+                        <div class="info-value">
+
+                            <?php
+                            echo detailValue(
+                                $no_telefon
+                            );
+                            ?>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="info-item">
+
+                        <div class="info-label">
+                            Gmail
+                        </div>
+
+                        <div class="info-value">
+
+                            <?php
+                            echo detailValue(
+                                $gmail
+                            );
+                            ?>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="info-item full">
+
+                        <div class="info-label">
+                            Alamat
+                        </div>
+
+                        <div class="info-value">
+
+                            <?php
+                            echo detailValue(
+                                $alamat
+                            );
+                            ?>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="info-item">
+
+                        <div class="info-label">
+                            Tarikh Permohonan
+                        </div>
+
+                        <div class="info-value">
+
+                            <?php
+                            echo detailDate(
+                                $created_at
+                            );
+                            ?>
+
+                        </div>
+
+                    </div>
+
+
+                    <?php if (
+                        !empty($tarikh_kemaskini) &&
+                        $tarikh_kemaskini !== '0000-00-00' &&
+                        $tarikh_kemaskini !== '0000-00-00 00:00:00'
+                    ): ?>
+
+                        <div class="info-item">
+
+                            <div class="info-label">
+                                Tarikh Kemaskini
+                            </div>
+
+                            <div class="info-value">
+                                <?= detailDate($tarikh_kemaskini) ?>
+                            </div>
+
+                        </div>
+
+                    <?php endif; ?>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- =====================================================
+         MAKLUMAT PERNIAGAAN
+    ====================================================== -->
+
+        <div class="detail-card">
+
+            <div class="detail-card-header">
+
+                <i class="bi bi-shop"></i>
+
+                <h3>
+                    Maklumat Perniagaan
+                </h3>
+
+            </div>
+
+
+            <div class="detail-card-body">
+
+                <div class="info-grid">
+
+
+                    <div class="info-item">
+
+                        <div class="info-label">
+                            Lokasi Bazar
+                        </div>
+
+                        <div class="info-value">
+
+                            <?php
+                            echo detailValue(
+                                $lokasi_bazar
+                            );
+                            ?>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="info-item">
+
+                        <div class="info-label">
+                            Kategori Jualan
+                        </div>
+
+                        <div class="info-value">
+
+                            <?php
+                            echo detailValue(
+                                $kategori_jualan
+                            );
+                            ?>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="info-item full">
+
+                        <div class="info-label">
+                            Jenis Kategori / Produk
+                        </div>
+
+                        <div class="info-value">
+
+                            <?php
+                            echo detailValue(
+                                $jenis_kategori_jualan
+                            );
+                            ?>
+
+                        </div>
+
+                    </div>
+
+
+                    <?php if (!empty($tahun_bazar)): ?>
+
+                        <div class="info-item">
+
+                            <div class="info-label">
+                                Tahun Bazar
+                            </div>
+
+                            <div class="info-value">
+
+                                <?php
+                                echo detailValue(
+                                    $tahun_bazar
+                                );
+                                ?>
+
+                            </div>
+
+                        </div>
+
+                    <?php endif; ?>
+
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- =====================================================
+         DOKUMEN
+    ====================================================== -->
+
+        <div class="detail-card">
+
+            <div class="detail-card-header">
+
+                <i class="bi bi-file-earmark-pdf"></i>
+
+                <h3>
+                    Dokumen Sokongan
+                </h3>
+
+            </div>
+
+
+            <div class="detail-card-body">
+
+                <div class="document-list">
+
+
+                    <?php
+
+                    /*
+                 * MyKad
+                 * Hanya papar "Lihat Dokumen"
+                 */
+
+                    echo documentLink(
+                        $no_kp_pdf,
+                        'Lihat Dokumen',
+                        $username
+                    );
+
+                    ?>
+
+
+                    <?php
+
+                    echo documentLink(
+                        $ssm_pdf,
+                        'Salinan SSM',
+                        $username
+                    );
+
+                    ?>
+
+
+                    <?php
+
+                    echo documentLink(
+                        $buku_tifoid_pdf,
+                        'Buku Suntikan Tifoid',
+                        $username
+                    );
+
+                    ?>
+
+
+                    <?php
+
+                    echo documentLink(
+                        $sijil_makanan_pdf,
+                        'Sijil Pengendali Makanan',
+                        $username
+                    );
+
+                    ?>
+
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- =====================================================
+         MAKLUMAT SEMAKAN
+    ====================================================== -->
+
+        <div class="review-card">
+
+            <div class="detail-card-header">
+
+                <i class="bi bi-check2-square"></i>
+
+                <h3>
+                    Maklumat Semakan
+                </h3>
+
+            </div>
+
+
+            <div class="review-body">
+
+
+                <p class="review-description">
+
+                    Maklumat pegawai yang membuat semakan
+                    terhadap permohonan ini.
+
+                </p>
+
+
+                <div class="previous-review">
+
+                    <!-- NAMA PEGAWAI -->
+                    <div class="previous-review-item">
+                        <div class="previous-review-icon">
+                            <i class="bi bi-person-check"></i>
+                        </div>
+
+                        <div>
+                            <div class="previous-review-label">
+                                Nama Pegawai
+                            </div>
+
+                            <div class="previous-review-value">
+                                <?= detailValue($semak_nama) ?>
+
+                                <?php if (!empty($semak_jawatan)): ?>
+                                    <span class="pegawai-jawatan">
+                                        (<?= htmlspecialchars($semak_jawatan) ?>)
+                                    </span>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- JABATAN -->
+
+                    <div class="previous-review-item">
+
+                        <div class="previous-review-icon">
+
+                            <i class="bi bi-building"></i>
+
+                        </div>
+
+
+                        <div>
+
+                            <div class="previous-review-label">
+                                Jabatan
+                            </div>
+
+
+                            <div class="previous-review-value">
+
+                                <?php
+                                echo detailValue(
+                                    $semak_jabatan
+                                );
+                                ?>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+
+
+
+                    <!-- ID STAF -->
+
+                    <div class="previous-review-item">
+
+                        <div class="previous-review-icon">
+
+                            <i class="bi bi-person-badge"></i>
+
+                        </div>
+
+
+                        <div>
+
+                            <div class="previous-review-label">
+                                ID Staf
+                            </div>
+
+
+                            <div class="previous-review-value">
+
+                                <?php
+                                echo detailValue(
+                                    $semak_id_staf
+                                );
+                                ?>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- TARIKH SEMAKAN -->
+
+                    <div class="previous-review-item">
+
+                        <div class="previous-review-icon">
+
+                            <i class="bi bi-calendar-check"></i>
+
+                        </div>
+
+
+                        <div>
+
+                            <div class="previous-review-label">
+                                Tarikh Semakan
+                            </div>
+
+
+                            <div class="previous-review-value">
+
+                                <?php
+                                echo detailDate(
+                                    $tarikh_semakan
+                                );
+                                ?>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <!-- CATATAN -->
+
+                <!-- CATATAN -->
+                <?php if (!empty(trim($catatan_kemaskini ?? ''))): ?>
+
+                    <div class="review-note">
+                        <div class="review-note-label">
+                            CATATAN SEMAKAN TERDAHULU
+                        </div>
+
+                        <div class="review-note-value">
+                            <?= nl2br(htmlspecialchars($catatan_kemaskini)) ?>
+                        </div>
+                    </div>
+
+                <?php endif; ?>
+
+            </div>
+
+        </div>
+
+
+    </div>
+</head>

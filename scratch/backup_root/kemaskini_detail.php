@@ -1,0 +1,2272 @@
+<?php
+
+require_once 'config.php';
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+
+/* =========================================================
+   CHECK LOGIN
+========================================================= */
+
+if (!isset($_SESSION['google_email'])) {
+    header('Location: google_login.php?redirect=kemaskini.php');
+    exit;
+}
+
+
+/* =========================================================
+   GOOGLE ACCOUNT
+========================================================= */
+
+$gmail = $_SESSION['google_email'] ?? '';
+$username = $_SESSION['google_name'] ?? '';
+
+
+/* =========================================================
+   MESSAGE
+========================================================= */
+
+$successMessage = $_SESSION['success'] ?? '';
+$errorMessage = $_SESSION['error'] ?? '';
+
+unset($_SESSION['success']);
+unset($_SESSION['error']);
+
+
+/* =========================================================
+   GET APPLICATION
+========================================================= */
+
+$application = null;
+
+$stmt = $conn->prepare("
+    SELECT *
+    FROM permohonan_bazar
+    WHERE gmail = ?
+      AND status = 'Perlu Kemaskini'
+    ORDER BY id DESC
+    LIMIT 1
+");
+
+if (!$stmt) {
+    die('Database error: ' . $conn->error);
+}
+
+$stmt->bind_param("s", $gmail);
+$stmt->execute();
+
+$result = $stmt->get_result();
+
+if ($result->num_rows > 0) {
+    $application = $result->fetch_assoc();
+}
+
+$stmt->close();
+
+
+/* =========================================================
+   CHECK APPLICATION
+========================================================= */
+
+if (!$application) {
+    $noApplication = true;
+}
+
+
+/* =========================================================
+   APPLICATION ID
+========================================================= */
+
+$applicationId =
+    (int)$application['id'];
+
+
+/* =========================================================
+   FORM VALUES
+========================================================= */
+
+$nama_penuh =
+    $application['nama_penuh'] ?? '';
+
+$alamat =
+    $application['alamat'] ?? '';
+
+$no_telefon =
+    $application['no_telefon'] ?? '';
+
+$lokasi_bazar =
+    $application['lokasi_bazar'] ?? '';
+
+$kategori_jualan =
+    $application['kategori_jualan'] ?? '';
+
+$jenis_kategori_jualan =
+    $application['jenis_kategori_jualan'] ?? '';
+
+$lokasi_id =
+    (int)($application['lokasi_id'] ?? 0);
+
+$pengakuan = false;
+
+/* =========================================================
+   CURRENT FILES
+========================================================= */
+
+$noKpPdf =
+    $application['no_kp_pdf'] ?? '';
+
+$ssmPdf =
+    $application['ssm_pdf'] ?? '';
+
+$tifoidPdf =
+    $application['buku_suntikan_tifoid_pdf'] ?? '';
+
+$foodCertificatePdf =
+    $application['sijil_pengendali_makanan_pdf'] ?? '';
+
+
+/* =========================================================
+   RESOLVE EXISTING PDF URL
+========================================================= */
+
+$safeUsername = preg_replace(
+    '/[^A-Za-z0-9_-]/',
+    '_',
+    trim($username)
+);
+
+$getPdfUrl = function ($filePath) use ($safeUsername) {
+
+    if (empty($filePath)) {
+        return '';
+    }
+
+    $filePath = str_replace('\\', '/', trim($filePath));
+    $fileName = basename($filePath);
+
+    // 防止不安全的文件路径
+    if (
+        $fileName === '' ||
+        $fileName === '.' ||
+        $fileName === '..'
+    ) {
+        return '';
+    }
+
+    // 检查数据库原本保存的路径
+    $candidates = [];
+
+    if (
+        strpos($filePath, 'upload/permohonan/') === 0 &&
+        strpos($filePath, '..') === false
+    ) {
+        $candidates[] = $filePath;
+    }
+
+    // 同时检查 username 文件夹
+    $candidates[] =
+        'upload/permohonan/' .
+        $safeUsername . '/' .
+        $fileName;
+
+    foreach (array_unique($candidates) as $candidate) {
+
+        $fullPath = __DIR__ . '/' . $candidate;
+
+        if (is_file($fullPath)) {
+
+            return '/bazar/' .
+                implode(
+                    '/',
+                    array_map(
+                        'rawurlencode',
+                        explode('/', $candidate)
+                    )
+                );
+        }
+    }
+
+    return '';
+};
+
+$noKpPdfUrl = $getPdfUrl($noKpPdf);
+$ssmPdfUrl = $getPdfUrl($ssmPdf);
+$tifoidPdfUrl = $getPdfUrl($tifoidPdf);
+$foodCertificatePdfUrl = $getPdfUrl($foodCertificatePdf);
+
+/* =========================================================
+   LOKASI LIST
+========================================================= */
+
+$lokasiList = [];
+
+$lokasiQuery = $conn->query("
+    SELECT id, nama_lokasi, bil_petak_mpm
+    FROM lokasi_bazar
+    WHERE aktif = 1
+    ORDER BY nama_lokasi ASC
+");
+
+if ($lokasiQuery) {
+
+    while ($row = $lokasiQuery->fetch_assoc()) {
+
+        $lokasiList[] = $row;
+    }
+}
+
+
+/* =========================================================
+   SUBMIT KEMASKINI
+========================================================= */
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+
+    $nama_penuh =
+        trim($_POST['nama_penuh'] ?? '');
+
+    $alamat =
+        trim($_POST['alamat'] ?? '');
+
+    $no_telefon =
+        trim($_POST['no_telefon'] ?? '');
+
+    $lokasi_id =
+        (int)($_POST['lokasi_id'] ?? 0);
+
+    $kategori_jualan =
+        trim($_POST['kategori_jualan'] ?? '');
+
+    $jenis_kategori_jualan =
+        trim($_POST['jenis_kategori_jualan'] ?? '');
+
+    $pengakuan =
+        isset($_POST['pengakuan']);
+
+
+    /* =====================================================
+       REQUIRED FIELD
+    ===================================================== */
+
+    if (
+        $nama_penuh === '' ||
+        $alamat === '' ||
+        $no_telefon === '' ||
+        $lokasi_id <= 0 ||
+        $kategori_jualan === '' ||
+        $jenis_kategori_jualan === ''
+    ) {
+
+        $errorMessage =
+            'Sila lengkapkan semua maklumat yang diperlukan.';
+    } elseif (!$pengakuan) {
+
+        $errorMessage =
+            'Sila tandakan pengakuan sebelum menghantar kemaskini.';
+    } else {
+
+
+        /* =================================================
+           GET LOCATION NAME
+        ================================================= */
+
+        $lokasi_bazar = '';
+
+        $lokasiStmt = $conn->prepare("
+            SELECT nama_lokasi
+            FROM lokasi_bazar
+            WHERE id = ?
+              AND aktif = 1
+            LIMIT 1
+        ");
+
+        if ($lokasiStmt) {
+
+            $lokasiStmt->bind_param(
+                "i",
+                $lokasi_id
+            );
+
+            $lokasiStmt->execute();
+
+            $lokasiResult =
+                $lokasiStmt->get_result();
+
+            if ($lokasiRow =
+                $lokasiResult->fetch_assoc()
+            ) {
+
+                $lokasi_bazar =
+                    $lokasiRow['nama_lokasi'];
+            }
+
+            $lokasiStmt->close();
+        }
+
+
+        /* =================================================
+           VALIDATE LOCATION
+        ================================================= */
+
+        if ($lokasi_bazar === '') {
+
+            $errorMessage =
+                'Lokasi bazar yang dipilih tidak sah.';
+        }
+
+
+
+
+        $fileFields = [
+
+            'no_kp_pdf' => [
+                'label' => 'Salinan MyKad',
+                'current' => $noKpPdf
+            ],
+
+            'ssm_pdf' => [
+                'label' => 'Salinan SSM Lengkap',
+                'current' => $ssmPdf
+            ],
+
+            'buku_suntikan_tifoid_pdf' => [
+                'label' => 'Buku Suntikan Tifoid',
+                'current' => $tifoidPdf
+            ],
+
+            'sijil_pengendali_makanan_pdf' => [
+                'label' => 'Sijil Pengendali Makanan',
+                'current' => $foodCertificatePdf
+            ]
+        ];
+
+
+        /* =================================================
+           UPLOAD DIRECTORY
+        ================================================= */
+
+        $safeUsername = preg_replace(
+            '/[^A-Za-z0-9_\-]/',
+            '_',
+            $username
+        );
+
+        $uploadDir =
+            __DIR__ . '/upload/permohonan/' .
+            $safeUsername . '/';
+
+        if (!is_dir($uploadDir)) {
+            mkdir($uploadDir, 0777, true);
+        }
+        /* =================================================
+           FILE VALIDATION
+        ================================================= */
+
+        if ($errorMessage === '') {
+
+            $maxFileSize =
+                10 * 1024 * 1024;
+
+
+            foreach ($fileFields as $field => $fileInfo) {
+
+                /*
+                 * Jika user tidak upload file baru,
+                 * terus guna file lama.
+                 */
+
+                if (
+                    !isset($_FILES[$field]) ||
+                    $_FILES[$field]['error'] === UPLOAD_ERR_NO_FILE
+                ) {
+
+                    continue;
+                }
+
+
+                /*
+                 * Upload error
+                 */
+
+                if (
+                    $_FILES[$field]['error']
+                    !== UPLOAD_ERR_OK
+                ) {
+
+                    $errorMessage =
+                        $fileInfo['label'] .
+                        ' gagal dimuat naik.';
+
+                    break;
+                }
+
+
+                $file =
+                    $_FILES[$field];
+
+
+                /*
+                 * File size
+                 */
+
+                if ($file['size'] > $maxFileSize) {
+
+                    $errorMessage =
+                        $fileInfo['label'] .
+                        ' tidak boleh melebihi 10MB.';
+
+                    break;
+                }
+
+
+                /*
+                 * Extension
+                 */
+
+                $extension =
+                    strtolower(
+                        pathinfo(
+                            $file['name'],
+                            PATHINFO_EXTENSION
+                        )
+                    );
+
+
+                if ($extension !== 'pdf') {
+
+                    $errorMessage =
+                        $fileInfo['label'] .
+                        ' mestilah dalam format PDF.';
+
+                    break;
+                }
+
+
+                /*
+                 * MIME TYPE
+                 */
+
+                $finfo =
+                    finfo_open(
+                        FILEINFO_MIME_TYPE
+                    );
+
+                $mime =
+                    finfo_file(
+                        $finfo,
+                        $file['tmp_name']
+                    );
+
+                finfo_close($finfo);
+
+
+                if (
+                    $mime !== 'application/pdf'
+                ) {
+
+                    $errorMessage =
+                        $fileInfo['label'] .
+                        ' mestilah fail PDF yang sah.';
+
+                    break;
+                }
+            }
+        }
+
+
+        /* =================================================
+           MOVE NEW FILES
+        ================================================= */
+
+        if ($errorMessage === '') {
+
+            foreach ($fileFields as $field => $fileInfo) {
+
+                /*
+                 * Tiada file baru.
+                 * Kekalkan file lama.
+                 */
+
+                if (
+                    !isset($_FILES[$field]) ||
+                    $_FILES[$field]['error'] === UPLOAD_ERR_NO_FILE
+                ) {
+
+                    continue;
+                }
+
+
+                $file =
+                    $_FILES[$field];
+
+
+                /*
+                 * Safe original filename
+                 */
+
+                $safeFileName =
+                    preg_replace(
+                        '/[^A-Za-z0-9_\-]/',
+                        '_',
+                        pathinfo(
+                            $file['name'],
+                            PATHINFO_FILENAME
+                        )
+                    );
+
+
+                /*
+                 * Generate unique filename
+                 */
+
+                $newFileName =
+                    date('Ymd_His') .
+                    '_' .
+                    uniqid() .
+                    '_' .
+                    $safeFileName .
+                    '.pdf';
+
+
+                $targetPath =
+                    $uploadDir .
+                    $newFileName;
+
+
+                /*
+                 * Move file
+                 */
+
+                if (
+                    !move_uploaded_file(
+                        $file['tmp_name'],
+                        $targetPath
+                    )
+                ) {
+
+                    $errorMessage =
+                        $fileInfo['label'] .
+                        ' gagal dimuat naik.';
+
+                    break;
+                }
+
+
+                /*
+                 * Database path
+                 */
+
+                $relativePath =
+                    'upload/permohonan/' .
+                    $safeUsername .
+                    '/' .
+                    $newFileName;
+
+
+                /*
+                 * Replace only uploaded file
+                 */
+
+                switch ($field) {
+
+                    case 'no_kp_pdf':
+                        $noKpPdf = $relativePath;
+                        break;
+
+                    case 'ssm_pdf':
+                        $ssmPdf = $relativePath;
+                        break;
+
+                    case 'buku_suntikan_tifoid_pdf':
+                        $tifoidPdf = $relativePath;
+                        break;
+
+                    case 'sijil_pengendali_makanan_pdf':
+                        $foodCertificatePdf = $relativePath;
+                        break;
+                }
+            }
+        }
+
+
+        /* =================================================
+           UPDATE DATABASE
+        ================================================= */
+
+        if ($errorMessage === '') {
+
+            $sql = "
+
+                UPDATE permohonan_bazar
+
+                SET
+
+                    no_kp_pdf = ?,
+                    ssm_pdf = ?,
+
+                    buku_suntikan_tifoid_pdf = ?,
+                    sijil_pengendali_makanan_pdf = ?,
+
+                    nama_penuh = ?,
+                    alamat = ?,
+                    no_telefon = ?,
+
+                    lokasi_bazar = ?,
+                    kategori_jualan = ?,
+                    jenis_kategori_jualan = ?,
+
+                    pengakuan = ?,
+        tarikh_kemaskini = NOW(),
+
+                   status = 'Kemaskini'
+
+                WHERE id = ?
+                  AND gmail = ?
+                  AND status = 'Perlu Kemaskini'
+
+                LIMIT 1
+            ";
+
+
+            $stmt =
+                $conn->prepare($sql);
+
+
+            if (!$stmt) {
+
+                $errorMessage =
+                    'Database error: ' .
+                    $conn->error;
+            } else {
+
+                $pengakuanValue = 1;
+
+
+                $stmt->bind_param(
+
+                    "ssssssssssiss",
+
+                    $noKpPdf,
+                    $ssmPdf,
+
+                    $tifoidPdf,
+                    $foodCertificatePdf,
+
+                    $nama_penuh,
+                    $alamat,
+                    $no_telefon,
+
+                    $lokasi_bazar,
+                    $kategori_jualan,
+                    $jenis_kategori_jualan,
+
+                    $pengakuanValue,
+
+                    $applicationId,
+                    $gmail
+                );
+
+
+                if ($stmt->execute()) {
+
+                    if ($stmt->affected_rows >= 0) {
+
+                        /*
+                         * Email selepas berjaya kemaskini
+                         */
+
+                        require_once 'auto_email.php';
+
+
+                        if (function_exists(
+                            'sendKemaskiniEmail'
+                        )) {
+
+                            sendKemaskiniEmail(
+                                $gmail,
+                                $nama_penuh
+                            );
+                        }
+
+
+                        $stmt->close();
+
+
+                        $_SESSION['success'] =
+
+                            'Kemaskini permohonan anda telah berjaya dihantar. Sebarang makluman lanjut mengenai permohonan akan dimaklumkan melalui e-mel. Sila pastikan alamat e-mel anda sentiasa aktif dan semak peti masuk serta folder spam/junk.';
+
+
+                        header(
+                            'Location: kemaskini.php'
+                        );
+
+                        exit;
+                    } else {
+
+                        $errorMessage =
+                            'Kemaskini permohonan gagal dihantar.';
+                    }
+                } else {
+
+                    $errorMessage =
+                        'Kemaskini permohonan gagal dihantar: ' .
+                        $stmt->error;
+                }
+
+
+                $stmt->close();
+            }
+        }
+    }
+}
+
+
+/* =========================================================
+   HEADER
+========================================================= */
+
+include 'header.php';
+
+?>
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0">
+
+    <link
+        rel="stylesheet"
+        href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+    <link
+        rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+
+    <title>
+        Kemaskini Permohonan Bazar Ramadan |
+        Majlis Perbandaran Muar
+    </title>
+
+
+    <meta
+        name="description"
+        content="Kemaskini Permohonan Bazar Ramadan Majlis Perbandaran Muar.">
+
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            color: #263238;
+            background: #ffffff;
+            line-height: 1.6;
+        }
+
+
+        a {
+            text-decoration: none;
+            color: inherit;
+        }
+
+
+        img {
+            max-width: 100%;
+            display: block;
+        }
+
+
+        .permohonan-page {
+
+            padding: 140px 6% 80px;
+
+            background: #f1f5f4;
+
+            min-height: 100vh;
+        }
+
+
+        .permohonan-container {
+
+            max-width: 1100px;
+
+            margin: auto;
+        }
+
+
+        .permohonan-header {
+
+            text-align: center;
+
+            margin-bottom: 45px;
+        }
+
+
+        .permohonan-header h1 {
+
+            margin: 0 0 12px;
+
+            color: #263746;
+
+            font-size: 40px;
+
+            line-height: 1.2;
+        }
+
+
+        .permohonan-header p {
+
+            margin: 0;
+
+            color: #687477;
+
+            font-size: 15px;
+
+            line-height: 1.7;
+        }
+
+
+        .form-alert {
+
+            max-width: 900px;
+
+            margin: 0 auto 25px;
+
+            padding: 14px 18px;
+
+            border-radius: 10px;
+
+            font-size: 14px;
+        }
+
+
+        .form-alert.success {
+
+            background: #eaf7f2;
+
+            color: #167a68;
+
+            border: 1px solid #cce9df;
+
+            padding: 18px 20px;
+
+            border-radius: 12px;
+
+            line-height: 1.7;
+        }
+
+
+        .form-alert.error {
+
+            background: #fff1f1;
+
+            color: #b42318;
+
+            border: 1px solid #f0c7c7;
+        }
+
+
+        .form-card {
+
+            background: #ffffff;
+
+            border: 1px solid #e3ebe9;
+
+            border-radius: 18px;
+
+            padding: 35px;
+
+            margin-bottom: 25px;
+
+            box-shadow:
+                0 5px 20px rgba(0, 0, 0, 0.03);
+        }
+
+
+        .form-section-title {
+
+            display: flex;
+
+            align-items: center;
+
+            gap: 10px;
+
+            margin-bottom: 25px;
+
+            padding-bottom: 14px;
+
+            border-bottom: 1px solid #edf1f0;
+        }
+
+
+        .form-section-title span {
+
+            display: flex;
+
+            align-items: center;
+
+            justify-content: center;
+
+            width: 34px;
+
+            height: 34px;
+
+            border-radius: 50%;
+
+            background: #eaf7f2;
+
+            color: #168c83;
+
+            font-size: 14px;
+
+            font-weight: 700;
+        }
+
+
+        .form-section-title h2 {
+
+            margin: 0;
+
+            color: #263746;
+
+            font-size: 20px;
+        }
+
+
+        .google-account {
+
+            display: flex;
+
+            align-items: center;
+
+            gap: 12px;
+
+            padding: 14px 16px;
+
+            margin-bottom: 25px;
+
+            background: #f5f8f7;
+
+            border: 1px solid #e3ebe9;
+
+            border-radius: 10px;
+        }
+
+
+        .google-account i {
+
+            font-size: 20px;
+
+            color: #168c83;
+        }
+
+
+        .google-account-text strong {
+
+            display: block;
+
+            color: #263746;
+
+            font-size: 14px;
+        }
+
+
+        .google-account-text span {
+
+            display: block;
+
+            color: #687477;
+
+            font-size: 13px;
+
+            margin-top: 3px;
+        }
+
+
+        .form-grid {
+
+            display: grid;
+
+            grid-template-columns:
+                repeat(2, 1fr);
+
+            gap: 20px;
+        }
+
+
+        .form-group {
+
+            display: flex;
+
+            flex-direction: column;
+        }
+
+
+        .form-group.full {
+
+            grid-column: 1 / -1;
+        }
+
+
+        .form-group label {
+
+            margin-bottom: 7px;
+
+            color: #263746;
+
+            font-size: 14px;
+
+            font-weight: 600;
+        }
+
+
+        .required {
+
+            color: #d9534f;
+        }
+
+
+        .form-group input,
+        .form-group textarea,
+        .form-group select {
+
+            width: 100%;
+
+            box-sizing: border-box;
+
+            padding: 12px 13px;
+
+            border: 1px solid #d8e2df;
+
+            border-radius: 8px;
+
+            background: #ffffff;
+
+            color: #263746;
+
+            font-family: inherit;
+
+            font-size: 14px;
+
+            outline: none;
+
+            transition: 0.2s ease;
+        }
+
+
+        .form-group textarea {
+
+            min-height: 110px;
+
+            resize: vertical;
+        }
+
+
+        .form-group input:focus,
+        .form-group textarea:focus,
+        .form-group select:focus {
+
+            border-color: #168c83;
+
+            box-shadow:
+                0 0 0 3px rgba(22,
+                    140,
+                    131,
+                    0.08);
+        }
+
+
+        .form-help {
+
+            margin-top: 6px;
+
+            color: #8a9597;
+
+            font-size: 12px;
+
+            line-height: 1.5;
+        }
+
+
+
+        .file-list {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 18px;
+            width: 100%;
+            min-width: 0;
+        }
+
+        .file-list>.form-group {
+            width: 100%;
+            min-width: 0;
+            max-width: 100%;
+            overflow: hidden;
+        }
+
+
+        .file-group {
+
+            padding: 18px;
+
+            background: #f5f8f7;
+
+            border: 1px solid #e3ebe9;
+
+            border-radius: 10px;
+        }
+
+
+        .file-group label {
+
+            display: block;
+
+            margin-bottom: 9px;
+
+            color: #263746;
+
+            font-size: 14px;
+
+            font-weight: 600;
+        }
+
+
+        .file-group input[type="file"] {
+
+            width: 100%;
+
+            box-sizing: border-box;
+
+            padding: 9px;
+
+            background: #ffffff;
+
+            border: 1px solid #d8e2df;
+
+            border-radius: 7px;
+
+            font-size: 12px;
+        }
+
+
+
+        .file-note {
+
+            margin-top: 7px;
+
+            color: #7b8789;
+
+            font-size: 11px;
+
+            line-height: 1.5;
+        }
+
+
+        .current-file {
+
+            display: flex;
+
+            align-items: center;
+
+            gap: 7px;
+
+            margin-bottom: 10px;
+
+            padding: 8px 10px;
+
+            background: #eaf7f2;
+
+            border: 1px solid #cce9df;
+
+            border-radius: 7px;
+
+            color: #167a68;
+
+            font-size: 12px;
+        }
+
+
+        .current-file i {
+
+            font-size: 14px;
+        }
+
+
+        .declaration {
+
+            padding: 18px;
+
+            background: #f5f8f7;
+
+            border: 1px solid #e3ebe9;
+
+            border-radius: 10px;
+        }
+
+
+        .declaration label {
+
+            display: flex;
+
+            align-items: flex-start;
+
+            gap: 10px;
+
+            cursor: pointer;
+
+            color: #4f5d60;
+
+            font-size: 14px;
+
+            line-height: 1.7;
+        }
+
+
+        .declaration input {
+
+            width: 18px;
+
+            height: 18px;
+
+            margin-top: 3px;
+
+            accent-color: #168c83;
+        }
+
+
+        .submit-area {
+
+            text-align: center;
+
+            margin-top: 30px;
+        }
+
+
+        .submit-button {
+
+            display: inline-flex;
+
+            align-items: center;
+
+            justify-content: center;
+
+            gap: 9px;
+
+            padding: 13px 28px;
+
+            border: none;
+
+            border-radius: 8px;
+
+            background: #168c83;
+
+            color: #ffffff;
+
+            font-family: inherit;
+
+            font-size: 14px;
+
+            font-weight: 600;
+
+            cursor: pointer;
+
+            transition: 0.25s ease;
+        }
+
+
+        .submit-button:hover {
+
+            background: #11756d;
+
+            transform: translateY(-2px);
+        }
+
+
+        .submit-note {
+
+            margin-top: 12px;
+
+            color: #8a9597;
+
+            font-size: 12px;
+        }
+
+
+        @media (max-width: 768px) {
+
+            .permohonan-page {
+
+                padding: 120px 5% 60px;
+            }
+
+
+            .permohonan-header h1 {
+
+                font-size: 30px;
+            }
+
+
+            .form-card {
+
+                padding: 22px;
+            }
+
+
+            .form-grid,
+            .file-list {
+
+                grid-template-columns: 1fr;
+            }
+
+
+            .form-group.full {
+
+                grid-column: auto;
+            }
+        }
+
+
+        .breadcrumb-container {
+
+            max-width: 1200px;
+
+            margin: 0 auto;
+
+            padding: 30px 20px 20px;
+        }
+
+
+        .breadcrumb {
+
+            display: flex;
+
+            align-items: center;
+
+            gap: 12px;
+
+            font-size: 17px;
+
+            flex-wrap: wrap;
+        }
+
+
+        .breadcrumb-title {
+
+            font-size: 18px;
+
+            font-weight: 600;
+
+            color: #263238;
+        }
+
+
+        .breadcrumb a {
+
+            color: #168c7a;
+
+            text-decoration: none;
+
+            font-weight: 500;
+        }
+
+
+        .breadcrumb a:hover {
+
+            text-decoration: underline;
+        }
+
+
+        .breadcrumb>span:not(.breadcrumb-title):not(.current) {
+
+            color: #999;
+        }
+
+
+        .breadcrumb .current {
+
+            color: #555;
+
+            font-weight: 500;
+        }
+
+
+
+
+        .uploaded-pdf-link {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+            height: 65px;
+            padding: 10px 12px;
+            margin-bottom: 10px;
+
+            box-sizing: border-box;
+            overflow: hidden;
+
+            background: #eaf7f2;
+            border: 1px solid #cce9df;
+            border-radius: 8px;
+
+            color: #167a68;
+            text-decoration: none;
+            transition: background 0.2s ease;
+        }
+
+        .uploaded-pdf-link:hover {
+            background: #ddf1e9;
+            color: #11756d;
+        }
+
+        .uploaded-pdf-link>i:first-child {
+            flex: 0 0 24px;
+            font-size: 24px;
+        }
+
+        .uploaded-pdf-info {
+            display: flex;
+            flex-direction: column;
+
+            flex: 1 1 0;
+            width: 0;
+            min-width: 0;
+            overflow: hidden;
+        }
+
+        .uploaded-pdf-info strong {
+            display: block;
+            max-width: 100%;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1.5;
+        }
+
+        .uploaded-pdf-name {
+            display: block;
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
+
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+
+            font-size: 12px;
+            line-height: 1.5;
+        }
+
+        .uploaded-pdf-open {
+            flex: 0 0 15px;
+            font-size: 15px;
+            text-align: right;
+        }
+
+
+        /* =========================================================
+   NOTIS KEMAS KINI DOKUMEN
+========================================================= */
+
+        .document-notice {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+
+            padding: 15px 18px;
+            margin-bottom: 22px;
+
+            background: #f0f9f7;
+            border: 1px solid #cce9e1;
+            border-left: 4px solid #299b80;
+            border-radius: 10px;
+
+            color: #355f55;
+            font-size: 14px;
+            line-height: 1.7;
+        }
+
+        .document-notice i {
+            color: #299b80;
+            font-size: 18px;
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+
+        .document-notice strong {
+            display: block;
+            margin-bottom: 3px;
+            color: #236b59;
+            font-size: 14px;
+        }
+
+        .document-notice p {
+            margin: 0;
+        }
+    </style>
+
+
+</head>
+
+
+<main class="permohonan-page">
+
+
+    <!-- =====================================================
+         BREADCRUMB
+    ====================================================== -->
+
+    <div class="breadcrumb-container">
+
+        <div class="breadcrumb">
+
+            <span class="breadcrumb-title">
+                Anda berada di sini:
+            </span>
+
+
+            <a href="index.php">
+                Utama
+            </a>
+
+
+            <span>/</span>
+
+
+            <a href="kemaskini.php">
+                Kemaskini Permohonan
+            </a>
+
+
+            <span>/</span>
+
+
+            <span class="current">
+                Ubah Maklumat
+            </span>
+
+        </div>
+
+    </div>
+
+
+    <div class="permohonan-container">
+
+
+        <!-- =================================================
+             PAGE HEADER
+        ================================================== -->
+
+        <div class="permohonan-header">
+
+            <h1>
+                Kemaskini Permohonan Bazar Ramadan
+            </h1>
+
+
+            <p>
+                Sila kemas kini maklumat dan dokumen yang
+                diperlukan sebelum menghantar semula
+                permohonan anda.
+            </p>
+
+        </div>
+
+
+        <!-- =================================================
+             SUCCESS MESSAGE
+        ================================================== -->
+
+        <?php if ($successMessage): ?>
+
+            <div class="form-alert success">
+
+                <i class="bi bi-check-circle-fill"></i>
+
+                <?php
+                echo htmlspecialchars(
+                    $successMessage
+                );
+                ?>
+
+            </div>
+
+        <?php endif; ?>
+
+
+        <!-- =================================================
+             ERROR MESSAGE
+        ================================================== -->
+
+        <?php if ($errorMessage): ?>
+
+            <div class="form-alert error">
+
+                <i class="bi bi-exclamation-circle-fill"></i>
+
+                <?php
+                echo htmlspecialchars(
+                    $errorMessage
+                );
+                ?>
+
+            </div>
+
+        <?php endif; ?>
+
+
+        <!-- =================================================
+             FORM
+        ================================================== -->
+
+        <form
+            method="POST"
+            enctype="multipart/form-data"
+            autocomplete="off">
+
+
+            <!-- =================================================
+                 01 PERSONAL INFORMATION
+            ================================================== -->
+
+            <div class="form-card">
+
+                <div class="form-section-title">
+
+                    <span>
+                        01
+                    </span>
+
+
+                    <h2>
+                        Maklumat Pemohon
+                    </h2>
+
+                </div>
+
+
+                <div class="form-grid">
+
+
+                    <div class="form-group">
+
+                        <label>
+
+                            Nama Penuh
+
+                            <span class="required">
+                                *
+                            </span>
+
+                        </label>
+
+
+                        <input
+                            type="text"
+                            name="nama_penuh"
+                            value="<?php
+                                    echo htmlspecialchars(
+                                        $nama_penuh
+                                    );
+                                    ?>"
+                            required>
+
+                    </div>
+
+
+                    <div class="form-group">
+
+                        <label>
+
+                            No. Telefon
+
+                            <span class="required">
+                                *
+                            </span>
+
+                        </label>
+
+
+                        <input
+                            type="tel"
+                            name="no_telefon"
+                            value="<?php
+                                    echo htmlspecialchars(
+                                        $no_telefon
+                                    );
+                                    ?>"
+                            placeholder="Contoh: 0123456789"
+                            required>
+
+                    </div>
+
+
+                    <div class="form-group full">
+
+                        <label>
+
+                            Alamat
+
+                            <span class="required">
+                                *
+                            </span>
+
+                        </label>
+
+
+                        <textarea
+                            name="alamat"
+                            required><?php
+                                        echo htmlspecialchars(
+                                            $alamat
+                                        );
+                                        ?></textarea>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <!-- =================================================
+                 02 DOCUMENTS
+            ================================================== -->
+
+            <div class="form-card">
+
+                <div class="form-section-title">
+
+                    <span>
+                        02
+                    </span>
+
+
+                    <h2>
+                        Dokumen Sokongan
+                    </h2>
+
+                </div>
+
+
+
+                <div class="document-notice">
+                    <i class="bi bi-info-circle-fill"></i>
+
+                    <div>
+                        <strong>Makluman Kemaskini Dokumen</strong>
+                        <p>
+                            Anda tidak perlu memuat naik semula semua dokumen.
+                            Sila muat naik semula dokumen yang perlu diperbetulkan
+                            sahaja. Dokumen lain yang tidak perlu dikemas kini
+                            boleh dikekalkan.
+                        </p>
+                    </div>
+                </div>
+
+
+
+                <div class="file-list">
+
+
+
+                    <!-- MYKAD -->
+                    <div class="form-group">
+
+                        <label for="no_kp_pdf">
+                            Salinan MyKad
+                        </label>
+
+                        <?php if (!empty($noKpPdf)): ?>
+                            <a
+                                href="<?php echo htmlspecialchars($noKpPdfUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank"
+                                rel="noopener noreferrer"
+                                class="uploaded-pdf-link"
+                                title="Klik untuk melihat dokumen PDF">
+
+                                <i class="bi bi-file-earmark-pdf"></i>
+
+                                <span class="uploaded-pdf-info">
+                                    <strong>Fail telah dimuat naik</strong>
+                                    <span class="uploaded-pdf-name">
+                                        <?php echo htmlspecialchars(basename($noKpPdf)); ?>
+                                    </span>
+                                </span>
+
+                                <i class="bi bi-box-arrow-up-right uploaded-pdf-open"></i>
+                            </a>
+                        <?php endif; ?>
+
+                        <div class="custom-file-input">
+
+                            <input
+                                type="file"
+                                id="no_kp_pdf"
+                                name="no_kp_pdf"
+                                accept=".pdf,application/pdf">
+                        </div>
+
+                    </div>
+
+
+                    <!-- SSM -->
+                    <div class="form-group">
+
+                        <label for="ssm_pdf">
+                            SSM
+                        </label>
+
+                        <?php if (!empty($ssmPdf)): ?>
+                            <a
+                                href="<?php echo htmlspecialchars($noKpPdfUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank"
+                                rel="noopener noreferrer"
+                                class="uploaded-pdf-link"
+                                title="Klik untuk melihat dokumen PDF">
+
+                                <i class="bi bi-file-earmark-pdf"></i>
+
+                                <span class="uploaded-pdf-info">
+                                    <strong>Fail telah dimuat naik</strong>
+                                    <span class="uploaded-pdf-name">
+                                        <?php echo htmlspecialchars(basename($ssmPdf)); ?>
+                                    </span>
+                                </span>
+
+                                <i class="bi bi-box-arrow-up-right uploaded-pdf-open"></i>
+                            </a>
+                        <?php endif; ?>
+
+                        <div class="custom-file-input">
+
+
+                            <input
+                                type="file"
+                                id="ssm_pdf"
+                                name="ssm_pdf"
+                                accept=".pdf,application/pdf">
+                        </div>
+
+                    </div>
+
+
+                    <!-- TIFOID -->
+                    <div class="form-group">
+
+                        <label for="buku_suntikan_tifoid_pdf">
+                            Buku Suntikan Tifoid
+                        </label>
+
+                        <?php if (!empty($tifoidPdf)): ?>
+                            <a
+                                href="<?php echo htmlspecialchars($tifoidPdfUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank"
+                                rel="noopener noreferrer"
+                                class="uploaded-pdf-link"
+                                title="Klik untuk melihat dokumen PDF">
+
+                                <i class="bi bi-file-earmark-pdf"></i>
+
+                                <span class="uploaded-pdf-info">
+                                    <strong>Fail telah dimuat naik</strong>
+                                    <span class="uploaded-pdf-name">
+                                        <?php echo htmlspecialchars(basename($tifoidPdf)); ?>
+                                    </span>
+                                </span>
+
+                                <i class="bi bi-box-arrow-up-right uploaded-pdf-open"></i>
+                            </a>
+                        <?php endif; ?>
+
+                        <div class="custom-file-input">
+
+                            <input
+                                type="file"
+                                id="buku_suntikan_tifoid_pdf"
+                                name="buku_suntikan_tifoid_pdf"
+                                accept=".pdf,application/pdf">
+                        </div>
+
+                    </div>
+
+
+                    <!-- SIJIL PENGENDALI MAKANAN -->
+                    <div class="form-group">
+
+                        <label for="sijil_pengendali_makanan_pdf">
+                            Sijil Pengendali Makanan
+                        </label>
+
+                        <?php if (!empty($foodCertificatePdf)): ?>
+                            <a
+                                href="<?php echo htmlspecialchars($tifoidPdfUrl, ENT_QUOTES, 'UTF-8'); ?>" rel="noopener noreferrer"
+                                class="uploaded-pdf-link"
+                                title="Klik untuk melihat dokumen PDF">
+
+                                <i class="bi bi-file-earmark-pdf"></i>
+
+                                <span class="uploaded-pdf-info">
+                                    <strong>Fail telah dimuat naik</strong>
+                                    <span class="uploaded-pdf-name">
+                                        <?php echo htmlspecialchars(basename($foodCertificatePdf)); ?>
+                                    </span>
+                                </span>
+
+                                <i class="bi bi-box-arrow-up-right uploaded-pdf-open"></i>
+                            </a>
+                        <?php endif; ?>
+
+                        <div class="custom-file-input">
+
+                            <input
+                                type="file"
+                                id="sijil_pengendali_makanan_pdf"
+                                name="sijil_pengendali_makanan_pdf"
+                                accept=".pdf,application/pdf">
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+
+            </div>
+
+
+            <!-- =================================================
+                 03 BAZAR INFORMATION
+            ================================================== -->
+
+            <div class="form-card">
+
+                <div class="form-section-title">
+
+                    <span>
+                        03
+                    </span>
+
+
+                    <h2>
+                        Maklumat Bazar
+                    </h2>
+
+                </div>
+
+
+                <div class="form-grid">
+
+
+                    <!-- LOCATION -->
+
+                    <div class="form-group full">
+
+                        <label>
+
+                            Lokasi Bazar
+
+                            <span class="required">
+                                *
+                            </span>
+
+                        </label>
+
+
+                        <select
+                            name="lokasi_id"
+                            required>
+
+
+                            <option value="">
+                                -- Sila Pilih Lokasi Bazar --
+                            </option>
+
+
+                            <?php foreach (
+                                $lokasiList
+                                as $lokasi
+                            ): ?>
+
+
+                                <option
+                                    value="<?php
+                                            echo (int)$lokasi['id'];
+                                            ?>"
+                                    <?php
+                                    echo (
+                                        $lokasi_id
+                                        ===
+                                        (int)$lokasi['id']
+                                    )
+                                        ? 'selected'
+                                        : '';
+                                    ?>>
+
+                                    <?php
+                                    echo htmlspecialchars(
+                                        $lokasi['nama_lokasi']
+                                    );
+                                    ?>
+
+                                    -
+                                    <?php
+                                    echo (int)$lokasi['bil_petak_mpm'];
+                                    ?>
+                                    petak
+
+                                </option>
+
+
+                            <?php endforeach; ?>
+
+
+                        </select>
+
+
+                        <div class="form-help">
+
+                            Pilih lokasi bazar yang ingin dipohon.
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- CATEGORY -->
+
+                    <div class="form-group">
+
+                        <label>
+
+                            Kategori Jualan
+
+                            <span class="required">
+                                *
+                            </span>
+
+                        </label>
+
+
+                        <select
+                            name="kategori_jualan"
+                            required>
+
+
+                            <option value="">
+                                -- Sila Pilih --
+                            </option>
+
+
+                            <option
+                                value="Makanan Berbakar"
+                                <?php
+                                echo (
+                                    $kategori_jualan
+                                    ===
+                                    'Makanan Berbakar'
+                                )
+                                    ? 'selected'
+                                    : '';
+                                ?>>
+
+                                Makanan Berbakar
+
+                            </option>
+
+
+                            <option
+                                value="Makanan Tidak Berbakar"
+                                <?php
+                                echo (
+                                    $kategori_jualan
+                                    ===
+                                    'Makanan Tidak Berbakar'
+                                )
+                                    ? 'selected'
+                                    : '';
+                                ?>>
+
+                                Makanan Tidak Berbakar
+
+                            </option>
+
+
+                            <option
+                                value="Minuman"
+                                <?php
+                                echo (
+                                    $kategori_jualan
+                                    ===
+                                    'Minuman'
+                                )
+                                    ? 'selected'
+                                    : '';
+                                ?>>
+
+                                Minuman
+
+                            </option>
+
+
+                        </select>
+
+                    </div>
+
+
+                    <!-- TYPE -->
+
+                    <div class="form-group">
+
+                        <label>
+
+                            Jenis Kategori Jualan
+
+                            <span class="required">
+                                *
+                            </span>
+
+                        </label>
+
+
+                        <input
+                            type="text"
+                            name="jenis_kategori_jualan"
+                            value="<?php
+                                    echo htmlspecialchars(
+                                        $jenis_kategori_jualan
+                                    );
+                                    ?>"
+                            placeholder="Contoh: AYAM GUNTING, KEROPOK LEKOR & SOSEJ THAI KUKUS"
+                            required>
+
+                    </div>
+
+
+                </div>
+
+            </div>
+
+
+            <!-- =================================================
+                 04 DECLARATION
+            ================================================== -->
+
+            <div class="form-card">
+
+                <div class="form-section-title">
+
+                    <span>
+                        04
+                    </span>
+
+
+                    <h2>
+                        Pengakuan
+                    </h2>
+
+                </div>
+
+
+                <div class="declaration">
+
+                    <label>
+
+
+                        <input
+                            type="checkbox"
+                            name="pengakuan"
+                            value="1"
+                            required>
+
+
+                        <span>
+
+                            Saya mengaku bahawa semua maklumat
+                            yang diberikan adalah benar dan
+                            dokumen yang dimuat naik adalah sah.
+                            Saya bersetuju dengan syarat-syarat
+                            permohonan Bazar Ramadan yang telah
+                            ditetapkan oleh Majlis Perbandaran Muar.
+
+                        </span>
+
+
+                    </label>
+
+                </div>
+
+
+                <div class="submit-area">
+
+
+                    <button
+                        type="submit"
+                        class="submit-button"
+                        onclick="return confirm('Adakah anda pasti mahu menghantar kemaskini permohonan ini?');">
+
+
+                        <i class="bi bi-pencil-square"></i>
+
+
+                        Hantar Kemaskini
+
+
+                    </button>
+
+
+                    <div class="submit-note">
+
+                        Sila semak semua maklumat sebelum
+                        menghantar kemaskini permohonan.
+
+                    </div>
+
+
+                </div>
+
+            </div>
+
+
+        </form>
+
+
+    </div>
+
+</main>
+
+
+<?php include 'footer.php'; ?>
+
+<script>
+    input.addEventListener('change', function() {
+
+        if (input.files && input.files.length > 0) {
+            name.textContent = input.files[0].name;
+            name.title = input.files[0].name;
+        } else {
+            name.textContent = 'No file chosen';
+            name.title = '';
+        }
+
+    });
+</script>

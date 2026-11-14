@@ -1,0 +1,23 @@
+<?php
+// portal.php - Portal Papan Pemuka Sistem Bazar Ramadan MPM
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+if (isset($_SESSION['user_peranan'])) {
+    if ($_SESSION['user_peranan'] === 'Super Admin') {
+        header("Location: superadmin/dashboard.php");
+        exit;
+    } else {
+        header("Location: admin/dashboard.php");
+        exit;
+    }
+}
+
+if (isset($_SESSION['google_email'])) {
+    header("Location: staff/dashboard.php");
+    exit;
+}
+
+header("Location: index.php");
+exit;

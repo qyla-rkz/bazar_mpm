@@ -1,0 +1,36 @@
+<?php
+
+session_start();
+
+require_once __DIR__ . '/api/config.php';
+require_once __DIR__ . '/vendor/autoload.php';
+
+$client = new Google_Client();
+
+$clientId = $_ENV['GOOGLE_CLIENT_ID'] ?? '1094503311738-rqvmva6ki0tlfit62e5k8kqrn40i5qii.apps.googleusercontent.com';
+$clientSecret = $_ENV['GOOGLE_CLIENT_SECRET'] ?? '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';
+$redirectUri = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http") . "://" .
+    ($_SERVER['HTTP_HOST'] ?? 'localhost') .
+    rtrim(dirname($_SERVER['PHP_SELF']), '/\\') . '/google_callback.php';
+
+$client->setClientId($clientId);
+$client->setClientSecret($clientSecret);
+$client->setRedirectUri($redirectUri);
+
+
+$client->addScope('email');
+
+$client->addScope('profile');
+
+
+$client->setPrompt('select_account');
+
+
+$authUrl = $client->createAuthUrl();
+
+
+header(
+    'Location: ' . $authUrl
+);
+
+exit;

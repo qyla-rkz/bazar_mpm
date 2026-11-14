@@ -1,0 +1,8 @@
+.env
+uploads/*
+!uploads/.gitkeep
+!uploads/permohonan/
+!uploads/maklumat/
+vendor/
+session_debug.txt
+*.log
