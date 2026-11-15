@@ -19,13 +19,13 @@ if (isset($_SESSION['user_peranan'])) {
     $permohonanLink = $dashboardLink;
     $kemaskiniLink = $dashboardLink;
 } elseif ($isLoggedIn) {
-    $dashboardLink = "$base_url/staff/dashboard.php";
-    $permohonanLink = "$base_url/staff/permohonan.php";
-    $kemaskiniLink = "$base_url/staff/kemaskini.php";
+    $dashboardLink = "$base_url/peniaga/dashboard.php";
+    $permohonanLink = "$base_url/peniaga/permohonan.php";
+    $kemaskiniLink = "$base_url/peniaga/kemaskini.php";
 } else {
-    $dashboardLink = "$base_url/login.php";
-    $permohonanLink = "$base_url/login.php";
-    $kemaskiniLink = "$base_url/login.php";
+    $dashboardLink = "$base_url/login_peniaga.php";
+    $permohonanLink = "$base_url/login_peniaga.php";
+    $kemaskiniLink = "$base_url/login_peniaga.php";
 }
 ?>
 
@@ -35,6 +35,7 @@ if (isset($_SESSION['user_peranan'])) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
     <style>
         /* =========================
@@ -221,6 +222,9 @@ if (isset($_SESSION['user_peranan'])) {
         }
 
         .nav-button {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
             padding: 11px 20px;
             border-radius: 25px;
 
@@ -228,10 +232,87 @@ if (isset($_SESSION['user_peranan'])) {
             color: #ffffff !important;
 
             font-weight: 600 !important;
+            text-decoration: none;
+            transition: background 0.2s ease;
         }
 
         .nav-button:hover {
             background: #11736c;
+            color: #ffffff !important;
+        }
+
+        .nav-button i.bi-chevron-down {
+            font-size: 11px;
+            transition: transform 0.25s ease;
+        }
+
+        .login-dropdown.open .nav-button i.bi-chevron-down {
+            transform: rotate(180deg);
+        }
+
+        /* Login Dropdown */
+        .login-dropdown {
+            position: relative;
+        }
+
+        .navbar .login-dropdown > a.nav-button,
+        .navbar.navbar-transparent .login-dropdown > a.nav-button,
+        .navbar.scrolled .login-dropdown > a.nav-button,
+        .navbar.navbar-solid .login-dropdown > a.nav-button {
+            color: #ffffff !important;
+            background: #168c83 !important;
+        }
+
+        .navbar .login-dropdown > a.nav-button:hover,
+        .navbar.navbar-transparent .login-dropdown > a.nav-button:hover,
+        .navbar.scrolled .login-dropdown > a.nav-button:hover,
+        .navbar.navbar-solid .login-dropdown > a.nav-button:hover {
+            color: #ffffff !important;
+            background: #11736c !important;
+        }
+
+        .login-dropdown .dropdown-menu {
+            right: 0 !important;
+            left: auto !important;
+            min-width: 175px;
+            border-radius: 10px;
+            padding: 6px;
+            margin-top: 6px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.12) !important;
+            border: 1px solid rgba(0, 0, 0, 0.08) !important;
+            background: #ffffff !important;
+        }
+
+        .login-dropdown .dropdown-menu a {
+            display: flex !important;
+            align-items: center !important;
+            gap: 10px !important;
+            padding: 10px 14px !important;
+            border-radius: 6px;
+            font-size: 14px !important;
+            color: #263238 !important;
+            background: transparent !important;
+            text-decoration: none;
+            transition: all 0.2s ease !important;
+        }
+
+        .login-dropdown .dropdown-menu a i {
+            font-size: 16px;
+            color: #168c83;
+            width: 18px;
+            text-align: center;
+            flex-shrink: 0;
+            transition: transform 0.2s ease, color 0.2s ease;
+        }
+
+        .login-dropdown .dropdown-menu a:hover {
+            background: #eef7f5 !important;
+            color: #168c83 !important;
+        }
+
+        .login-dropdown .dropdown-menu a:hover i {
+            color: #11736c;
+            transform: scale(1.15);
         }
 
         .nav-dropdown {
@@ -613,6 +694,29 @@ if (isset($_SESSION['user_peranan'])) {
                 font-size: 11px !important;
 
                 white-space: nowrap;
+                gap: 4px;
+            }
+
+            .nav-button i.bi-chevron-down {
+                font-size: 9px;
+            }
+
+            .login-dropdown .dropdown-menu {
+                right: 0 !important;
+                left: auto !important;
+                min-width: 150px;
+                padding: 4px;
+            }
+
+            .login-dropdown .dropdown-menu a {
+                padding: 8px 10px !important;
+                font-size: 11px !important;
+                gap: 8px !important;
+            }
+
+            .login-dropdown .dropdown-menu a i {
+                font-size: 13px;
+                width: 15px;
             }
 
 
@@ -889,25 +993,7 @@ if (isset($_SESSION['user_peranan'])) {
 
             <a href="<?php echo $base_url; ?>/syarat.php">Syarat</a>
 
-            <div class="nav-dropdown">
-
-                <a href="<?php echo htmlspecialchars($permohonanLink); ?>">
-                    Permohonan <i class="bi bi-chevron-down"></i>
-                </a>
-
-                <div class="dropdown-menu">
-                    <a href="<?php echo htmlspecialchars($permohonanLink); ?>">
-                        Permohonan
-                    </a>
-
-                    <?php if ($isLoggedIn): ?>
-                        <a href="<?php echo htmlspecialchars($kemaskiniLink); ?>">
-                            Kemaskini
-                        </a>
-                    <?php endif; ?>
-                </div>
-
-            </div>
+            <a href="<?php echo htmlspecialchars($permohonanLink); ?>">Permohonan</a>
 
             <?php if ($isLoggedIn): ?>
 
@@ -960,9 +1046,24 @@ if (isset($_SESSION['user_peranan'])) {
 
             <?php else: ?>
 
-                <a href="<?php echo $base_url; ?>/login.php" class="nav-button">
-                    Log Masuk
-                </a>
+                <div class="nav-dropdown login-dropdown">
+                    <a href="javascript:void(0)" class="nav-button" role="button" aria-haspopup="true" aria-expanded="false">
+                        <span>Log Masuk</span>
+                        <i class="bi bi-chevron-down"></i>
+                    </a>
+
+                    <div class="dropdown-menu">
+                        <a href="<?php echo $base_url; ?>/login_peniaga.php">
+                            <i class="bi bi-shop"></i>
+                            <span>Login Peniaga</span>
+                        </a>
+
+                        <a href="<?php echo $base_url; ?>/login.php">
+                            <i class="bi bi-shield-lock"></i>
+                            <span>Login Administrator</span>
+                        </a>
+                    </div>
+                </div>
 
             <?php endif; ?>
 

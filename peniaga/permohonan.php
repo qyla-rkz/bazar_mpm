@@ -1,6 +1,6 @@
 <?php
 
-require_once 'config.php';
+require_once __DIR__ . '/../api/config.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -255,7 +255,7 @@ if (
             );
 
             $uploadDir =
-                __DIR__ . '/upload/permohonan/' .
+                __DIR__ . '/../uploads/permohonan/' .
                 $safeUsername . '/';
 
             if (!is_dir($uploadDir)) {
@@ -396,7 +396,7 @@ if (
 
 
                     $uploadedFiles[$field] =
-                        'upload/permohonan/' .
+                        '../uploads/permohonan/' .
                         $newFileName;
                 }
             }
@@ -513,11 +513,12 @@ if (
 
                     if ($stmt->execute()) {
 
-                        require_once 'auto_email.php';
+                        require_once __DIR__ . '/../api/email_function.php';
 
                         sendPermohonanEmail(
                             $gmail,
-                            $nama_penuh
+                            $nama_penuh,
+                            'Dihantar'
                         );
 
                         $stmt->close();

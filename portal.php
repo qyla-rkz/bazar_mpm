@@ -15,7 +15,7 @@ if (isset($_SESSION['user_peranan'])) {
 }
 
 if (isset($_SESSION['google_email']) || isset($_SESSION['user_id'])) {
-    header("Location: staff/dashboard.php");
+    header("Location: peniaga/dashboard.php");
     exit;
 }
 

@@ -994,37 +994,21 @@ $diluluskan = kiraStatusPermohonan(
 
                 <?php
 
-                if ($page == 'semak') {
+                if ($page == 'semak' || $page == 'semak_detail' || $page == 'semak_action') {
 
                     include 'semak.php';
-                } elseif ($page == 'a.kemaskini') {
+                } elseif ($page == 'a.kemaskini' || $page == 'a.kemaskini_detail') {
 
                     include 'kemaskini.php';
-                } elseif ($page == 'a.kemaskini_detail') {
-
-                    include 'kemaskini_detail.php';
-                } elseif ($page == 'semak_detail') {
-
-                    include 'semak_detail.php';
                 } elseif ($page == 'maklumat') {
 
                     include 'maklumat.php';
                 } elseif ($page == 'petak') {
 
                     include 'petak.php';
-                } elseif ($page == 'semak_action') {
-
-                    include 'semak_action.php';
-                
-                } elseif ($page == 'laporan') {
+                } elseif ($page == 'laporan' || $page == 'laporan_permohonan' || $page == 'laporan_lokasi') {
 
                     include 'laporan.php';
-                } elseif ($page == 'laporan_permohonan') {
-
-                    include 'laporan_permohonan.php';
-                } elseif ($page == 'laporan_lokasi') {
-
-                    include 'laporan_lokasi.php';
                 } elseif ($page == 'profil') {
 
                     include 'profil.php';

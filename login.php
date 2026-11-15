@@ -94,7 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Log Masuk - Sistem Bazar Ramadan MPM</title>
+    <title>Log Masuk Administrator - Sistem Bazar Ramadan MPM</title>
     <link rel="stylesheet" href="assets/css/style.css?v=2">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -160,15 +160,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         .login-form-side {
-            flex: 0 0 420px;
-            width: 420px;
-            max-width: 420px;
+            flex: 0 0 440px;
+            width: 440px;
+            max-width: 440px;
             min-height: 100vh;
             background: #ffffff;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 2.5rem 2rem;
+            padding: 2.5rem 2.2rem;
             box-sizing: border-box;
             position: relative;
             z-index: 10;
@@ -177,7 +177,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         .login-box {
             width: 100%;
-            max-width: 360px;
+            max-width: 380px;
         }
 
         .side-brand {
@@ -390,6 +390,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             .login-form-side {
                 flex: 1;
                 max-width: 100%;
+                width: 100%;
             }
         }
     </style>
@@ -416,6 +417,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <span class="side-brand-sub">Majlis Perbandaran Muar</span>
                 </a>
 
+                <div class="page-heading" style="text-align: center; margin-bottom: 1.5rem;">
+                    <div style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px; background: #e6f4f2; color: #00897b; font-size: 0.78rem; font-weight: 700; border-radius: 20px; margin-bottom: 0.8rem;">
+                        <i class="bi bi-shield-lock-fill"></i> Portal Administrator
+                    </div>
+                    <h2 style="font-size: 1.5rem; font-weight: 800; color: #0f172a; margin: 0 0 0.4rem 0;">Log Masuk Administrator</h2>
+                    <p style="font-size: 0.85rem; color: #64748b; margin: 0; line-height: 1.5;">Untuk kegunaan Pegawai Pentadbir dan Super Admin Majlis Perbandaran Muar.</p>
+                </div>
+
                 <?php if (!empty($error)): ?>
                     <div class="alert-error">
                         <i class="bi bi-exclamation-triangle-fill"></i>
@@ -423,20 +432,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     </div>
                 <?php endif; ?>
 
-                <!-- Role Selector -->
-                <div class="role-selector">
-                    <label class="role-option" id="roleStaffLabel" onclick="setRole('Staff')">
-                        <input type="radio" name="login_type" value="Staff"> Pemohon / Staf
-                    </label>
-                    <label class="role-option active" id="roleAdminLabel" onclick="setRole('Admin')">
-                        <input type="radio" name="login_type" value="Admin" checked> Pentadbir
-                    </label>
-                </div>
-
-                <!-- Admin & Staff Credentials Form -->
+                <!-- Admin & Super Admin Credentials Form -->
                 <form method="POST" action="login.php" id="loginForm">
-                    <input type="hidden" name="role" id="selectedRole" value="Admin">
-
                     <div class="auth-form-group">
                         <label class="auth-label" id="usernameLabel">ID Staf</label>
                         <div class="auth-input-wrap">
@@ -458,23 +455,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <a href="reset_password.php" style="font-size:0.8rem; color:#00897b; text-decoration:none;">Lupa kata laluan?</a>
                     </div>
 
-                    <button type="submit" class="login-btn">Log Masuk</button>
+                    <button type="submit" class="login-btn">Log Masuk Administrator</button>
                 </form>
 
-                <!-- Google OAuth for Applicants -->
-                <div id="staffGoogleSection">
-                    <div class="divider">
-                        <span>ATAU LOG MASUK PEMOHON</span>
-                    </div>
-                    <a href="api/google_login.php" class="google-btn">
-                        <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="18" height="18" alt="Google">
-                        <span>Log Masuk dengan Google</span>
-                    </a>
-                </div>
-
                 <div class="footer-links">
-                    <p>Belum ada akaun pentadbir? <a href="register.php">Daftar Akaun</a></p>
-                    <p style="margin-top:0.5rem;"><a href="index.php"><i class="bi bi-arrow-left"></i> Kembali ke Halaman Utama</a></p>
+                    <p>Adakah anda peniaga bazar? <a href="login_peniaga.php">Log Masuk Peniaga</a></p>
+                    <p style="margin-top:0.4rem;">Belum ada akaun pentadbir? <a href="register.php">Daftar Akaun</a></p>
+                    <p style="margin-top:0.6rem;"><a href="index.php"><i class="bi bi-arrow-left"></i> Kembali ke Halaman Utama</a></p>
                 </div>
             </div>
         </div>
@@ -490,22 +477,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 input.type = 'password';
                 icon.className = 'bi bi-eye';
-            }
-        }
-
-        function setRole(role) {
-            document.getElementById('selectedRole').value = role;
-            const staffLabel = document.getElementById('roleStaffLabel');
-            const adminLabel = document.getElementById('roleAdminLabel');
-            const staffGoogle = document.getElementById('staffGoogleSection');
-
-            if (role === 'Staff') {
-                staffLabel.classList.add('active');
-                adminLabel.classList.remove('active');
-                staffGoogle.style.display = 'block';
-            } else {
-                adminLabel.classList.add('active');
-                staffLabel.classList.remove('active');
             }
         }
     </script>

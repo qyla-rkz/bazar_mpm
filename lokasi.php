@@ -11,10 +11,10 @@ if (isset($_SESSION['user_peranan'])) {
     $loginLink = ($_SESSION['user_peranan'] === 'Super Admin') ? "superadmin/dashboard.php" : "admin/dashboard.php";
 } elseif ($isLoggedIn) {
     $loginText = "Dashboard";
-    $loginLink = "staff/dashboard.php";
+    $loginLink = "peniaga/dashboard.php";
 } else {
     $loginText = "Log Masuk";
-    $loginLink = "login.php";
+    $loginLink = "login_peniaga.php";
 }
 
 /* =========================

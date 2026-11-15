@@ -9,12 +9,12 @@ if (isset($_SESSION['user_peranan'])) {
     $permohonanLink = $loginLink;
 } elseif ($isLoggedIn) {
     $loginText = "Dashboard";
-    $loginLink = "staff/dashboard.php";
-    $permohonanLink = "staff/permohonan.php";
+    $loginLink = "peniaga/dashboard.php";
+    $permohonanLink = "peniaga/permohonan.php";
 } else {
     $loginText = "Log Masuk";
-    $loginLink = "login.php";
-    $permohonanLink = "login.php";
+    $loginLink = "login_peniaga.php";
+    $permohonanLink = "login_peniaga.php";
 }
 
 ?>

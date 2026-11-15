@@ -69,9 +69,7 @@ try {
     }
 
     // ─── Send Email via PHPMailer ───
-    require_once __DIR__ . '/../phpmailer/PHPMailer.php';
-    require_once __DIR__ . '/../phpmailer/SMTP.php';
-    require_once __DIR__ . '/../phpmailer/Exception.php';
+    require_once __DIR__ . '/../vendor/autoload.php';
 
     try {
         $mail = new PHPMailer\PHPMailer\PHPMailer(true);

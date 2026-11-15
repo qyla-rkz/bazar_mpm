@@ -1,14 +1,14 @@
 <?php
-// staff/dashboard.php - Papan Pemuka Pemohon / Staf Sistem Bazar Ramadan MPM
+// peniaga/dashboard.php - Papan Pemuka Peniaga Sistem Bazar Ramadan MPM
 require_once __DIR__ . '/../api/config.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Semak log masuk pemohon / staf
+// Semak log masuk peniaga
 if (!isset($_SESSION['google_email']) && !isset($_SESSION['user_id'])) {
-    header('Location: ../login.php');
+    header('Location: ../login_peniaga.php');
     exit;
 }
 
@@ -268,7 +268,7 @@ if (!empty($userEmail)) {
         <a href="dashboard.php" class="staff-brand">
             <img src="../assets/images/logo.png" alt="Logo" onerror="this.src='../logo.png'">
             <div class="staff-brand-text">
-                <h2>Portal Pemohon Bazar MPM</h2>
+                <h2>Portal Peniaga Bazar MPM</h2>
                 <span>Majlis Perbandaran Muar</span>
             </div>
         </a>
@@ -282,7 +282,7 @@ if (!empty($userEmail)) {
                 <div style="font-weight:700;"><?= htmlspecialchars($userName) ?></div>
                 <div style="color:#64748b; font-size:0.75rem;"><?= htmlspecialchars($userEmail) ?></div>
             </div>
-            <a href="../logout.php" class="btn btn-outline-danger btn-sm ms-2" onclick="return confirm('Log keluar?');">
+            <a href="logout.php" class="btn btn-outline-danger btn-sm ms-2" onclick="return confirm('Log keluar?');">
                 <i class="bi bi-box-arrow-right"></i>
             </a>
         </div>
@@ -339,7 +339,7 @@ if (!empty($userEmail)) {
                     <div class="quick-desc">Muat naik dokumen pembetulan</div>
                 </div>
             </a>
-            <a href="syarat.php" class="quick-card">
+            <a href="../syarat.php" class="quick-card">
                 <div class="quick-icon" style="background:#eff6ff; color:#2563eb;"><i class="bi bi-info-circle"></i></div>
                 <div>
                     <div class="quick-title">Syarat &amp; Kelayakan</div>
@@ -399,7 +399,7 @@ if (!empty($userEmail)) {
                                     </td>
                                     <td>
                                         <?php if ($app['status'] === 'Perlu Kemaskini'): ?>
-                                            <a href="kemaskini_detail.php?id=<?= $app['id'] ?>" class="btn btn-sm btn-danger">
+                                            <a href="kemaskini.php?id=<?= $app['id'] ?>" class="btn btn-sm btn-danger">
                                                 <i class="bi bi-pencil me-1"></i> Kemaskini
                                             </a>
                                         <?php else: ?>

@@ -1,5 +1,5 @@
 <?php
-// logout.php - Root Logout
+// peniaga/logout.php - Log Keluar Peniaga
 session_start();
 $_SESSION = [];
 
@@ -17,5 +17,6 @@ if (ini_get('session.use_cookies')) {
 }
 
 session_destroy();
-header('Location: login.php?logout=success');
+header('Location: ../login_peniaga.php?logout=success');
 exit;
+

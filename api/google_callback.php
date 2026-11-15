@@ -4,8 +4,6 @@ session_start();
 require_once __DIR__ . '/config.php';
 if (file_exists(__DIR__ . '/../vendor/autoload.php')) {
     require_once __DIR__ . '/../vendor/autoload.php';
-} elseif (file_exists(__DIR__ . '/../scratch/vendor/autoload.php')) {
-    require_once __DIR__ . '/../scratch/vendor/autoload.php';
 }
 
 if (class_exists('Google\Client')) {
@@ -27,7 +25,7 @@ $client->setRedirectUri($redirectUri);
 $base_url = '/bazar_mpm';
 
 if (!isset($_GET['code'])) {
-    header("Location: $base_url/login.php?error=login_failed");
+    header("Location: $base_url/login_peniaga.php?error=login_failed");
     exit;
 }
 
@@ -35,7 +33,7 @@ try {
     $token = $client->fetchAccessTokenWithAuthCode($_GET['code']);
 
     if (isset($token['error'])) {
-        header("Location: $base_url/login.php?error=login_failed");
+        header("Location: $base_url/login_peniaga.php?error=login_failed");
         exit;
     }
 
@@ -54,9 +52,9 @@ try {
     $_SESSION['google_name'] = $name;
     $_SESSION['google_picture'] = $picture;
 
-    header("Location: $base_url/staff/dashboard.php");
+    header("Location: $base_url/peniaga/dashboard.php");
     exit;
 } catch (Exception $e) {
-    header("Location: $base_url/login.php?error=login_failed");
+    header("Location: $base_url/login_peniaga.php?error=login_failed");
     exit;
 }

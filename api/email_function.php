@@ -1,6 +1,6 @@
 <?php
 
-require __DIR__ . "/vendor/autoload.php";
+require __DIR__ . "/../vendor/autoload.php";
 
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
@@ -13,7 +13,7 @@ use PHPMailer\PHPMailer\Exception;
 function sendPermohonanEmail(
     $gmail,
     $nama_penuh,
-    $status,
+    $status = 'Dihantar',
     $catatan = '',
     $email_content = ''
 ) {
@@ -265,6 +265,51 @@ function sendPermohonanEmail(
                 $altMessage .=
                     "\n\nSila kemas kini maklumat atau dokumen yang berkaitan "
                     . "dan hantar semula permohonan anda.";
+
+                break;
+
+            /* ================================================
+               PENGESAHAN PERMOHONAN DIHANTAR
+            ================================================ */
+
+            case 'Dihantar':
+            case 'Permohonan Dihantar':
+                $subject = 'Pengesahan Permohonan Bazar Ramadan';
+
+                $message = '
+                    <p>Assalamualaikum dan Salam Sejahtera,</p>
+                    <p>
+                        Permohonan Bazar Ramadan anda telah berjaya dihantar
+                        dan dokumen yang diperlukan telah berjaya diterima.
+                    </p>
+                    <p>
+                        Sebarang makluman atau kemas kini berkaitan permohonan
+                        akan dimaklumkan melalui e-mel.
+                    </p>
+                    <p>
+                        Sila pastikan e-mel anda sentiasa aktif.
+                    </p>
+                    <p>
+                        Sekian, terima kasih.
+                    </p>
+                    <p>
+                        <strong>"CEKAP, AMANAH, DINAMIK, MAKMUR"</strong><br>
+                        <strong>Yang benar,</strong><br>
+                        <strong><em>Majlis Perbandaran Muar</em></strong>
+                    </p>
+                ';
+
+                $altMessage =
+                    "Assalamualaikum dan Salam Sejahtera,\n\n"
+                    . "Permohonan Bazar Ramadan anda telah berjaya dihantar "
+                    . "dan dokumen yang diperlukan telah berjaya diterima.\n\n"
+                    . "Sebarang makluman atau kemas kini berkaitan permohonan "
+                    . "akan dimaklumkan melalui e-mel.\n\n"
+                    . "Sila pastikan e-mel anda sentiasa aktif.\n\n"
+                    . "Sekian, terima kasih.\n\n"
+                    . "\"CEKAP, AMANAH, DINAMIK, MAKMUR\"\n\n"
+                    . "Yang benar,\n"
+                    . "Majlis Perbandaran Muar";
 
                 break;
 
