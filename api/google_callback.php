@@ -16,16 +16,18 @@ if (class_exists('Google\Client')) {
 
 $clientId = $_ENV['GOOGLE_CLIENT_ID'] ?? '1094503311738-rqvmva6ki0tlfit62e5k8kqrn40i5qii.apps.googleusercontent.com';
 $clientSecret = $_ENV['GOOGLE_CLIENT_SECRET'] ?? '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';
-$redirectUri = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http") . "://" .
+$redirectUri = $_ENV['GOOGLE_REDIRECT_URI'] ?? (getenv('GOOGLE_REDIRECT_URI') ?: ((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http") . "://" .
     ($_SERVER['HTTP_HOST'] ?? 'localhost') .
-    rtrim(dirname($_SERVER['PHP_SELF']), '/\\') . '/google_callback.php';
+    rtrim(dirname($_SERVER['PHP_SELF']), '/\\') . '/google_callback.php'));
 
 $client->setClientId($clientId);
 $client->setClientSecret($clientSecret);
 $client->setRedirectUri($redirectUri);
 
+$base_url = '/bazar_mpm';
+
 if (!isset($_GET['code'])) {
-    header('Location: ../login.php?error=login_failed');
+    header("Location: $base_url/login.php?error=login_failed");
     exit;
 }
 
@@ -33,7 +35,7 @@ try {
     $token = $client->fetchAccessTokenWithAuthCode($_GET['code']);
 
     if (isset($token['error'])) {
-        header('Location: ../login.php?error=login_failed');
+        header("Location: $base_url/login.php?error=login_failed");
         exit;
     }
 
@@ -52,9 +54,9 @@ try {
     $_SESSION['google_name'] = $name;
     $_SESSION['google_picture'] = $picture;
 
-    header('Location: ../staff/dashboard.php');
+    header("Location: $base_url/staff/dashboard.php");
     exit;
 } catch (Exception $e) {
-    header('Location: ../login.php?error=login_failed');
+    header("Location: $base_url/login.php?error=login_failed");
     exit;
 }

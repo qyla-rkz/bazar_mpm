@@ -80,3 +80,4 @@ bazar_mpm/
    - Import fail `bazar_mpm.sql` ke dalam perisian phpMyAdmin / MySQL.
    - Sesuaikan konfigurasi pangkalan data dan SMTP pada fail `.env`.
    - Buka pelayar web dan layari `http://localhost/bazar_mpm/`.
+

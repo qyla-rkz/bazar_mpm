@@ -1,4 +1,4 @@
-DirectoryIndex portal.php index.php login.php
+DirectoryIndex index.php portal.php login.php
 
 # 1. Halang akses ke fail sensitif (seperti .env)
 <FilesMatch "^\.">
@@ -12,3 +12,4 @@ DirectoryIndex portal.php index.php login.php
 
 # 3. Matikan paparan senarai folder (Directory browsing)
 Options -Indexes
+

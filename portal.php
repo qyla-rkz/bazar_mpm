@@ -14,10 +14,11 @@ if (isset($_SESSION['user_peranan'])) {
     }
 }
 
-if (isset($_SESSION['google_email'])) {
+if (isset($_SESSION['google_email']) || isset($_SESSION['user_id'])) {
     header("Location: staff/dashboard.php");
     exit;
 }
 
 header("Location: index.php");
 exit;
+

@@ -28,7 +28,7 @@ loadEnv(__DIR__ . '/../.env');
 
 $db_host = $_ENV['DB_HOST'] ?? (getenv('DB_HOST') ?: 'localhost');
 $db_port = $_ENV['DB_PORT'] ?? (getenv('DB_PORT') ?: '3306');
-$db_name = $_ENV['DB_NAME'] ?? (getenv('DB_NAME') ?: 'bazar ramadan');
+$db_name = $_ENV['DB_NAME'] ?? (getenv('DB_NAME') ?: 'bazar_mpm');
 $db_user = $_ENV['DB_USER'] ?? (getenv('DB_USER') ?: 'root');
 $db_pass = $_ENV['DB_PASS'] ?? (getenv('DB_PASS') !== false ? getenv('DB_PASS') : '');
 

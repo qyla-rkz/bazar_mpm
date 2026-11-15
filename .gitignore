@@ -6,3 +6,4 @@ uploads/*
 vendor/
 session_debug.txt
 *.log
+

@@ -20,3 +20,4 @@ for folder in ['admin', 'superadmin', 'staff']:
             print(f"Updated upload paths in {filepath}")
 
 print("Upload path replacements complete.")
+
