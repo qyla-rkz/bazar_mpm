@@ -1,5 +1,5 @@
 /**
- * eICT Desk - Global Core Features Script
+ * Sistem Bazar Ramadan MPM - Global Core Features Script
  * Handles:
  * 1. Premium Dark Theme Switcher & Persistence
  * 2. Inactivity Session Auto-Logout (15 mins)

@@ -8,6 +8,9 @@ if (isset($_SESSION['user_peranan'])) {
     if ($_SESSION['user_peranan'] === 'Super Admin') {
         header("Location: superadmin/dashboard.php");
         exit;
+    } elseif ($_SESSION['user_peranan'] === 'Peniaga') {
+        header("Location: peniaga/dashboard.php");
+        exit;
     } else {
         header("Location: admin/dashboard.php");
         exit;

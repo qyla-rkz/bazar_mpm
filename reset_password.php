@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tetapan Semula Kata Laluan - eICT Desk</title>
+    <title>Tetapan Semula Kata Laluan | Bazar Ramadan MPM</title>
     <link rel="stylesheet" href="assets/css/style.css?v=15">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -52,7 +52,7 @@
 
     <nav class="navbar container" style="position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 100%; border-bottom: none;">
         <div class="logo">
-            <a href="login.php" style="text-decoration:none; color:inherit;">eICT <span>Desk</span></a>
+            <a href="index.php" style="text-decoration:none; color:inherit; font-weight:700;">BAZAR <span style="color:#0f766e;">MPM</span></a>
         </div>
     </nav>
 

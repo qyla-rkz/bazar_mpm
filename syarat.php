@@ -7,11 +7,16 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 $isLoggedIn = isset($_SESSION['google_email']) || isset($_SESSION['user_id']);
-if (isset($_SESSION['user_peranan'])) {
+$userPeranan = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
+if ($userPeranan === 'Super Admin') {
     $loginText = "Dashboard";
-    $loginLink = ($_SESSION['user_peranan'] === 'Super Admin') ? "superadmin/dashboard.php" : "admin/dashboard.php";
+    $loginLink = "superadmin/dashboard.php";
     $permohonanLink = $loginLink;
-} elseif ($isLoggedIn) {
+} elseif ($userPeranan === 'Pentadbir' || $userPeranan === 'Admin' || $userPeranan === 'Pegawai') {
+    $loginText = "Dashboard";
+    $loginLink = "admin/dashboard.php";
+    $permohonanLink = $loginLink;
+} elseif ($userPeranan === 'Peniaga' || $isLoggedIn) {
     $loginText = "Dashboard";
     $loginLink = "peniaga/dashboard.php";
     $permohonanLink = "peniaga/permohonan.php";

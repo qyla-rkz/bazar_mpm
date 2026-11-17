@@ -33,10 +33,10 @@ SELECT
     p.id_staf,
     p.nama,
     p.jawatan,
-    p.no_telefon,
     p.emel,
     p.peranan,
     p.status,
+    p.id_jabatan,
     j.nama_jabatan
 
 FROM pengguna p
@@ -82,569 +82,116 @@ $id_pengguna = (int)$admin['id_pengguna'];
    STATUS
 ========================================================= */
 
-/* =========================================================
-   STATUS
-========================================================= */
-
 $isActive = ($admin['status'] === 'Aktif');
 
-
-/* =========================================================
-   SEND OTP
-========================================================= */
-
-if (isset($_POST['send_otp'])) {
-
-    $otp = random_int(100000, 999999);
-
-    $expired_at = date(
-        "Y-m-d H:i:s",
-        strtotime("+5 minutes")
-    );
-
-
-    /* -----------------------------------------------------
-       DELETE OLD OTP
-    ----------------------------------------------------- */
-
-    $deleteOtp = $conn->prepare("
-        DELETE FROM password_otp
-        WHERE id_pengguna = ?
-    ");
-
-    $deleteOtp->bind_param(
-        "i",
-        $id_pengguna
-    );
-
-    $deleteOtp->execute();
-    $deleteOtp->close();
-
-
-    /* -----------------------------------------------------
-       INSERT NEW OTP
-    ----------------------------------------------------- */
-
-    $insertOtp = $conn->prepare("
-        INSERT INTO password_otp
-        (
-            id_pengguna,
-            otp,
-            expired_at,
-            status
-        )
-        VALUES
-        (
-            ?,
-            ?,
-            ?,
-            'Pending'
-        )
-    ");
-
-    $insertOtp->bind_param(
-        "iss",
-        $id_pengguna,
-        $otp,
-        $expired_at
-    );
-
-
-    if ($insertOtp->execute()) {
-
-        /*
-         * PHPMailer
-         * 注意：
-         * 这里使用你 Bazar 原本的 Gmail SMTP。
-         * 不要把 Gmail App Password 写给我。
-         */
-
-        $mail = new PHPMailer(true);
-
-        try {
-
-            $mail->isSMTP();
-
-            $mail->Host = 'smtp.gmail.com';
-
-            $mail->SMTPAuth = true;
-
-            $mail->Username = 'mpmbazarramadan@gmail.com';
-
-            $mail->Password = 'sxso wvnu sadh nvqg';
-
-            $mail->SMTPSecure =
-                PHPMailer::ENCRYPTION_SMTPS;
-
-            $mail->Port = 465;
-
-
-            $mail->setFrom(
-                'mpmbazarramadan@gmail.com',
-                'Sistem Bazar Ramadan - Majlis Perbandaran Muar'
-            );
-
-
-            $mail->addAddress(
-                $admin['emel']
-            );
-
-
-            $mail->isHTML(true);
-
-            $mail->Subject =
-                'Bazar Ramadan - Tukar Kata Laluan OTP';
-
-
-            $mail->Body = '
-
-                    <h2>
-                        Tukar Kata Laluan
-                    </h2>
-
-                    <p>
-                        Salam sejahtera,
-                    </p>
-
-                    <p>
-                        Kod OTP anda untuk menukar
-                        kata laluan ialah:
-                    </p>
-
-                    <div style="
-                        margin: 20px 0;
-                        padding: 15px;
-                        background: #eef8f4;
-                        border-radius: 10px;
-                        text-align: center;
-                        font-size: 28px;
-                        font-weight: bold;
-                        letter-spacing: 6px;
-                        color: #176b5b;
-                    ">
-                        ' . $otp . '
-                    </div>
-
-                    <p>
-                        Kod OTP ini sah selama
-                        <strong>5 minit</strong>.
-                    </p>
-
-                    <p>
-                        Jangan kongsikan kod OTP ini
-                        kepada mana-mana pihak.
-                    </p>
-
-                    <p>
-                        Terima kasih.
-                    </p>
-<p style="
-    font-weight: bold;
-    font-style: italic;
-">
-    CEKAP, AMANAH, DINAMIK, MAKMUR
-</p>
-                  <p style="
-    font-weight: bold;
-    font-style: italic;
-">
-    <strong>
-        Unit Teknologi Maklumat
-    </strong><br>
-    Majlis Perbandaran Muar
-</p>
-
-            ';
-
-
-            $mail->send();
-
-
-            /* -------------------------------------------------
-               SUCCESS
-            ------------------------------------------------- */
-
-            $_SESSION['profil_success'] =
-                'OTP telah dihantar ke emel berdaftar anda.';
-            $_SESSION['otp_verified'] = false;
-
-            $_SESSION['otp_sent'] = true;
-
-            $_SESSION['otp_modal_open'] = true;
-        } catch (Exception $e) {
-
-            $_SESSION['profil_error'] =
-                'OTP gagal dihantar. Sila cuba lagi.';
-        }
-    } else {
-
-        $_SESSION['profil_error'] =
-            'OTP gagal dijana. Sila cuba lagi.';
+// Ambil senarai jabatan untuk dropdown kemaskini profil
+$jabatanList = [];
+$resJab = $conn->query("SELECT id_jabatan, nama_jabatan FROM jabatan ORDER BY nama_jabatan ASC");
+if ($resJab) {
+    while ($j = $resJab->fetch_assoc()) {
+        $jabatanList[] = $j;
     }
-
-
-    $insertOtp->close();
-
-
-    /*
-     * Jangan guna header()
-     * sebab profil.php berada di dalam
-     * dashboard.php.
-     */
-
-    echo "
-    <script>
-        window.location.replace(
-            'dashboard.php?page=profil'
-        );
-    </script>
-";
-
-    exit();
 }
 
-
 /* =========================================================
-   VERIFY OTP
+   UPDATE PROFIL
 ========================================================= */
 
-if (isset($_POST['verify_otp'])) {
+if (isset($_POST['update_profil'])) {
+    $editNama    = trim($_POST['nama'] ?? '');
+    $editEmel    = trim($_POST['emel'] ?? '');
+    $editJawatan = trim($_POST['jawatan'] ?? '');
+    $editJabatan = (int)($_POST['id_jabatan'] ?? 0);
 
-    $inputOtp = trim($_POST['otp'] ?? '');
-
-    if ($inputOtp === '') {
-
-        $_SESSION['profil_error'] =
-            'Sila masukkan kod OTP.';
-
-        $_SESSION['otp_modal_open'] = true;
-    } elseif (!preg_match('/^[0-9]{6}$/', $inputOtp)) {
-
-        $_SESSION['profil_error'] =
-            'Kod OTP mestilah 6 digit.';
-
-        $_SESSION['otp_modal_open'] = true;
+    if ($editNama === '' || $editEmel === '') {
+        $_SESSION['profil_error'] = 'Nama dan Emel tidak boleh dibiarkan kosong.';
+    } elseif (!filter_var($editEmel, FILTER_VALIDATE_EMAIL)) {
+        $_SESSION['profil_error'] = 'Format emel yang dimasukkan tidak sah.';
     } else {
-
-        /* -------------------------------------------------
-           GET CURRENT OTP
-        ------------------------------------------------- */
-
-        $otpStmt = $conn->prepare("
-            SELECT
-                id_otp,
-                otp,
-                expired_at,
-                status
-            FROM password_otp
+        $stmtUp = $conn->prepare("
+            UPDATE pengguna 
+            SET nama = ?, emel = ?, jawatan = ?, id_jabatan = ?
             WHERE id_pengguna = ?
-            AND status = 'Pending'
-            ORDER BY id_otp DESC
-            LIMIT 1
         ");
+        $stmtUp->bind_param("sssii", $editNama, $editEmel, $editJawatan, $editJabatan, $id_pengguna);
 
-        $otpStmt->bind_param(
-            "i",
-            $id_pengguna
-        );
-
-        $otpStmt->execute();
-
-        $otpResult = $otpStmt->get_result();
-
-        $otpData = $otpResult->fetch_assoc();
-
-        $otpStmt->close();
-
-
-        /* -------------------------------------------------
-           OTP NOT FOUND
-        ------------------------------------------------- */
-
-        if (!$otpData) {
-
-            $_SESSION['profil_error'] =
-                'Kod OTP tidak sah atau telah digunakan.';
-
-            $_SESSION['otp_modal_open'] = true;
+        if ($stmtUp->execute()) {
+            $_SESSION['user_nama'] = $editNama;
+            $_SESSION['user_emel'] = $editEmel;
+            $_SESSION['user_jawatan'] = $editJawatan;
+            $_SESSION['user_jabatan'] = $editJabatan;
+            $_SESSION['profil_success'] = 'Maklumat profil anda berjaya dikemaskini.';
+        } else {
+            $_SESSION['profil_error'] = 'Gagal mengemaskini profil: ' . $conn->error;
         }
-
-        /* -------------------------------------------------
-           CHECK EXPIRY
-        ------------------------------------------------- */ elseif (
-            strtotime($otpData['expired_at']) < time()
-        ) {
-
-            $expiredStmt = $conn->prepare("
-                UPDATE password_otp
-                SET status = 'Expired'
-                WHERE id_otp = ?
-            ");
-
-            $expiredStmt->bind_param(
-                "i",
-                $otpData['id_otp']
-            );
-
-            $expiredStmt->execute();
-
-            $expiredStmt->close();
-
-
-            $_SESSION['profil_error'] =
-                'Kod OTP telah tamat tempoh. Sila minta OTP baharu.';
-
-            $_SESSION['otp_modal_open'] = true;
-        }
-
-        /* -------------------------------------------------
-           CHECK OTP
-        ------------------------------------------------- */ elseif (!hash_equals(
-            (string)$otpData['otp'],
-            (string)$inputOtp
-        )) {
-
-            $_SESSION['profil_error'] =
-                'Kod OTP yang dimasukkan tidak betul.';
-
-            $_SESSION['otp_modal_open'] = true;
-        }
-
-        /* -------------------------------------------------
-           OTP CORRECT
-        ------------------------------------------------- */ else {
-            $_SESSION['otp_verified'] = true;
-
-            $_SESSION['otp_id'] =
-                (int)$otpData['id_otp'];
-
-            $_SESSION['otp_sent'] = false;
-
-            $_SESSION['otp_modal_open'] = false;
-
-            $_SESSION['profil_success'] =
-                'OTP disahkan. Sila masukkan kata laluan baharu.';
-        }
+        $stmtUp->close();
     }
 
-
-    echo "
-        <script>
-            window.location.href =
-                'dashboard.php?page=profil';
-        </script>
-    ";
-
+    echo "<script>window.location.replace('dashboard.php?page=profil');</script>";
     exit();
 }
 
+
 /* =========================================================
-   CHANGE PASSWORD
+   CHANGE PASSWORD (FORMAT PENIAGA)
 ========================================================= */
 
 $passwordError = '';
 
-if (isset($_POST['change_password'])) {
+if (isset($_POST['change_password']) || (isset($_POST['action']) && $_POST['action'] === 'change_password')) {
+    $currentPw = $_POST['current_password'] ?? ($_POST['old_password'] ?? '');
+    $newPw = $_POST['new_password'] ?? '';
+    $confirmPw = $_POST['confirm_password'] ?? '';
 
-    /* Check OTP verification */
-
-    if (
-        empty($_SESSION['otp_verified']) ||
-        empty($_SESSION['otp_id'])
-    ) {
-        $_SESSION['profil_error'] =
-            'Sila sahkan OTP terlebih dahulu.';
-
-        echo "<script>
-            window.location.replace('dashboard.php?page=profil');
-        </script>";
-        exit();
-    }
-
-    $old_password = $_POST['old_password'] ?? '';
-    $new_password = $_POST['new_password'] ?? '';
-    $confirm_password = $_POST['confirm_password'] ?? '';
-    $otp_id = (int) $_SESSION['otp_id'];
-
-    /* Check required fields */
-
-    if (
-        $old_password === '' ||
-        $new_password === '' ||
-        $confirm_password === ''
-    ) {
-        $passwordError = 'Sila lengkapkan semua ruangan.';
-    } elseif (strlen($new_password) < 8) {
-        $passwordError =
-            'Kata laluan baharu mestilah sekurang-kurangnya 8 aksara.';
-    } elseif ($new_password !== $confirm_password) {
-        $passwordError =
-            'Pengesahan kata laluan baharu tidak sepadan.';
+    if (empty($currentPw) || empty($newPw) || empty($confirmPw)) {
+        $passwordError = 'Sila masukkan kata laluan semasa, kata laluan baru dan sahkan kata laluan.';
+    } elseif (strlen($newPw) < 8) {
+        $passwordError = 'Kata laluan baharu mestilah sekurang-kurangnya 8 aksara.';
+    } elseif (!preg_match('/[A-Z]/', $newPw) || !preg_match('/[a-z]/', $newPw)) {
+        $passwordError = 'Kata laluan baharu mestilah mengandungi kedua-dua huruf besar dan huruf kecil.';
+    } elseif (!preg_match('/[0-9]/', $newPw)) {
+        $passwordError = 'Kata laluan baharu mestilah mengandungi sekurang-kurangnya 1 nombor.';
+    } elseif (!preg_match('/[^A-Za-z0-9]/', $newPw)) {
+        $passwordError = 'Kata laluan baharu mestilah mengandungi sekurang-kurangnya 1 simbol khas (contoh: @, #, $, !).';
+    } elseif ($newPw !== $confirmPw) {
+        $passwordError = 'Kata laluan baharu dan pengesahan kata laluan tidak sepadan.';
     } else {
-
-        /* Verify OTP is still valid */
-
-        $checkOtp = $conn->prepare("
-            SELECT id_otp
-            FROM password_otp
-            WHERE id_otp = ?
-              AND id_pengguna = ?
-              AND status = 'Pending'
-              AND expired_at >= NOW()
+        // Dapatkan kata laluan pengguna semasa
+        $getPassword = $conn->prepare("
+            SELECT kata_laluan
+            FROM pengguna
+            WHERE id_pengguna = ?
             LIMIT 1
         ");
+        $getPassword->bind_param("i", $id_pengguna);
+        $getPassword->execute();
+        $passwordData = $getPassword->get_result()->fetch_assoc();
+        $getPassword->close();
 
-        $checkOtp->bind_param(
-            "ii",
-            $otp_id,
-            $id_pengguna
-        );
-
-        $checkOtp->execute();
-        $validOtp = $checkOtp->get_result()->fetch_assoc();
-        $checkOtp->close();
-
-        if (!$validOtp) {
-
-            $passwordError =
-                'OTP telah tamat tempoh atau tidak sah. Sila mulakan semula proses.';
-
-            unset(
-                $_SESSION['otp_verified'],
-                $_SESSION['otp_id'],
-                $_SESSION['otp_sent']
-            );
+        if (!$passwordData || !password_verify($currentPw, $passwordData['kata_laluan'])) {
+            $passwordError = 'Kata laluan semasa yang anda masukkan tidak tepat.';
+        } elseif (password_verify($newPw, $passwordData['kata_laluan'])) {
+            $passwordError = 'Kata laluan baharu tidak boleh sama dengan kata laluan semasa.';
         } else {
+            $hashedPassword = password_hash($newPw, PASSWORD_DEFAULT);
 
-            /* Get current password */
-
-            $getPassword = $conn->prepare("
-                SELECT kata_laluan
-                FROM pengguna
+            $updatePassword = $conn->prepare("
+                UPDATE pengguna
+                SET kata_laluan = ?
                 WHERE id_pengguna = ?
-                LIMIT 1
             ");
+            $updatePassword->bind_param("si", $hashedPassword, $id_pengguna);
 
-            $getPassword->bind_param(
-                "i",
-                $id_pengguna
-            );
-
-            $getPassword->execute();
-            $passwordData = $getPassword->get_result()->fetch_assoc();
-            $getPassword->close();
-
-            /* Verify old password using password_hash */
-
-            if (
-                !$passwordData ||
-                !password_verify(
-                    $old_password,
-                    $passwordData['kata_laluan']
-                )
-            ) {
-                $passwordError =
-                    'Kata laluan lama tidak betul.';
-            } elseif (
-                password_verify(
-                    $new_password,
-                    $passwordData['kata_laluan']
-                )
-            ) {
-                $passwordError =
-                    'Kata laluan baharu tidak boleh sama dengan kata laluan lama.';
+            if ($updatePassword->execute()) {
+                $_SESSION['profil_success'] = 'Kata laluan anda berjaya dikemaskini!';
+                echo "<script>
+                    window.location.replace('dashboard.php?page=profil');
+                </script>";
+                exit();
             } else {
-
-                /* Hash new password */
-
-                $hashedPassword = password_hash(
-                    $new_password,
-                    PASSWORD_DEFAULT
-                );
-
-                $conn->begin_transaction();
-
-                try {
-
-                    /* Update password */
-
-                    $updatePassword = $conn->prepare("
-                        UPDATE pengguna
-                        SET kata_laluan = ?
-                        WHERE id_pengguna = ?
-                    ");
-
-                    $updatePassword->bind_param(
-                        "si",
-                        $hashedPassword,
-                        $id_pengguna
-                    );
-
-                    $updatePassword->execute();
-
-                    if ($updatePassword->affected_rows < 0) {
-                        throw new Exception(
-                            'Kata laluan gagal dikemas kini.'
-                        );
-                    }
-
-                    $updatePassword->close();
-
-                    /* Mark OTP as used */
-
-                    $useOtp = $conn->prepare("
-                        UPDATE password_otp
-                        SET status = 'Used'
-                        WHERE id_otp = ?
-                          AND id_pengguna = ?
-                          AND status = 'Pending'
-                    ");
-
-                    $useOtp->bind_param(
-                        "ii",
-                        $otp_id,
-                        $id_pengguna
-                    );
-
-                    $useOtp->execute();
-
-                    if ($useOtp->affected_rows !== 1) {
-                        throw new Exception(
-                            'OTP tidak dapat digunakan.'
-                        );
-                    }
-
-                    $useOtp->close();
-
-                    $conn->commit();
-
-                    /* Clear OTP session */
-
-                    unset(
-                        $_SESSION['otp_verified'],
-                        $_SESSION['otp_id'],
-                        $_SESSION['otp_sent'],
-                        $_SESSION['otp_modal_open']
-                    );
-
-                    $_SESSION['profil_success'] =
-                        'Kata laluan berjaya ditukar. Sila gunakan kata laluan baharu untuk log masuk seterusnya.';
-
-                    echo "<script>
-                        window.location.replace(
-                            'dashboard.php?page=profil'
-                        );
-                    </script>";
-
-                    exit();
-                } catch (Throwable $e) {
-
-                    $conn->rollback();
-
-                    $passwordError =
-                        'Kata laluan gagal dikemas kini. Sila cuba lagi.';
-                }
+                $passwordError = 'Gagal mengemaskini kata laluan: ' . $conn->error;
             }
+            $updatePassword->close();
         }
     }
 }
@@ -1492,6 +1039,184 @@ unset($_SESSION['profil_error']);
             font-size: 19px !important;
         }
     }
+
+    /* =====================================================
+       PASSWORD STYLES (FORMAT PENIAGA)
+    ===================================================== */
+    .pw-input-wrapper {
+        position: relative;
+        display: flex;
+        align-items: center;
+        width: 100%;
+    }
+
+    .pw-input-wrapper input {
+        width: 100%;
+        padding-right: 42px !important;
+    }
+
+    .btn-toggle-eye {
+        position: absolute;
+        right: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        background: transparent;
+        border: none;
+        color: #64748b;
+        cursor: pointer;
+        padding: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.15rem;
+        transition: color 0.2s;
+        z-index: 5;
+    }
+
+    .btn-toggle-eye:hover {
+        color: #0f172a;
+    }
+
+    .info-badge-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #e0f2fe;
+        color: #0284c7;
+        font-size: 0.72rem;
+        cursor: pointer;
+        margin-left: 6px;
+        transition: all 0.2s;
+        border: none;
+        vertical-align: middle;
+    }
+
+    .info-badge-btn:hover {
+        background: #0284c7;
+        color: #ffffff;
+    }
+
+    .pw-requirements-popover {
+        position: absolute;
+        bottom: calc(100% + 12px);
+        left: 0;
+        background: #ffffff;
+        border-radius: 14px;
+        padding: 14px 18px;
+        box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.04);
+        border: 1px solid #e2e8f0;
+        z-index: 99999;
+        width: 310px;
+        display: none;
+        animation: popoverFadeIn 0.2s ease-out;
+    }
+
+    .info-badge-btn:hover ~ .pw-requirements-popover,
+    .pw-requirements-popover:hover,
+    .pw-requirements-popover.show {
+        display: block !important;
+    }
+
+    .pw-requirements-popover::after {
+        content: '';
+        position: absolute;
+        top: 100%;
+        left: 145px;
+        border-width: 8px 8px 0 8px;
+        border-style: solid;
+        border-color: #ffffff transparent transparent transparent;
+    }
+
+    .pw-requirements-popover::before {
+        content: '';
+        position: absolute;
+        top: 100%;
+        left: 144px;
+        border-width: 9px 9px 0 9px;
+        border-style: solid;
+        border-color: #cbd5e1 transparent transparent transparent;
+    }
+
+    @keyframes popoverFadeIn {
+        from { opacity: 0; transform: translateY(6px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .pw-req-title {
+        font-weight: 700;
+        font-size: 0.88rem;
+        color: #0f172a;
+        margin-bottom: 8px;
+    }
+
+    .pw-req-list {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .pw-req-item {
+        font-size: 0.82rem;
+        color: #64748b;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        line-height: 1.25;
+        transition: color 0.2s;
+    }
+
+    .pw-req-item .req-icon {
+        width: 18px;
+        height: 18px;
+        border-radius: 4px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.72rem;
+        flex-shrink: 0;
+        background: #e2e8f0;
+        color: #94a3b8;
+        transition: all 0.2s;
+    }
+
+    .pw-req-item.valid {
+        color: #0f172a;
+        font-weight: 500;
+    }
+
+    .pw-req-item.valid .req-icon {
+        background: #10b981;
+        color: #ffffff;
+    }
+
+    .pw-strength-track {
+        height: 6px;
+        border-radius: 9999px;
+        background: #e2e8f0;
+        overflow: hidden;
+        margin-top: 8px;
+        margin-bottom: 5px;
+    }
+
+    .pw-strength-bar {
+        height: 100%;
+        width: 0%;
+        transition: width 0.3s ease, background-color 0.3s ease;
+        border-radius: 9999px;
+    }
+
+    .pw-strength-label {
+        font-size: 0.82rem;
+        color: #64748b;
+        font-weight: 500;
+    }
+
 </style>
 
 
@@ -1575,20 +1300,26 @@ unset($_SESSION['profil_error']);
         </div>
 
 
-        <div class="profile-hero-action">
+        <div class="profile-hero-action" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
 
-            <form method="POST" style="margin:0;">
+            <button
+                type="button"
+                class="password-button"
+                id="openEditProfileBtn"
+                style="background: #ffffff; color: #164e47; border: 1px solid rgba(255,255,255,0.9); font-weight: 700; box-shadow: 0 4px 12px rgba(0,0,0,0.08);"
+                onclick="openEditProfileModal()">
+                <i class="bi bi-pencil-square"></i>
+                Kemaskini Profil
+            </button>
 
-                <button
-                    type="button"
-                    class="password-button"
-                    id="openPasswordConfirmBtn">
-
-                    <i class="bi bi-shield-lock-fill"></i>
-                    Tukar Kata Laluan
-
-                </button>
-            </form>
+            <button
+                type="button"
+                class="password-button"
+                id="openChangePasswordBtn"
+                onclick="openChangePasswordModal()">
+                <i class="bi bi-shield-lock-fill"></i>
+                Tukar Kata Laluan
+            </button>
 
         </div>
 
@@ -1702,33 +1433,6 @@ unset($_SESSION['profil_error']);
         </div>
 
 
-        <!-- TELEFON -->
-
-        <div class="profile-info-item">
-
-            <div class="profile-info-icon">
-
-                <i class="bi bi-telephone-fill"></i>
-
-            </div>
-
-            <div class="profile-info-content">
-
-                <div class="profile-info-label">
-                    No. Telefon
-                </div>
-
-                <div class="profile-info-value">
-
-                    <?= htmlspecialchars(
-                        $admin['no_telefon'] ?: '-'
-                    ) ?>
-
-                </div>
-
-            </div>
-
-        </div>
 
 
         <!-- EMAIL -->
@@ -1817,436 +1521,399 @@ unset($_SESSION['profil_error']);
 
         </div>
 
-
-        <!-- STATUS -->
-
-        <div class="profile-info-item">
-
-            <div class="profile-info-icon">
-
-                <i class="bi bi-check-circle-fill"></i>
-
-            </div>
-
-            <div class="profile-info-content">
-
-                <div class="profile-info-label">
-                    Status Akaun
-                </div>
-
-                <div class="profile-info-value">
-
-                    <span
-                        class="profile-status
-                        <?= $isActive
-                            ? 'active'
-                            : 'suspended'
-                        ?>">
-
-                        <span class="profile-status-dot"></span>
-
-                        <?= $isActive
-                            ? 'Aktif'
-                            : 'Tidak Aktif'
-                        ?>
-
-                    </span>
-
-                </div>
-
-            </div>
-
-        </div>
-
-
     </div>
 
 </div>
+
 <!-- =====================================================
-     CONFIRM CHANGE PASSWORD MODAL
+     EDIT PROFILE MODAL
 ====================================================== -->
-
-<div
-    class="otp-modal-overlay"
-    id="passwordConfirmModal"
-    style="display:none;">
-
-
-    <div class="otp-modal">
-
-        <div class="otp-modal-icon">
-
-            <i class="bi bi-shield-lock-fill"></i>
-
+<div class="otp-modal-overlay" id="editProfileModal" style="display:none; z-index: 9999;">
+    <div class="otp-modal" style="max-width: 540px; text-align: left; padding: 26px 28px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+                <div style="width: 44px; height: 44px; border-radius: 12px; background: #eef8f4; color: #2F8178; display: flex; align-items: center; justify-content: center; font-size: 22px;">
+                    <i class="bi bi-person-gear"></i>
+                </div>
+                <div>
+                    <h3 style="margin: 0; font-size: 19px; font-weight: 800; color: #164e47;">Kemaskini Profil</h3>
+                    <p style="margin: 3px 0 0; font-size: 12px; color: #71807e;">Ubah maklumat akaun pentadbir anda.</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeEditProfileModal()" style="background: none; border: none; font-size: 26px; color: #94a3b8; cursor: pointer; line-height: 1;">&times;</button>
         </div>
-
-        <h3 class="otp-modal-title">
-
-            Tukar Kata Laluan
-
-        </h3>
-
-        <p class="otp-modal-description">
-
-            Adakah anda pasti mahu menukar kata laluan?
-
-            <br><br>
-
-            Kod OTP akan dihantar ke emel berdaftar anda
-            untuk pengesahan.
-
-        </p>
-
 
         <form method="POST">
-
-            <button
-                type="submit"
-                name="send_otp"
-                class="otp-button">
-
-                <i class="bi bi-envelope-fill"></i>
-
-                Ya, Hantar OTP
-
-            </button>
-
-        </form>
-
-
-        <button
-            type="button"
-            class="otp-cancel"
-            id="closePasswordConfirmBtn">
-
-            Batal
-
-        </button>
-
-    </div>
-
-</div>
-
-<?php if (
-    !empty($_SESSION['otp_sent']) &&
-    empty($_SESSION['otp_verified'])
-): ?>
-
-    <div class="otp-modal-overlay" id="otpModal" style="display:flex;">
-        <div class="otp-modal">
-
-            <div class="otp-modal-icon">
-
-                <i class="bi bi-shield-lock-fill"></i>
-
+            <div style="margin-bottom: 16px;">
+                <label style="display: block; font-size: 13px; font-weight: 700; color: #344c46; margin-bottom: 6px;">ID Staf (Kekal)</label>
+                <input type="text" value="<?= htmlspecialchars($admin['id_staf']) ?>" disabled style="width: 100%; padding: 10px 14px; border: 1px solid #dce6e4; background: #f1f5f9; border-radius: 9px; color: #64748b; font-size: 14px; box-sizing: border-box;">
             </div>
 
+            <div style="margin-bottom: 16px;">
+                <label style="display: block; font-size: 13px; font-weight: 700; color: #344c46; margin-bottom: 6px;">Nama Penuh <span style="color: #dc2626;">*</span></label>
+                <input type="text" name="nama" value="<?= htmlspecialchars($admin['nama']) ?>" required style="width: 100%; padding: 10px 14px; border: 1px solid #dce6e4; border-radius: 9px; font-size: 14px; box-sizing: border-box;">
+            </div>
 
-            <h3 class="otp-modal-title">
-                Pengesahan OTP
-            </h3>
+            <div style="margin-bottom: 16px;">
+                <label style="display: block; font-size: 13px; font-weight: 700; color: #344c46; margin-bottom: 6px;">Emel Rasmi <span style="color: #dc2626;">*</span></label>
+                <input type="email" name="emel" value="<?= htmlspecialchars($admin['emel']) ?>" required style="width: 100%; padding: 10px 14px; border: 1px solid #dce6e4; border-radius: 9px; font-size: 14px; box-sizing: border-box;">
+            </div>
 
+            <div style="margin-bottom: 16px;">
+                <label style="display: block; font-size: 13px; font-weight: 700; color: #344c46; margin-bottom: 6px;">Jawatan</label>
+                <input type="text" name="jawatan" value="<?= htmlspecialchars($admin['jawatan'] ?? '') ?>" placeholder="Contoh: Pegawai Teknologi Maklumat" style="width: 100%; padding: 10px 14px; border: 1px solid #dce6e4; border-radius: 9px; font-size: 14px; box-sizing: border-box;">
+            </div>
 
-            <p class="otp-modal-description">
+            <div style="margin-bottom: 22px;">
+                <label style="display: block; font-size: 13px; font-weight: 700; color: #344c46; margin-bottom: 6px;">Jabatan</label>
+                <select name="id_jabatan" style="width: 100%; padding: 10px 14px; border: 1px solid #dce6e4; border-radius: 9px; font-size: 14px; box-sizing: border-box; background: #fff;">
+                    <option value="0">-- Pilih Jabatan --</option>
+                    <?php foreach ($jabatanList as $jb): ?>
+                        <option value="<?= $jb['id_jabatan'] ?>" <?= ($admin['id_jabatan'] ?? 0) == $jb['id_jabatan'] ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($jb['nama_jabatan']) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
 
-                Kod OTP telah dihantar ke emel
-                berdaftar anda.
-
-                <br>
-
-                Sila masukkan kod 6 digit untuk
-                meneruskan proses tukar kata laluan.
-
-            </p>
-
-
-            <?php if (!empty($errorMessage)): ?>
-
-                <div class="otp-alert">
-
-                    <i class="bi bi-exclamation-circle-fill"></i>
-
-                    <?= htmlspecialchars(
-                        $errorMessage
-                    ) ?>
-
-                </div>
-
-            <?php endif; ?>
-
-
-            <form method="POST">
-
-                <input
-                    type="text"
-                    name="otp"
-                    class="otp-input"
-                    maxlength="6"
-                    inputmode="numeric"
-                    pattern="[0-9]{6}"
-                    autocomplete="one-time-code"
-                    placeholder="000000"
-                    required>
-
-
-                <button
-                    type="submit"
-                    name="verify_otp"
-                    class="otp-button">
-
-                    <i class="bi bi-check-circle-fill"></i>
-
-                    Sahkan OTP
-
+            <div style="display: flex; justify-content: flex-end; gap: 12px; border-top: 1px solid #e2e8f0; padding-top: 16px;">
+                <button type="button" onclick="closeEditProfileModal()" style="padding: 10px 20px; border: 1px solid #cbd5e1; background: #fff; border-radius: 9px; font-size: 13px; font-weight: 600; color: #475569; cursor: pointer;">Batal</button>
+                <button type="submit" name="update_profil" style="padding: 10px 24px; border: none; background: #2F8178; color: #fff; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                    <i class="bi bi-check2-circle"></i> Simpan Perubahan
                 </button>
-
-            </form>
-
-            <button
-                type="button"
-                class="otp-cancel"
-                id="closeOtpModalBtn">
-                Batal
-            </button>
-
-        </div>
-
+            </div>
+        </form>
     </div>
-
-<?php endif; ?>
-
-<?php if (!empty($_SESSION['otp_verified'])): ?>
-
-    <div class="otp-modal-overlay" id="newPasswordModal">
-
-        <div class="password-modal">
-
-            <div class="password-modal-header">
-                <div class="password-modal-icon">
+</div>
+<!-- =====================================================
+     CHANGE PASSWORD MODAL (FORMAT PENIAGA)
+====================================================== -->
+<div class="otp-modal-overlay" id="changePasswordModal" style="display: <?= !empty($passwordError) ? 'flex' : 'none' ?>; z-index: 99999;">
+    <div class="otp-modal" style="max-width: 520px; text-align: left; padding: 26px 28px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+                <div style="width: 44px; height: 44px; border-radius: 12px; background: #eef8f4; color: #2F8178; display: flex; align-items: center; justify-content: center; font-size: 22px;">
                     <i class="bi bi-shield-lock-fill"></i>
                 </div>
-
-                <h3>Tukar Kata Laluan</h3>
-
-                <p>
-                    OTP berjaya disahkan. Sila sahkan kata laluan lama
-                    sebelum menetapkan kata laluan baharu.
-                </p>
+                <div>
+                    <h3 style="margin: 0; font-size: 19px; font-weight: 800; color: #164e47;">Keselamatan</h3>
+                    <p style="margin: 3px 0 0; font-size: 12px; color: #71807e;">Pastikan akaun anda dilindungi dengan kata laluan yang kukuh.</p>
+                </div>
             </div>
-
-            <?php if (!empty($passwordError)): ?>
-                <div class="password-alert">
-                    <i class="bi bi-exclamation-circle-fill"></i>
-                    <?= htmlspecialchars($passwordError) ?>
-                </div>
-            <?php endif; ?>
-
-            <form method="POST" action="dashboard.php?page=profil">
-
-                <div class="password-field">
-                    <label for="old_password">
-                        Kata Laluan Lama
-                    </label>
-
-                    <div class="password-input-wrapper">
-                        <i class="bi bi-lock"></i>
-
-                        <input
-                            type="password"
-                            id="old_password"
-                            name="old_password"
-                            placeholder="Masukkan kata laluan lama"
-                            autocomplete="current-password"
-                            required>
-                    </div>
-                </div>
-
-                <div class="password-field">
-                    <label for="new_password">
-                        Kata Laluan Baharu
-                    </label>
-
-                    <div class="password-input-wrapper">
-                        <i class="bi bi-key"></i>
-
-                        <input
-                            type="password"
-                            id="new_password"
-                            name="new_password"
-                            placeholder="Minimum 8 aksara"
-                            minlength="8"
-                            autocomplete="new-password"
-                            required>
-                    </div>
-                </div>
-
-                <div class="password-field">
-                    <label for="confirm_password">
-                        Sahkan Kata Laluan Baharu
-                    </label>
-
-                    <div class="password-input-wrapper">
-                        <i class="bi bi-shield-check"></i>
-
-                        <input
-                            type="password"
-                            id="confirm_password"
-                            name="confirm_password"
-                            placeholder="Masukkan semula kata laluan baharu"
-                            minlength="8"
-                            autocomplete="new-password"
-                            required>
-                    </div>
-                </div>
-
-                <div class="password-hint">
-                    <i class="bi bi-info-circle"></i>
-                    Gunakan sekurang-kurangnya 8 aksara untuk kata laluan baharu.
-                </div>
-
-                <button
-                    type="submit"
-                    name="change_password"
-                    class="password-submit-btn">
-                    <i class="bi bi-check-circle"></i>
-                    Simpan Kata Laluan
-                </button>
-
-            </form>
-
+            <button type="button" onclick="closeChangePasswordModal()" style="background: none; border: none; font-size: 26px; color: #94a3b8; cursor: pointer; line-height: 1;">&times;</button>
         </div>
 
-    </div>
+        <?php if (!empty($passwordError)): ?>
+            <div style="padding: 10px 14px; font-size: 13px; border-radius: 9px; background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
+                <i class="bi bi-exclamation-circle-fill" style="font-size: 16px; flex-shrink: 0;"></i>
+                <div><?= htmlspecialchars($passwordError) ?></div>
+            </div>
+        <?php endif; ?>
 
-<?php endif; ?>
+        <form method="POST" action="dashboard.php?page=profil" id="changePasswordForm">
+            <input type="hidden" name="action" value="change_password">
+
+            <!-- 1. Kata Laluan Semasa -->
+            <div style="margin-bottom: 16px;">
+                <label style="display: block; font-size: 13px; font-weight: 700; color: #344c46; margin-bottom: 6px;" for="currentPassword">
+                    Kata Laluan Semasa <span style="color: #dc2626;">*</span>
+                </label>
+                <div class="pw-input-wrapper">
+                    <input type="password" id="currentPassword" name="current_password" placeholder="Masukkan kata laluan semasa" required style="width: 100%; padding: 10px 42px 10px 14px; border: 1px solid #dce6e4; border-radius: 9px; font-size: 14px; box-sizing: border-box;">
+                    <button type="button" class="btn-toggle-eye" onclick="togglePasswordVisibility('currentPassword', this)" title="Papar/Sembunyi Kata Laluan">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. Kata Laluan Baru -->
+            <div style="margin-bottom: 16px; position: relative;">
+                <div style="display: flex; align-items: center; margin-bottom: 6px; position: relative;">
+                    <label style="font-size: 13px; font-weight: 700; color: #344c46; margin: 0;" for="newPassword">
+                        Kata Laluan Baru <span style="color: #dc2626;">*</span>
+                    </label>
+                    <button type="button" class="info-badge-btn" id="pwInfoBtn" onclick="toggleRequirementsPopover(event)" title="Syarat Kata Laluan">
+                        <i class="bi bi-info"></i>
+                    </button>
+
+                    <!-- Floating Requirements Popover -->
+                    <div class="pw-requirements-popover" id="pwRequirementsPopover">
+                        <div class="pw-req-title">Syarat Kata Laluan:</div>
+                        <ul class="pw-req-list">
+                            <li class="pw-req-item" id="req-length">
+                                <span class="req-icon"><i class="bi bi-check-lg"></i></span>
+                                <span>Sekurang-kurangnya 8 aksara</span>
+                            </li>
+                            <li class="pw-req-item" id="req-case">
+                                <span class="req-icon"><i class="bi bi-check-lg"></i></span>
+                                <span>Mengandungi huruf besar &amp; kecil</span>
+                            </li>
+                            <li class="pw-req-item" id="req-number">
+                                <span class="req-icon"><i class="bi bi-check-lg"></i></span>
+                                <span>Mengandungi sekurang-kurangnya 1 nombor</span>
+                            </li>
+                            <li class="pw-req-item" id="req-symbol">
+                                <span class="req-icon"><i class="bi bi-check-lg"></i></span>
+                                <span>Mengandungi 1 simbol khas (e.g. @, #, $, !)</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="pw-input-wrapper">
+                    <input type="password" id="newPassword" name="new_password" placeholder="Min 8 aksara" required minlength="8" autocomplete="new-password" style="width: 100%; padding: 10px 42px 10px 14px; border: 1px solid #dce6e4; border-radius: 9px; font-size: 14px; box-sizing: border-box;">
+                    <button type="button" class="btn-toggle-eye" onclick="togglePasswordVisibility('newPassword', this)" title="Papar/Sembunyi Kata Laluan">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </div>
+
+                <!-- Password Strength Meter -->
+                <div class="pw-strength-track">
+                    <div class="pw-strength-bar" id="strengthBar"></div>
+                </div>
+                <div class="pw-strength-label" id="strengthText">
+                    Kekuatan Kata Laluan: <span style="color: #94a3b8;">Belum diisi</span>
+                </div>
+            </div>
+
+            <!-- 3. Sahkan Kata Laluan Baru -->
+            <div style="margin-bottom: 22px;">
+                <label style="display: block; font-size: 13px; font-weight: 700; color: #344c46; margin-bottom: 6px;" for="confirmPassword">
+                    Sahkan Kata Laluan Baru <span style="color: #dc2626;">*</span>
+                </label>
+                <div class="pw-input-wrapper">
+                    <input type="password" id="confirmPassword" name="confirm_password" placeholder="Ulang kata laluan baru" required minlength="8" autocomplete="new-password" style="width: 100%; padding: 10px 42px 10px 14px; border: 1px solid #dce6e4; border-radius: 9px; font-size: 14px; box-sizing: border-box;">
+                    <button type="button" class="btn-toggle-eye" onclick="togglePasswordVisibility('confirmPassword', this)" title="Papar/Sembunyi Kata Laluan">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </div>
+                <div id="matchFeedback" class="small mt-1" style="min-height: 18px; font-size: 12px; margin-top: 4px;"></div>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 12px; border-top: 1px solid #e2e8f0; padding-top: 16px;">
+                <button type="button" onclick="closeChangePasswordModal()" style="padding: 10px 20px; border: 1px solid #cbd5e1; background: #fff; border-radius: 9px; font-size: 13px; font-weight: 600; color: #475569; cursor: pointer;">
+                    Batal
+                </button>
+                <button type="submit" name="change_password" style="padding: 10px 24px; border: none; background: #21805e; color: #fff; border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                    <i class="bi bi-key me-1"></i> Kemaskini Kata Laluan
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
 
 <script>
-    document.addEventListener('click', function(event) {
-
-        const openBtn = event.target.closest(
-            '#openPasswordConfirmBtn'
-        );
-
-        const closeConfirmBtn = event.target.closest(
-            '#closePasswordConfirmBtn'
-        );
-
-        const closeOtpBtn = event.target.closest(
-            '#closeOtpModalBtn'
-        );
-
-        const confirmModal = document.getElementById(
-            'passwordConfirmModal'
-        );
-
-        const otpModal = document.getElementById(
-            'otpModal'
-        );
-
-        if (openBtn && confirmModal) {
-            confirmModal.style.display = 'flex';
-        }
-
-        if (closeConfirmBtn && confirmModal) {
-            confirmModal.style.display = 'none';
-        }
-
-        if (closeOtpBtn && otpModal) {
-            otpModal.style.display = 'none';
-        }
-
-    });
-
-
-    function closePasswordConfirmModal() {
-
-        const modal =
-            document.getElementById('passwordConfirmModal');
-
-        if (modal) {
-
-            modal.style.display = 'none';
-
-        }
-
+    function openEditProfileModal() {
+        const m = document.getElementById('editProfileModal');
+        if (m) m.style.display = 'flex';
     }
-    document.addEventListener('DOMContentLoaded', function() {
 
-        const otpInput = document.querySelector('.otp-input');
+    function closeEditProfileModal() {
+        const m = document.getElementById('editProfileModal');
+        if (m) m.style.display = 'none';
+    }
 
-        if (!otpInput) {
+    function openChangePasswordModal() {
+        const m = document.getElementById('changePasswordModal');
+        if (m) m.style.display = 'flex';
+    }
+
+    function closeChangePasswordModal() {
+        const m = document.getElementById('changePasswordModal');
+        if (m) m.style.display = 'none';
+    }
+
+    // Toggle Eye Visibility
+    function togglePasswordVisibility(inputId, btn) {
+        const input = document.getElementById(inputId);
+        if (!input) return;
+        const isPassword = input.type === 'password';
+        input.type = isPassword ? 'text' : 'password';
+        const icon = btn.querySelector('i');
+        if (icon) {
+            icon.className = isPassword ? 'bi bi-eye-slash' : 'bi bi-eye';
+        }
+    }
+
+    // Requirements Popover
+    function toggleRequirementsPopover(e) {
+        if (e) e.stopPropagation();
+        const pop = document.getElementById('pwRequirementsPopover');
+        if (pop) pop.classList.toggle('show');
+    }
+
+    // Password Inputs & Live Feedback
+    const newPasswordInput = document.getElementById('newPassword');
+    const confirmPasswordInput = document.getElementById('confirmPassword');
+    const popover = document.getElementById('pwRequirementsPopover');
+    const pwInfoBtn = document.getElementById('pwInfoBtn');
+
+    if (pwInfoBtn && popover) {
+        pwInfoBtn.addEventListener('mouseenter', function() {
+            popover.classList.add('show');
+        });
+        pwInfoBtn.addEventListener('mouseleave', function() {
+            setTimeout(function() {
+                if (!popover.matches(':hover') && document.activeElement !== newPasswordInput) {
+                    popover.classList.remove('show');
+                }
+            }, 100);
+        });
+    }
+
+    if (popover) {
+        popover.addEventListener('mouseenter', function() {
+            popover.classList.add('show');
+        });
+        popover.addEventListener('mouseleave', function() {
+            if (document.activeElement !== newPasswordInput) {
+                popover.classList.remove('show');
+            }
+        });
+    }
+
+    if (newPasswordInput) {
+        newPasswordInput.addEventListener('focus', function() {
+            if (popover) popover.classList.add('show');
+        });
+
+        newPasswordInput.addEventListener('blur', function() {
+            setTimeout(function() {
+                if (popover && !popover.matches(':hover') && (!pwInfoBtn || !pwInfoBtn.matches(':hover'))) {
+                    popover.classList.remove('show');
+                }
+            }, 150);
+        });
+
+        newPasswordInput.addEventListener('input', function() {
+            const val = this.value;
+            const reqLength = val.length >= 8;
+            const reqCase = /[A-Z]/.test(val) && /[a-z]/.test(val);
+            const reqNumber = /[0-9]/.test(val);
+            const reqSymbol = /[^A-Za-z0-9]/.test(val);
+
+            updateReqItem('req-length', reqLength);
+            updateReqItem('req-case', reqCase);
+            updateReqItem('req-number', reqNumber);
+            updateReqItem('req-symbol', reqSymbol);
+
+            let score = 0;
+            if (reqLength) score++;
+            if (reqCase) score++;
+            if (reqNumber) score++;
+            if (reqSymbol) score++;
+
+            const bar = document.getElementById('strengthBar');
+            const text = document.getElementById('strengthText');
+
+            if (bar && text) {
+                if (val.length === 0) {
+                    bar.style.width = '0%';
+                    bar.style.backgroundColor = '#e2e8f0';
+                    text.innerHTML = 'Kekuatan Kata Laluan: <span style="color:#94a3b8;">Belum diisi</span>';
+                } else if (score === 1) {
+                    bar.style.width = '25%';
+                    bar.style.backgroundColor = '#ef4444';
+                    text.innerHTML = 'Kekuatan Kata Laluan: <span style="color:#ef4444; font-weight:700;">Sangat Lemah</span>';
+                } else if (score === 2) {
+                    bar.style.width = '50%';
+                    bar.style.backgroundColor = '#f97316';
+                    text.innerHTML = 'Kekuatan Kata Laluan: <span style="color:#f97316; font-weight:700;">Lemah</span>';
+                } else if (score === 3) {
+                    bar.style.width = '75%';
+                    bar.style.backgroundColor = '#eab308';
+                    text.innerHTML = 'Kekuatan Kata Laluan: <span style="color:#ca8a04; font-weight:700;">Sederhana</span>';
+                } else {
+                    bar.style.width = '100%';
+                    bar.style.backgroundColor = '#10b981';
+                    text.innerHTML = 'Kekuatan Kata Laluan: <span style="color:#10b981; font-weight:700;">Kuat</span>';
+                }
+            }
+
+            checkPasswordMatch();
+        });
+    }
+
+    function updateReqItem(elementId, isValid) {
+        const el = document.getElementById(elementId);
+        if (!el) return;
+        if (isValid) {
+            el.classList.add('valid');
+        } else {
+            el.classList.remove('valid');
+        }
+    }
+
+    if (confirmPasswordInput) {
+        confirmPasswordInput.addEventListener('input', checkPasswordMatch);
+    }
+
+    function checkPasswordMatch() {
+        if (!newPasswordInput || !confirmPasswordInput) return;
+        const p1 = newPasswordInput.value;
+        const p2 = confirmPasswordInput.value;
+        const feedback = document.getElementById('matchFeedback');
+        if (!feedback) return;
+
+        if (p2.length === 0) {
+            feedback.innerHTML = '';
             return;
         }
+        if (p1 === p2) {
+            feedback.innerHTML = '<span style="color:#10b981; font-weight:600;"><i class="bi bi-check-circle me-1"></i>Kata laluan sepadan</span>';
+        } else {
+            feedback.innerHTML = '<span style="color:#ef4444; font-weight:600;"><i class="bi bi-x-circle me-1"></i>Kata laluan tidak sepadan</span>';
+        }
+    }
 
+    // Close popover when clicking outside
+    document.addEventListener('click', function(e) {
+        if (popover && popover.classList.contains('show')) {
+            const btn = document.getElementById('pwInfoBtn');
+            if (newPasswordInput && !newPasswordInput.contains(e.target) && !popover.contains(e.target) && (!btn || !btn.contains(e.target))) {
+                popover.classList.remove('show');
+            }
+        }
+    });
 
-        /* =====================================================
-           AUTO FOCUS
-        ===================================================== */
+    // Form submit validation
+    const changePasswordForm = document.getElementById('changePasswordForm');
+    if (changePasswordForm) {
+        changePasswordForm.addEventListener('submit', function(e) {
+            const p1 = newPasswordInput ? newPasswordInput.value : '';
+            const p2 = confirmPasswordInput ? confirmPasswordInput.value : '';
 
-        otpInput.focus();
+            const reqLength = p1.length >= 8;
+            const reqCase = /[A-Z]/.test(p1) && /[a-z]/.test(p1);
+            const reqNumber = /[0-9]/.test(p1);
+            const reqSymbol = /[^A-Za-z0-9]/.test(p1);
 
-
-        /* =====================================================
-           ONLY NUMBERS + MAX 6 DIGITS
-        ===================================================== */
-
-        otpInput.addEventListener('input', function() {
-
-            this.value = this.value
-                .replace(/\D/g, '')
-                .slice(0, 6);
-
-        });
-
-
-        /* =====================================================
-           PREVENT NON-NUMERIC KEY
-        ===================================================== */
-
-        otpInput.addEventListener('keydown', function(event) {
-
-            const allowedKeys = [
-                'Backspace',
-                'Delete',
-                'ArrowLeft',
-                'ArrowRight',
-                'Tab',
-                'Home',
-                'End'
-            ];
-
-            if (
-                allowedKeys.includes(event.key) ||
-                event.ctrlKey ||
-                event.metaKey
-            ) {
-                return;
+            if (!reqLength || !reqCase || !reqNumber || !reqSymbol) {
+                e.preventDefault();
+                if (popover) popover.classList.add('show');
+                alert('Sila pastikan kata laluan baharu anda memenuhi semua 4 syarat keselamatan yang ditetapkan.');
+                if (newPasswordInput) newPasswordInput.focus();
+                return false;
             }
 
-            if (!/^[0-9]$/.test(event.key)) {
-                event.preventDefault();
+            if (p1 !== p2) {
+                e.preventDefault();
+                alert('Kata laluan baharu dan pengesahan kata laluan tidak sepadan.');
+                if (confirmPasswordInput) confirmPasswordInput.focus();
+                return false;
             }
-
         });
+    }
 
-
-        /* =====================================================
-           PASTE
-        ===================================================== */
-
-        otpInput.addEventListener('paste', function(event) {
-
-            event.preventDefault();
-
-            const pastedText =
-                (event.clipboardData || window.clipboardData)
-                .getData('text');
-
-            this.value = pastedText
-                .replace(/\D/g, '')
-                .slice(0, 6);
-
-        });
-
+    // Modal click outside to close
+    window.addEventListener('click', function(e) {
+        const mProfile = document.getElementById('editProfileModal');
+        if (mProfile && e.target === mProfile) {
+            closeEditProfileModal();
+        }
+        const mPw = document.getElementById('changePasswordModal');
+        if (mPw && e.target === mPw) {
+            closeChangePasswordModal();
+        }
     });
 </script>

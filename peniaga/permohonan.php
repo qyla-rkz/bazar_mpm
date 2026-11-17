@@ -11,18 +11,34 @@ if (session_status() === PHP_SESSION_NONE) {
    CHECK LOGIN
 ========================================================= */
 
-if (!isset($_SESSION['google_email'])) {
-    header('Location: google_login.php?redirect=permohonan.php');
+if (!isset($_SESSION['google_email']) && !isset($_SESSION['peniaga_id']) && !isset($_SESSION['user_id'])) {
+    header('Location: ../login_peniaga.php');
     exit;
 }
 
 
 /* =========================================================
-   GOOGLE ACCOUNT
+   GOOGLE ACCOUNT / LOGGED IN PENIAGA
 ========================================================= */
 
-$gmail = $_SESSION['google_email'] ?? '';
-$username = $_SESSION['google_name'] ?? '';
+$gmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? '');
+$username = $_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? '');
+$peniagaId = (int)($_SESSION['peniaga_id'] ?? ($_SESSION['user_id'] ?? 0));
+
+// Dapatkan maklumat akaun peniaga untuk auto-isi borang
+$peniagaData = null;
+if ($peniagaId > 0 || !empty($gmail)) {
+    $pStmt = $conn->prepare("SELECT * FROM peniaga WHERE id_peniaga = ? OR email = ? LIMIT 1");
+    if ($pStmt) {
+        $pStmt->bind_param("is", $peniagaId, $gmail);
+        $pStmt->execute();
+        $pRes = $pStmt->get_result();
+        if ($pRes && $pRes->num_rows > 0) {
+            $peniagaData = $pRes->fetch_assoc();
+        }
+        $pStmt->close();
+    }
+}
 
 
 /* =========================================================
@@ -47,40 +63,33 @@ $masaMulaPermohonan = null;
 $tarikhTutupPermohonan = null;
 $masaTutupPermohonan = null;
 
-$maklumatQuery = $conn->query("
+// Semak tetapan tarikh daripada tetapan_permohonan terlebih dahulu
+$tetapanQuery = $conn->query("
     SELECT
+        tahun,
         tarikh_mula,
         masa_mula,
         tarikh_tutup,
         masa_tutup,
         status
-    FROM maklumat
+    FROM tetapan_permohonan
     WHERE status = 'Aktif'
-    ORDER BY id DESC
+    ORDER BY tahun DESC
     LIMIT 1
 ");
 
-if ($maklumatQuery && $maklumatQuery->num_rows > 0) {
-
-    $maklumat = $maklumatQuery->fetch_assoc();
-
-    $tarikhMulaPermohonan = $maklumat['tarikh_mula'];
-    $masaMulaPermohonan = $maklumat['masa_mula'];
-    $tarikhTutupPermohonan = $maklumat['tarikh_tutup'];
-    $masaTutupPermohonan = $maklumat['masa_tutup'];
-
-    /* Tahun Bazar berdasarkan tarikh mula permohonan */
-    $tahunBazar = (int) date(
-        'Y',
-        strtotime($tarikhMulaPermohonan)
-    );
+if ($tetapanQuery && $tetapanQuery->num_rows > 0) {
+    $tetapanData = $tetapanQuery->fetch_assoc();
+    $tarikhMulaPermohonan = $tetapanData['tarikh_mula'];
+    $masaMulaPermohonan = $tetapanData['masa_mula'];
+    $tarikhTutupPermohonan = $tetapanData['tarikh_tutup'];
+    $masaTutupPermohonan = $tetapanData['masa_tutup'];
+    $tahunBazar = (int) $tetapanData['tahun'];
 
     $sekarang = new DateTime();
-
     $tarikhMula = new DateTime(
         $tarikhMulaPermohonan . ' ' . $masaMulaPermohonan
     );
-
     $tarikhTutup = new DateTime(
         $tarikhTutupPermohonan . ' ' . $masaTutupPermohonan
     );
@@ -89,6 +98,45 @@ if ($maklumatQuery && $maklumatQuery->num_rows > 0) {
         $sekarang >= $tarikhMula &&
         $sekarang <= $tarikhTutup
     );
+} else {
+    // Fallback ke jadual maklumat sekiranya tiada dalam tetapan_permohonan
+    $maklumatQuery = $conn->query("
+        SELECT
+            tarikh_mula,
+            masa_mula,
+            tarikh_tutup,
+            masa_tutup,
+            status
+        FROM maklumat
+        WHERE status = 'Aktif'
+        ORDER BY id DESC
+        LIMIT 1
+    ");
+
+    if ($maklumatQuery && $maklumatQuery->num_rows > 0) {
+        $maklumat = $maklumatQuery->fetch_assoc();
+        $tarikhMulaPermohonan = $maklumat['tarikh_mula'];
+        $masaMulaPermohonan = $maklumat['masa_mula'];
+        $tarikhTutupPermohonan = $maklumat['tarikh_tutup'];
+        $masaTutupPermohonan = $maklumat['masa_tutup'];
+        $tahunBazar = (int) date(
+            'Y',
+            strtotime($tarikhMulaPermohonan)
+        );
+
+        $sekarang = new DateTime();
+        $tarikhMula = new DateTime(
+            $tarikhMulaPermohonan . ' ' . $masaMulaPermohonan
+        );
+        $tarikhTutup = new DateTime(
+            $tarikhTutupPermohonan . ' ' . $masaTutupPermohonan
+        );
+
+        $permohonanDibuka = (
+            $sekarang >= $tarikhMula &&
+            $sekarang <= $tarikhTutup
+        );
+    }
 }
 
 /* =========================================================
@@ -99,12 +147,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$permohonanDibuka) {
     $errorMessage = 'Permohonan Tutup.';
 }
 /* =========================================================
-   FORM VALUES
+   FORM VALUES (AUTO-ISI MAKLUMAT PENIAGA)
 ========================================================= */
 
-$nama_penuh = '';
-$alamat = '';
-$no_telefon = '';
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    // Auto-isi nama, no_kp dan no_telefon daripada profil peniaga
+    $nama_penuh = $peniagaData['nama'] ?? ($_SESSION['peniaga_nama'] ?? ($_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? '')));
+    $no_kp = $peniagaData['no_kp'] ?? ($_SESSION['peniaga_no_kp'] ?? ($_SESSION['user_no_kp'] ?? ''));
+    $no_telefon = $peniagaData['no_tel'] ?? ($_SESSION['peniaga_tel'] ?? '');
+    $alamat = '';
+    $tarikh_suntikan = '';
+    $opt_ssm = '';
+    $opt_tifoid = '';
+    $opt_makanan = '';
+} else {
+    $nama_penuh = trim($_POST['nama_penuh'] ?? '');
+    $no_kp = trim($_POST['no_kp'] ?? '');
+    $alamat = trim($_POST['alamat'] ?? '');
+    $no_telefon = trim($_POST['no_telefon'] ?? '');
+    $tarikh_suntikan = trim($_POST['tarikh_suntikan'] ?? '');
+    $opt_ssm = trim($_POST['opt_ssm'] ?? '');
+    $opt_tifoid = trim($_POST['opt_tifoid'] ?? '');
+    $opt_makanan = trim($_POST['opt_makanan'] ?? '');
+}
 
 
 $lokasi_bazar = '';
@@ -115,17 +180,43 @@ $pengakuan = false;
 $lokasi_id = '';
 $lokasiList = [];
 
-$lokasiQuery = $conn->query("
-    SELECT id, nama_lokasi, bil_petak_mpm
-    FROM lokasi_bazar
-    WHERE aktif = 1
-    ORDER BY nama_lokasi ASC
+$tahunBazarVal = !empty($tahunBazar) ? (int)$tahunBazar : (int)date('Y');
+
+$lokasiStmt = $conn->prepare("
+    SELECT 
+        l.id, 
+        l.nama_lokasi, 
+        COALESCE(NULLIF(pt.jumlah_petak, 0), l.bil_petak_mpm, 0) AS total_petak,
+        COALESCE(p.jumlah_diluluskan, 0) AS jumlah_diluluskan
+    FROM lokasi_bazar l
+    LEFT JOIN petak_tahunan pt 
+        ON pt.lokasi_id = l.id 
+        AND pt.tahun = ?
+    LEFT JOIN (
+        SELECT lokasi_id, COUNT(*) AS jumlah_diluluskan
+        FROM permohonan_bazar
+        WHERE status = 'Diluluskan' 
+          AND tahun_bazar = ?
+        GROUP BY lokasi_id
+    ) p 
+        ON p.lokasi_id = l.id
+    WHERE l.aktif = 1
+    ORDER BY l.nama_lokasi ASC
 ");
 
-if ($lokasiQuery) {
-    while ($row = $lokasiQuery->fetch_assoc()) {
+if ($lokasiStmt) {
+    $lokasiStmt->bind_param("ii", $tahunBazarVal, $tahunBazarVal);
+    $lokasiStmt->execute();
+    $lokasiResult = $lokasiStmt->get_result();
+    while ($row = $lokasiResult->fetch_assoc()) {
+        $total = (int)$row['total_petak'];
+        $diluluskan = (int)$row['jumlah_diluluskan'];
+        $row['kekosongan'] = max(0, $total - $diluluskan);
+        $row['total_petak'] = $total;
+        $row['bil_petak_mpm'] = $total;
         $lokasiList[] = $row;
     }
+    $lokasiStmt->close();
 }
 
 /* =========================================================
@@ -137,8 +228,16 @@ if (
     && $permohonanDibuka
 ) {
     $nama_penuh = trim($_POST['nama_penuh'] ?? '');
+    $no_kp = trim($_POST['no_kp'] ?? '');
     $alamat = trim($_POST['alamat'] ?? '');
     $no_telefon = trim($_POST['no_telefon'] ?? '');
+    $tarikh_suntikan = trim($_POST['tarikh_suntikan'] ?? '');
+
+    $opt_ssm = trim($_POST['opt_ssm'] ?? '');
+    $opt_tifoid = trim($_POST['opt_tifoid'] ?? '');
+    $opt_makanan = trim($_POST['opt_makanan'] ?? '');
+
+    $clean_no_kp = preg_replace('/\D/', '', $no_kp);
 
     $lokasi_id =
         (int)($_POST['lokasi_id'] ?? 0);
@@ -182,15 +281,27 @@ if (
 
     if (
         $nama_penuh === '' ||
+        $no_kp === '' ||
         $alamat === '' ||
         $no_telefon === '' ||
         $lokasi_id <= 0 ||
         $kategori_jualan === '' ||
-        $jenis_kategori_jualan === ''
+        $jenis_kategori_jualan === '' ||
+        $opt_ssm === '' ||
+        $opt_tifoid === '' ||
+        $opt_makanan === ''
     ) {
 
         $errorMessage =
-            'Sila lengkapkan semua maklumat yang diperlukan.';
+            'Sila lengkapkan semua maklumat yang diperlukan (termasuk pilihan dokumen sokongan Ya/Tidak).';
+    } elseif (strlen($clean_no_kp) !== 12) {
+
+        $errorMessage =
+            'No. Kad Pengenalan baharu Malaysia mestilah mengandungi 12 digit nombor tanpa tanda sempang (-) (Contoh format: XXXXXXXXXXXX).';
+    } elseif ($opt_tifoid === 'Ya' && $tarikh_suntikan === '') {
+
+        $errorMessage =
+            'Sila nyatakan Tarikh Suntikan Tifoid jika anda mempunyai suntikan tifoid.';
     } elseif (!$pengakuan) {
 
         $errorMessage =
@@ -198,23 +309,24 @@ if (
     } else {
 
         /* =================================================
-           REQUIRED FILES
+           REQUIRED FILES (DINAMIK MENGIKUT PILIHAN YA/TIDAK)
         ================================================= */
 
         $requiredFiles = [
-
-            'no_kp_pdf' =>
-            'Salinan MyKad',
-
-            'ssm_pdf' =>
-            'Salinan SSM Lengkap',
-
-            'buku_suntikan_tifoid_pdf' =>
-            'Buku Suntikan Tifoid',
-
-            'sijil_pengendali_makanan_pdf' =>
-            'Sijil Pengendali Makanan'
+            'no_kp_pdf' => 'Salinan MyKad'
         ];
+
+        if ($opt_ssm === 'Ya') {
+            $requiredFiles['ssm_pdf'] = 'Salinan SSM Lengkap (Hanya didaftarkan di Muar)';
+        }
+
+        if ($opt_tifoid === 'Ya') {
+            $requiredFiles['buku_suntikan_tifoid_pdf'] = 'Buku Suntikan Tifoid';
+        }
+
+        if ($opt_makanan === 'Ya') {
+            $requiredFiles['sijil_pengendali_makanan_pdf'] = 'Sijil Pengendali Makanan';
+        }
 
 
         $fileError = '';
@@ -273,23 +385,20 @@ if (
 
             $uploadedFiles = [];
 
-            $maxFileSize =
-                10 * 1024 * 1024;
-
-
             foreach ($requiredFiles as $field => $label) {
 
                 $file =
                     $_FILES[$field];
 
-
                 /* FILE SIZE */
+                $currentMax = ($field === 'no_kp_pdf') ? (5 * 1024 * 1024) : (10 * 1024 * 1024);
+                $limitText = ($field === 'no_kp_pdf') ? '5MB' : '10MB';
 
-                if ($file['size'] > $maxFileSize) {
+                if ($file['size'] > $currentMax) {
 
                     $errorMessage =
                         $label .
-                        ' tidak boleh melebihi 10MB.';
+                        ' tidak boleh melebihi ' . $limitText . '.';
 
                     break;
                 }
@@ -417,13 +526,18 @@ if (
 
             no_kp_pdf,
             ssm_pdf,
-
             buku_suntikan_tifoid_pdf,
             sijil_pengendali_makanan_pdf,
 
             nama_penuh,
+            no_kp,
             alamat,
             no_telefon,
+            tarikh_suntikan,
+
+            tifoid_status,
+            sijil_pengendali_makanan_status,
+            ssm_muar_status,
 
             lokasi_bazar,
             kategori_jualan,
@@ -443,7 +557,12 @@ if (
 
             ?,
             ?,
+            ?,
+            ?,
 
+            ?,
+            ?,
+            ?,
             ?,
             ?,
 
@@ -473,34 +592,44 @@ if (
                 } else {
 
                     $noKpPdf =
-                        $uploadedFiles['no_kp_pdf'];
+                        $uploadedFiles['no_kp_pdf'] ?? null;
 
                     $ssmPdf =
-                        $uploadedFiles['ssm_pdf'];
+                        $uploadedFiles['ssm_pdf'] ?? null;
 
                     $tifoidPdf =
-                        $uploadedFiles['buku_suntikan_tifoid_pdf'];
+                        $uploadedFiles['buku_suntikan_tifoid_pdf'] ?? null;
 
                     $foodCertificatePdf =
-                        $uploadedFiles['sijil_pengendali_makanan_pdf'];
+                        $uploadedFiles['sijil_pengendali_makanan_pdf'] ?? null;
+
+                    $ssmMuarStatus = ($opt_ssm === 'Ya') ? 'Ada' : 'Tiada';
+                    $tifoidStatus = ($opt_tifoid === 'Ya') ? 'Ada' : 'Tiada';
+                    $sijilMakananStatus = ($opt_makanan === 'Ya') ? 'Ada' : 'Tiada';
+                    $tarikhSuntikanVal = ($opt_tifoid === 'Ya' && !empty($tarikh_suntikan)) ? $tarikh_suntikan : null;
 
                     $pengakuanValue = 1;
 
                     $stmt->bind_param(
-                        "ssssssssssssiii",
+                        "sssssssssssssssssiii",
 
                         $gmail,
                         $username,
 
                         $noKpPdf,
                         $ssmPdf,
-
                         $tifoidPdf,
                         $foodCertificatePdf,
 
                         $nama_penuh,
+                        $clean_no_kp,
                         $alamat,
                         $no_telefon,
+                        $tarikhSuntikanVal,
+
+                        $tifoidStatus,
+                        $sijilMakananStatus,
+                        $ssmMuarStatus,
 
                         $lokasi_bazar,
                         $kategori_jualan,
@@ -522,6 +651,23 @@ if (
                         );
 
                         $stmt->close();
+
+                        // Kemaskini rekod peniaga jika no_kp atau no_tel belum disimpan dalam profil
+                        if ($peniagaData && !empty($peniagaData['id_peniaga'])) {
+                            $upP = $conn->prepare("
+                                UPDATE peniaga 
+                                SET no_kp = COALESCE(NULLIF(no_kp, ''), ?), 
+                                    no_tel = COALESCE(NULLIF(no_tel, ''), ?) 
+                                WHERE id_peniaga = ?
+                            ");
+                            if ($upP) {
+                                $upP->bind_param("ssi", $clean_no_kp, $no_telefon, $peniagaData['id_peniaga']);
+                                $upP->execute();
+                                $upP->close();
+                                $_SESSION['peniaga_no_kp'] = $clean_no_kp;
+                                $_SESSION['user_no_kp'] = $clean_no_kp;
+                            }
+                        }
 
                         $_SESSION['success'] =
                             'Permohonan anda telah berjaya dihantar. Sebarang makluman lanjut mengenai permohonan akan dimaklumkan melalui e-mel. Sila pastikan alamat e-mel anda sentiasa aktif dan semak peti masuk serta folder spam/junk.';
@@ -1333,6 +1479,36 @@ include 'header.php';
                             <div class="form-group">
 
                                 <label>
+                                    No. Kad Pengenalan
+                                    <span class="required">*</span>
+                                </label>
+
+                                <input
+                                    type="text"
+                                    name="no_kp"
+                                    id="no_kp"
+                                    value="<?php
+                                            echo htmlspecialchars(
+                                                $no_kp
+                                            );
+                                            ?>"
+                                    placeholder="XXXXXXXXXXXX"
+                                    maxlength="12"
+                                    minlength="12"
+                                    pattern="[0-9]{12}"
+                                    inputmode="numeric"
+                                    title="Sila masukkan 12 digit nombor tanpa tanda sempang (-) (Contoh: XXXXXXXXXXXX)"
+                                    required>
+                                <span style="font-size: 11px; color: #64748b; margin-top: 4px; display: block;">
+                                    Format: 12 digit nombor tanpa tanda sempang (-) (Contoh: XXXXXXXXXXXX)
+                                </span>
+
+                            </div>
+
+
+                            <div class="form-group">
+
+                                <label>
                                     No. Telefon
                                     <span class="required">*</span>
                                 </label>
@@ -1405,7 +1581,7 @@ include 'header.php';
                                     required>
 
                                 <div class="file-note">
-                                    PDF sahaja, maksimum 10MB.
+                                    PDF sahaja, maksimum 5MB.
                                 </div>
 
                             </div>
@@ -1413,19 +1589,34 @@ include 'header.php';
                             <div class="file-group">
 
                                 <label>
-                                    Salinan SSM Lengkap
+                                    Salinan SSM Lengkap (Hanya didaftarkan di Muar)
                                     <span class="required">*</span>
                                 </label>
 
-                                <input
-                                    type="file"
-                                    name="ssm_pdf"
-                                    accept=".pdf,application/pdf"
-                                    required>
+                                <div style="margin-bottom: 12px; display: flex; gap: 16px; align-items: center; background: #ffffff; padding: 10px 14px; border-radius: 8px; border: 1px solid #dce6e4;">
+                                    <span style="font-size: 13px; font-weight: 700; color: #263746;">Ada Dokumen SSM? <span class="required">*</span></span>
+                                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin: 0; cursor: pointer; color: #0f172a; font-weight: 600;">
+                                        <input type="radio" name="opt_ssm" value="Ya" <?= $opt_ssm === 'Ya' ? 'checked' : '' ?> required onchange="toggleDocUpload('ssm', this.value)">
+                                        Ya
+                                    </label>
+                                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin: 0; cursor: pointer; color: #0f172a; font-weight: 600;">
+                                        <input type="radio" name="opt_ssm" value="Tidak" <?= $opt_ssm === 'Tidak' ? 'checked' : '' ?> required onchange="toggleDocUpload('ssm', this.value)">
+                                        Tidak
+                                    </label>
+                                </div>
 
-                                <div class="file-note">
-                                    Sila muat naik salinan lengkap SSM dalam satu fail PDF, termasuk semua muka surat.
-                                    PDF sahaja, maksimum 10MB.
+                                <div id="container_ssm" style="display: <?= $opt_ssm === 'Ya' ? 'block' : 'none' ?>;">
+                                    <input
+                                        type="file"
+                                        name="ssm_pdf"
+                                        id="ssm_pdf"
+                                        accept=".pdf,application/pdf"
+                                        <?= $opt_ssm === 'Ya' ? 'required' : '' ?>>
+
+                                    <div class="file-note">
+                                        Sila muat naik salinan lengkap SSM dalam satu fail PDF, termasuk semua muka surat.
+                                        PDF sahaja, maksimum 10MB.
+                                    </div>
                                 </div>
 
                             </div>
@@ -1438,14 +1629,46 @@ include 'header.php';
                                     <span class="required">*</span>
                                 </label>
 
-                                <input
-                                    type="file"
-                                    name="buku_suntikan_tifoid_pdf"
-                                    accept=".pdf,application/pdf"
-                                    required>
+                                <div style="margin-bottom: 12px; display: flex; gap: 16px; align-items: center; background: #ffffff; padding: 10px 14px; border-radius: 8px; border: 1px solid #dce6e4;">
+                                    <span style="font-size: 13px; font-weight: 700; color: #263746;">Ada Suntikan Tifoid? <span class="required">*</span></span>
+                                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin: 0; cursor: pointer; color: #0f172a; font-weight: 600;">
+                                        <input type="radio" name="opt_tifoid" value="Ya" <?= $opt_tifoid === 'Ya' ? 'checked' : '' ?> required onchange="toggleDocUpload('tifoid', this.value)">
+                                        Ya
+                                    </label>
+                                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin: 0; cursor: pointer; color: #0f172a; font-weight: 600;">
+                                        <input type="radio" name="opt_tifoid" value="Tidak" <?= $opt_tifoid === 'Tidak' ? 'checked' : '' ?> required onchange="toggleDocUpload('tifoid', this.value)">
+                                        Tidak
+                                    </label>
+                                </div>
 
-                                <div class="file-note">
-                                    PDF sahaja, maksimum 10MB.
+                                <div id="container_tifoid" style="display: <?= $opt_tifoid === 'Ya' ? 'block' : 'none' ?>;">
+                                    <input
+                                        type="file"
+                                        name="buku_suntikan_tifoid_pdf"
+                                        id="buku_suntikan_tifoid_pdf"
+                                        accept=".pdf,application/pdf"
+                                        <?= $opt_tifoid === 'Ya' ? 'required' : '' ?>>
+
+                                    <div class="file-note">
+                                        PDF sahaja, maksimum 10MB.
+                                    </div>
+
+                                    <div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed #cbd5e1;">
+                                        <label for="tarikh_suntikan" style="display: block; font-size: 13px; font-weight: 700; color: #263746; margin-bottom: 6px;">
+                                            Tarikh Suntikan Tifoid
+                                            <span class="required">*</span>
+                                        </label>
+                                        <input
+                                            type="date"
+                                            name="tarikh_suntikan"
+                                            id="tarikh_suntikan"
+                                            value="<?php echo htmlspecialchars($tarikh_suntikan); ?>"
+                                            <?= $opt_tifoid === 'Ya' ? 'required' : '' ?>
+                                            style="width: 100%; padding: 8px 12px; border: 1px solid #dce6e4; border-radius: 8px; font-size: 13px; box-sizing: border-box; background: #fff;">
+                                        <div style="font-size: 11px; color: #64748b; margin-top: 4px;">
+                                            Sila nyatakan tarikh suntikan tifoid yang tercatat dalam buku suntikan.
+                                        </div>
+                                    </div>
                                 </div>
 
                             </div>
@@ -1458,14 +1681,29 @@ include 'header.php';
                                     <span class="required">*</span>
                                 </label>
 
-                                <input
-                                    type="file"
-                                    name="sijil_pengendali_makanan_pdf"
-                                    accept=".pdf,application/pdf"
-                                    required>
+                                <div style="margin-bottom: 12px; display: flex; gap: 16px; align-items: center; background: #ffffff; padding: 10px 14px; border-radius: 8px; border: 1px solid #dce6e4;">
+                                    <span style="font-size: 13px; font-weight: 700; color: #263746;">Ada Sijil Pengendali Makanan? <span class="required">*</span></span>
+                                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin: 0; cursor: pointer; color: #0f172a; font-weight: 600;">
+                                        <input type="radio" name="opt_makanan" value="Ya" <?= $opt_makanan === 'Ya' ? 'checked' : '' ?> required onchange="toggleDocUpload('makanan', this.value)">
+                                        Ya
+                                    </label>
+                                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin: 0; cursor: pointer; color: #0f172a; font-weight: 600;">
+                                        <input type="radio" name="opt_makanan" value="Tidak" <?= $opt_makanan === 'Tidak' ? 'checked' : '' ?> required onchange="toggleDocUpload('makanan', this.value)">
+                                        Tidak
+                                    </label>
+                                </div>
 
-                                <div class="file-note">
-                                    PDF sahaja, maksimum 10MB.
+                                <div id="container_makanan" style="display: <?= $opt_makanan === 'Ya' ? 'block' : 'none' ?>;">
+                                    <input
+                                        type="file"
+                                        name="sijil_pengendali_makanan_pdf"
+                                        id="sijil_pengendali_makanan_pdf"
+                                        accept=".pdf,application/pdf"
+                                        <?= $opt_makanan === 'Ya' ? 'required' : '' ?>>
+
+                                    <div class="file-note">
+                                        PDF sahaja, maksimum 10MB.
+                                    </div>
                                 </div>
 
                             </div>
@@ -1506,7 +1744,10 @@ include 'header.php';
                                         -- Sila Pilih Lokasi Bazar --
                                     </option>
 
-                                    <?php foreach ($lokasiList as $lokasi): ?>
+                                    <?php foreach ($lokasiList as $lokasi): 
+                                        $kekosongan = (int)($lokasi['kekosongan'] ?? $lokasi['bil_petak_mpm']);
+                                        $total = (int)($lokasi['total_petak'] ?? $lokasi['bil_petak_mpm']);
+                                    ?>
 
                                         <option
                                             value="<?php echo (int)$lokasi['id']; ?>"
@@ -1522,7 +1763,7 @@ include 'header.php';
                                             );
                                             ?>
 
-                                            - <?php echo (int)$lokasi['bil_petak_mpm']; ?> petak
+                                            - <?php echo $kekosongan . '/' . $total; ?> petak<?php echo ($kekosongan <= 0 && $total > 0) ? ' (Penuh)' : ''; ?>
 
                                         </option>
 
@@ -1688,5 +1929,79 @@ include 'header.php';
 
     </main>
 
+
+    <script>
+    function toggleDocUpload(type, val) {
+        const container = document.getElementById('container_' + type);
+        if (!container) return;
+        if (val === 'Ya') {
+            container.style.display = 'block';
+            const fileInput = container.querySelector('input[type="file"]');
+            if (fileInput) fileInput.required = true;
+            if (type === 'tifoid') {
+                const dateInput = document.getElementById('tarikh_suntikan');
+                if (dateInput) dateInput.required = true;
+            }
+        } else {
+            container.style.display = 'none';
+            const fileInput = container.querySelector('input[type="file"]');
+            if (fileInput) {
+                fileInput.required = false;
+                fileInput.value = '';
+            }
+            if (type === 'tifoid') {
+                const dateInput = document.getElementById('tarikh_suntikan');
+                if (dateInput) {
+                    dateInput.required = false;
+                    dateInput.value = '';
+                }
+            }
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const mykadFileInput = document.querySelector('input[name="no_kp_pdf"]');
+        if (mykadFileInput) {
+            mykadFileInput.addEventListener('change', function() {
+                if (this.files && this.files[0]) {
+                    const max5MB = 5 * 1024 * 1024;
+                    if (this.files[0].size > max5MB) {
+                        alert('Saiz Salinan MyKad tidak boleh melebihi 5MB.');
+                        this.value = '';
+                    }
+                }
+            });
+        }
+
+        const icInput = document.getElementById('no_kp');
+        if (icInput) {
+            // Tapis input hanya digit nombor dan hadkan kepada 12 aksara tanpa dash
+            icInput.addEventListener('input', function() {
+                this.value = this.value.replace(/\D/g, '').slice(0, 12);
+            });
+
+            // Tapis kandungan semasa paste
+            icInput.addEventListener('paste', function(e) {
+                e.preventDefault();
+                const text = (e.clipboardData || window.clipboardData).getData('text');
+                this.value = text.replace(/\D/g, '').slice(0, 12);
+            });
+        }
+
+        // Pengesahan sebelum hantar borang
+        const form = document.querySelector('form');
+        if (form && icInput) {
+            form.addEventListener('submit', function(e) {
+                const icVal = icInput.value.replace(/\D/g, '');
+                if (icVal.length !== 12) {
+                    e.preventDefault();
+                    alert('Sila pastikan No. Kad Pengenalan mengandungi tepat 12 digit nombor tanpa tanda sempang (-) (Contoh: XXXXXXXXXXXX).');
+                    icInput.focus();
+                    return false;
+                }
+            });
+        }
+    });
+    </script>
 
     <?php include 'footer.php'; ?>

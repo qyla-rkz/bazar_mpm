@@ -22,7 +22,7 @@ $app_url = !empty($_ENV['APP_URL']) ? $_ENV['APP_URL'] : getenv('APP_URL');
 if (empty($app_url)) {
     $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
     $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-    $app_url = $protocol . $host . '/eict_desk';
+    $app_url = $protocol . $host . '/bazar_mpm';
 }
 $app_url = rtrim($app_url, '/');
 
@@ -84,9 +84,9 @@ try {
         $mail->CharSet    = 'UTF-8';
         $mail->Timeout    = 5;
 
-        $mail->setFrom($smtp_user, 'eICT Desk');
+        $mail->setFrom($smtp_user, 'Bazar Ramadan MPM');
         $mail->addAddress($user['email'], $user['name']);
-        $mail->Subject = 'Tetapan Semula Kata Laluan - eICT Desk';
+        $mail->Subject = 'Tetapan Semula Kata Laluan - Bazar Ramadan MPM';
         $mail->isHTML(true);
         $mail->Body = '
         <!DOCTYPE html>
@@ -96,7 +96,7 @@ try {
             <div style="max-width: 500px; margin: 0 auto; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 24px rgba(0,0,0,0.08);">
                 <div style="background: linear-gradient(135deg, #6366f1, #4f46e5); padding: 2rem; text-align: center;">
                     <div style="font-size: 2.5rem;">🔐</div>
-                    <h1 style="color: #fff; margin: 0.5rem 0 0; font-size: 1.4rem;">eICT Desk</h1>
+                    <h1 style="color: #fff; margin: 0.5rem 0 0; font-size: 1.4rem;">Bazar Ramadan MPM</h1>
                 </div>
                 <div style="padding: 2rem;">
                     <p style="color: #374151; font-size: 1rem;">Salam, <strong>' . htmlspecialchars($user['name']) . '</strong>,</p>

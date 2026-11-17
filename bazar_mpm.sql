@@ -16,6 +16,7 @@ DROP TABLE IF EXISTS `password_otp`;
 DROP TABLE IF EXISTS `permohonan_bazar`;
 DROP TABLE IF EXISTS `petak_tahunan`;
 DROP TABLE IF EXISTS `pengguna`;
+DROP TABLE IF EXISTS `peniaga`;
 DROP TABLE IF EXISTS `lokasi_bazar`;
 DROP TABLE IF EXISTS `maklumat`;
 DROP TABLE IF EXISTS `jabatan`;
@@ -148,7 +149,7 @@ INSERT INTO `password_otp` (`id_otp`, `id_pengguna`, `otp`, `expired_at`, `statu
 -- --------------------------------------------------------
 
 --
--- Table structure for table `pengguna`
+-- Table structure for table `pengguna` (Super Admin & Admin)
 --
 
 CREATE TABLE `pengguna` (
@@ -156,7 +157,6 @@ CREATE TABLE `pengguna` (
   `id_staf` varchar(50) NOT NULL,
   `nama` varchar(255) NOT NULL,
   `jawatan` varchar(255) DEFAULT NULL,
-  `no_telefon` varchar(30) DEFAULT NULL,
   `emel` varchar(255) NOT NULL,
   `kata_laluan` varchar(255) DEFAULT NULL,
   `id_jabatan` int DEFAULT NULL,
@@ -169,9 +169,32 @@ CREATE TABLE `pengguna` (
 -- Dumping data for table `pengguna`
 --
 
-INSERT INTO `pengguna` (`id_pengguna`, `id_staf`, `nama`, `jawatan`, `no_telefon`, `emel`, `kata_laluan`, `id_jabatan`, `peranan`, `status`, `tarikh_dicipta`) VALUES
-(1, '50147', 'SIA XIN TIAN', 'INTERN', '0102505371', 'xintian6119@gmail.com', '$2y$10$9re.CCfyTf9kdo0IgsYBQOimegK3kWcE47NX9vY82LzVYW4FkQGfu', 1, 'Super Admin', 'Aktif', '2026-10-01 03:11:59'),
-(3, '50149', 'Nur Aminah', 'Penolong Pengawai Tabir N29', '01145678923', 'aa241609@student.uthm.edu.my', '$2y$10$qkqh14MNu.2.Dwas7wCns.kDMxUt36pQhbQAH3zzFof3Dzu9efcn2', 10, 'Admin', 'Aktif', '2026-10-02 03:35:56');
+INSERT INTO `pengguna` (`id_pengguna`, `id_staf`, `nama`, `jawatan`, `emel`, `kata_laluan`, `id_jabatan`, `peranan`, `status`, `tarikh_dicipta`) VALUES
+(1, 'superadmin', 'Super Admin ICT', 'Pegawai Teknologi Maklumat', 'ict@mpm.gov.my', '$2y$10$w/X6cskpL1pL4tPfgVtwte5q53hJp5v1uO5g5x6dJ9vj7d3dK0g1K', 10, 'Super Admin', 'Aktif', '2026-11-16 02:22:00');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `peniaga`
+--
+
+CREATE TABLE `peniaga` (
+  `id_peniaga` int NOT NULL,
+  `username` varchar(100) NOT NULL,
+  `password` varchar(255) NOT NULL,
+  `nama` varchar(255) NOT NULL,
+  `no_kp` varchar(20) DEFAULT NULL,
+  `no_tel` varchar(30) NOT NULL,
+  `email` varchar(255) NOT NULL,
+  `tarikh_dicipta` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+--
+-- Dumping data for table `peniaga`
+--
+
+INSERT INTO `peniaga` (`id_peniaga`, `username`, `password`, `nama`, `no_tel`, `email`, `tarikh_dicipta`) VALUES
+(1, 'peniaga1', '$2y$10$w/X6cskpL1pL4tPfgVtwte5q53hJp5v1uO5g5x6dJ9vj7d3dK0g1K', 'Ahmad bin Peniaga', '0123456789', 'peniaga@gmail.com', '2026-11-16 02:22:00');
 
 -- --------------------------------------------------------
 
@@ -322,6 +345,14 @@ ALTER TABLE `pengguna`
   ADD KEY `fk_pengguna_jabatan` (`id_jabatan`);
 
 --
+-- Indexes for table `peniaga`
+--
+ALTER TABLE `peniaga`
+  ADD PRIMARY KEY (`id_peniaga`),
+  ADD UNIQUE KEY `username` (`username`),
+  ADD UNIQUE KEY `email` (`email`);
+
+--
 -- Indexes for table `permohonan_bazar`
 --
 ALTER TABLE `permohonan_bazar`
@@ -368,7 +399,13 @@ ALTER TABLE `password_otp`
 -- AUTO_INCREMENT for table `pengguna`
 --
 ALTER TABLE `pengguna`
-  MODIFY `id_pengguna` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+  MODIFY `id_pengguna` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+
+--
+-- AUTO_INCREMENT for table `peniaga`
+--
+ALTER TABLE `peniaga`
+  MODIFY `id_peniaga` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 
 --
 -- AUTO_INCREMENT for table `permohonan_bazar`
@@ -381,6 +418,39 @@ ALTER TABLE `permohonan_bazar`
 --
 ALTER TABLE `petak_tahunan`
   MODIFY `id` int UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=81;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `system_settings`
+--
+
+CREATE TABLE IF NOT EXISTS `system_settings` (
+  `setting_key` varchar(50) NOT NULL PRIMARY KEY,
+  `setting_value` text DEFAULT NULL,
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+INSERT IGNORE INTO `system_settings` (`setting_key`, `setting_value`) VALUES
+('maintenance_mode', '0');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `tetapan_permohonan`
+--
+
+CREATE TABLE IF NOT EXISTS `tetapan_permohonan` (
+  `id` int NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  `tahun` year NOT NULL UNIQUE,
+  `tarikh_mula` date NOT NULL,
+  `masa_mula` time NOT NULL DEFAULT '08:00:00',
+  `tarikh_tutup` date NOT NULL,
+  `masa_tutup` time NOT NULL DEFAULT '17:00:00',
+  `status` enum('Aktif','Tidak Aktif') NOT NULL DEFAULT 'Aktif',
+  `catatan` varchar(255) DEFAULT NULL,
+  `tarikh_dikemaskini` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 --
 -- Constraints for dumped tables

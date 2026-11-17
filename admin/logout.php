@@ -17,5 +17,5 @@ if (ini_get('session.use_cookies')) {
 }
 
 session_destroy();
-header('Location: ../login.php?logout=success');
+header('Location: ../login_administrator.php?logout=success');
 exit;

@@ -39,6 +39,16 @@ if ($conn->connect_error) {
 }
 $conn->set_charset("utf8mb4");
 
+// Pastikan lajur no_kp wujud dalam jadual peniaga
+try {
+    $chkCol = $conn->query("SHOW COLUMNS FROM peniaga LIKE 'no_kp'");
+    if ($chkCol && $chkCol->num_rows === 0) {
+        $conn->query("ALTER TABLE peniaga ADD COLUMN no_kp VARCHAR(20) NULL AFTER nama");
+    }
+} catch (Throwable $e) {
+    // Abaikan sekiranya jadual belum dicipta
+}
+
 // PDO Connection
 try {
     $pdo = new PDO("mysql:host=$db_host;port=$db_port;dbname=$db_name;charset=utf8mb4", $db_user, $db_pass);

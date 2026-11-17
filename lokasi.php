@@ -6,10 +6,14 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 $isLoggedIn = isset($_SESSION['google_email']) || isset($_SESSION['user_id']);
-if (isset($_SESSION['user_peranan'])) {
+$userPeranan = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
+if ($userPeranan === 'Super Admin') {
     $loginText = "Dashboard";
-    $loginLink = ($_SESSION['user_peranan'] === 'Super Admin') ? "superadmin/dashboard.php" : "admin/dashboard.php";
-} elseif ($isLoggedIn) {
+    $loginLink = "superadmin/dashboard.php";
+} elseif ($userPeranan === 'Pentadbir' || $userPeranan === 'Admin' || $userPeranan === 'Pegawai') {
+    $loginText = "Dashboard";
+    $loginLink = "admin/dashboard.php";
+} elseif ($userPeranan === 'Peniaga' || $isLoggedIn) {
     $loginText = "Dashboard";
     $loginLink = "peniaga/dashboard.php";
 } else {
@@ -170,10 +174,13 @@ if (!$result) {
         .lokasi-card {
             background: #ffffff;
             border-radius: 16px;
-            padding: 28px;
+            padding: 24px 26px;
             border: 1px solid #e2e7e9;
             box-shadow: 0 6px 20px rgba(0, 0, 0, 0.05);
             transition: 0.25s ease;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
         }
 
         .lokasi-card:hover {
@@ -181,61 +188,164 @@ if (!$result) {
             box-shadow: 0 10px 28px rgba(0, 0, 0, 0.08);
         }
 
-        .lokasi-icon {
-            width: 48px;
-            height: 48px;
-            border-radius: 12px;
-            background: #e7f5f3;
-            color: #168c83;
-
-            display: flex;
-            align-items: center;
-            justify-content: center;
-
-            font-size: 22px;
-            margin-bottom: 18px;
-        }
-
-        .lokasi-card h3 {
-            margin: 0 0 10px;
-            color: #263746;
-            font-size: 20px;
-            font-weight: 700;
-        }
-
-        .lokasi-card p {
-            margin: 0 0 20px;
-            color: #6d7a81;
-            font-size: 14px;
-        }
-
-        .lokasi-info {
+        .lokasi-top {
             display: flex;
             align-items: center;
             justify-content: space-between;
-
-            padding-top: 18px;
-
-            border-top: 1px solid #edf0f1;
-
-            gap: 15px;
+            margin-bottom: 14px;
         }
 
-        .lokasi-label {
-            color: #7b878d;
-            font-size: 13px;
-        }
-
-        .lokasi-number {
+        .lokasi-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: #e7f5f3;
             color: #168c83;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            margin-bottom: 0;
+        }
+
+        .badge-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 11.5px;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+        }
+
+        .badge-status.available {
+            background: #ecfdf5;
+            color: #047857;
+            border: 1px solid #a7f3d0;
+        }
+
+        .badge-status.limited {
+            background: #fffbeb;
+            color: #b45309;
+            border: 1px solid #fde68a;
+        }
+
+        .badge-status.full {
+            background: #fef2f2;
+            color: #b91c1c;
+            border: 1px solid #fecaca;
+        }
+
+        .lokasi-card h3 {
+            margin: 0 0 16px;
+            color: #263746;
+            font-size: 18.5px;
+            font-weight: 700;
+            line-height: 1.35;
+        }
+
+        .lokasi-availability-box {
+            padding-top: 15px;
+            border-top: 1px solid #edf0f1;
+        }
+
+        .avail-main {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .avail-label {
+            color: #64748b;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .avail-numbers {
+            display: inline-flex;
+            align-items: baseline;
+            gap: 3px;
+        }
+
+        .avail-baki {
             font-size: 22px;
+            font-weight: 800;
+            line-height: 1;
+        }
+
+        .avail-baki.text-green {
+            color: #0f766e;
+        }
+
+        .avail-baki.text-orange {
+            color: #d97706;
+        }
+
+        .avail-baki.text-red {
+            color: #dc2626;
+        }
+
+        .avail-slash {
+            font-size: 15px;
+            color: #94a3b8;
+            font-weight: 500;
+            margin: 0 1px;
+        }
+
+        .avail-total {
+            font-size: 15px;
+            color: #64748b;
             font-weight: 700;
         }
 
-        .lokasi-unit {
-            color: #7b878d;
+        .avail-unit {
             font-size: 12px;
-            margin-left: 3px;
+            color: #64748b;
+            font-weight: 500;
+            margin-left: 2px;
+        }
+
+        .avail-progress-bar {
+            width: 100%;
+            height: 6px;
+            background: #e2e8f0;
+            border-radius: 999px;
+            overflow: hidden;
+            margin-bottom: 8px;
+        }
+
+        .avail-fill {
+            height: 100%;
+            border-radius: 999px;
+            transition: width 0.4s ease;
+        }
+
+        .avail-fill.fill-green {
+            background: #10b981;
+        }
+
+        .avail-fill.fill-orange {
+            background: #f59e0b;
+        }
+
+        .avail-fill.fill-red {
+            background: #ef4444;
+        }
+
+        .avail-subtext {
+            font-size: 12px;
+            color: #64748b;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .avail-subtext i {
+            font-size: 13px;
         }
 
         .empty-location {
@@ -374,12 +484,43 @@ if (!$result) {
 
                 <?php if (mysqli_num_rows($result) > 0): ?>
 
-                    <?php while ($row = mysqli_fetch_assoc($result)): ?>
+                    <?php while ($row = mysqli_fetch_assoc($result)): 
+                        $jumlahPetak = (int) ($row['jumlah_petak'] ?? 0);
+                        $jumlahDiluluskan = (int) ($row['jumlah_diluluskan'] ?? 0);
+                        $bakiPetak = max(0, $jumlahPetak - $jumlahDiluluskan);
+                        $peratusTinggal = $jumlahPetak > 0 ? round(($bakiPetak / $jumlahPetak) * 100) : 0;
+
+                        if ($bakiPetak == 0) {
+                            $statusClass = 'full';
+                            $statusText = 'Penuh';
+                            $statusIcon = 'bi-x-circle-fill';
+                            $colorClass = 'text-red';
+                            $fillClass = 'fill-red';
+                        } elseif ($peratusTinggal <= 20) {
+                            $statusClass = 'limited';
+                            $statusText = 'Petak Terhad';
+                            $statusIcon = 'bi-exclamation-circle-fill';
+                            $colorClass = 'text-orange';
+                            $fillClass = 'fill-orange';
+                        } else {
+                            $statusClass = 'available';
+                            $statusText = 'Ada Kekosongan';
+                            $statusIcon = 'bi-check-circle-fill';
+                            $colorClass = 'text-green';
+                            $fillClass = 'fill-green';
+                        }
+                    ?>
 
                         <div class="lokasi-card">
 
-                            <div class="lokasi-icon">
-                                <i class="bi bi-geo-alt-fill"></i>
+                            <div class="lokasi-top">
+                                <div class="lokasi-icon">
+                                    <i class="bi bi-geo-alt-fill"></i>
+                                </div>
+                                <span class="badge-status <?php echo $statusClass; ?>">
+                                    <i class="bi <?php echo $statusIcon; ?>"></i>
+                                    <?php echo $statusText; ?>
+                                </span>
                             </div>
 
                             <h3>
@@ -388,32 +529,32 @@ if (!$result) {
                                 ?>
                             </h3>
 
-                            <div class="lokasi-info">
+                            <div class="lokasi-availability-box">
 
-                                <div class="lokasi-label">
-                                    Bilangan Petak MPM
+                                <div class="avail-main">
+                                    <span class="avail-label">Kekosongan Tapak</span>
+                                    <div class="avail-numbers">
+                                        <span class="avail-baki <?php echo $colorClass; ?>">
+                                            <?php echo $bakiPetak; ?>
+                                        </span>
+                                        <span class="avail-slash">/</span>
+                                        <span class="avail-total" title="Jumlah Petak Disediakan MPM">
+                                            <?php echo $jumlahPetak; ?>
+                                        </span>
+                                        <span class="avail-unit">petak</span>
+                                    </div>
                                 </div>
 
-                                <div>
+                                <div class="avail-progress-bar">
+                                    <div class="avail-fill <?php echo $fillClass; ?>" style="width: <?php echo $peratusTinggal; ?>%;"></div>
+                                </div>
 
-                                    <span class="lokasi-number">
-                                        <?php
-
-                                        $jumlahPetak = (int) ($row['jumlah_petak'] ?? 0);
-
-                                        $bakiPetak = max(
-                                            0,
-                                            $jumlahPetak - (int) $row['jumlah_diluluskan']
-                                        );
-
-                                        echo $bakiPetak;
-                                        ?>
-                                    </span>
-
-                                    <span class="lokasi-unit">
-                                        petak
-                                    </span>
-
+                                <div class="avail-subtext">
+                                    <?php if ($bakiPetak > 0): ?>
+                                        <span><i class="bi bi-info-circle"></i> <strong><?php echo $bakiPetak; ?></strong> daripada <strong><?php echo $jumlahPetak; ?></strong> petak masih tinggal</span>
+                                    <?php else: ?>
+                                        <span class="text-danger"><i class="bi bi-x-circle"></i> Semua petak telah penuh diisi</span>
+                                    <?php endif; ?>
                                 </div>
 
                             </div>

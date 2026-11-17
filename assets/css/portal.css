@@ -180,7 +180,7 @@ body::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .85rem; }
 .modal-close { background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #66768c; line-height: 1; }
 
-/* Sembunyikan top logo MPM/eICT Desk secara automatik semasa sebarang modal dibuka */
+/* Sembunyikan top logo MPM secara automatik semasa sebarang modal dibuka */
 body.modal-open .top-logo,
 body:has(.portal-modal.active) .top-logo,
 body:has(#assetDetailModal.active) .top-logo,

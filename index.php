@@ -3,11 +3,16 @@
 require_once __DIR__ . '/api/config.php';
 session_start();
 $isLoggedIn = isset($_SESSION['google_email']) || isset($_SESSION['user_id']);
-if (isset($_SESSION['user_peranan'])) {
+$userPeranan = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
+if ($userPeranan === 'Super Admin') {
     $loginText = "Dashboard";
-    $loginLink = ($_SESSION['user_peranan'] === 'Super Admin') ? "superadmin/dashboard.php" : "admin/dashboard.php";
+    $loginLink = "superadmin/dashboard.php";
     $permohonanLink = $loginLink;
-} elseif ($isLoggedIn) {
+} elseif ($userPeranan === 'Pentadbir' || $userPeranan === 'Admin' || $userPeranan === 'Pegawai') {
+    $loginText = "Dashboard";
+    $loginLink = "admin/dashboard.php";
+    $permohonanLink = $loginLink;
+} elseif ($userPeranan === 'Peniaga' || $isLoggedIn) {
     $loginText = "Dashboard";
     $loginLink = "peniaga/dashboard.php";
     $permohonanLink = "peniaga/permohonan.php";
@@ -477,20 +482,14 @@ if (isset($_SESSION['user_peranan'])) {
         .announcement-item {
             display: flex;
             align-items: flex-start;
-            gap: 20px;
-
-            padding: 25px;
-
-            max-width: 900px;
+            gap: 22px;
+            padding: 28px;
+            max-width: 1040px;
             margin: 0 auto;
-
             background: #ffffff;
-
             border: 1px solid #e2e9e7;
-
-            border-radius: 16px;
-
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.04);
+            border-radius: 18px;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.04);
         }
 
         /* =========================
@@ -500,19 +499,13 @@ if (isset($_SESSION['user_peranan'])) {
         .announcement-date {
             width: 58px;
             height: 62px;
-
             flex-shrink: 0;
-
             display: flex;
             flex-direction: column;
-
             align-items: center;
             justify-content: center;
-
             background: #dff3f0;
-
             color: #168c83;
-
             border-radius: 10px;
         }
 
@@ -523,17 +516,13 @@ if (isset($_SESSION['user_peranan'])) {
 
         .announcement-date span {
             margin-top: 4px;
-
             font-size: 9px;
-
             font-weight: 700;
-
             letter-spacing: 0.5px;
         }
 
-
         /* =========================
-   CONTENT
+   CONTENT & SIDE-BY-SIDE GRID
 ========================= */
 
         .announcement-content {
@@ -541,26 +530,37 @@ if (isset($_SESSION['user_peranan'])) {
             min-width: 0;
         }
 
+        .announcement-grid {
+            display: grid;
+            grid-template-columns: 1.08fr 0.92fr;
+            gap: 24px;
+            align-items: stretch;
+        }
+
+        .announcement-grid.no-poster {
+            grid-template-columns: 1fr;
+        }
+
+        .announcement-left-pane {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
         .announcement-content h3 {
-            font-size: 21px;
-
-            line-height: 1.3;
-
-            margin-bottom: 10px;
-
-            color: #263238;
+            font-size: 20px;
+            line-height: 1.35;
+            margin: 0 0 10px;
+            color: #1e293b;
+            font-weight: 800;
         }
 
-        .announcement-content p {
-            margin: 0;
-
-            color: #687477;
-
-            font-size: 14px;
-
-            line-height: 1.7;
+        .announcement-desc p {
+            margin: 0 0 10px;
+            color: #475569;
+            font-size: 13.5px;
+            line-height: 1.6;
         }
-
 
         /* =========================
    PERIOD
@@ -568,41 +568,77 @@ if (isset($_SESSION['user_peranan'])) {
 
         .announcement-period {
             display: inline-flex;
-
             align-items: center;
-
             gap: 7px;
-
-            margin-top: 14px;
-
-            padding: 7px 12px;
-
-            background: #f5f8f7;
-
-            border-radius: 7px;
-
-            color: #168c83;
-
+            width: fit-content;
+            margin-bottom: 12px;
+            padding: 6px 12px;
+            background: #eef8f6;
+            border: 1px solid #d1eae5;
+            border-radius: 8px;
+            color: #0f766e;
             font-size: 12px;
-
-            font-weight: 600;
+            font-weight: 700;
         }
 
         .announcement-period i {
-            font-size: 13px;
+            font-size: 13.5px;
+            color: #0f766e;
         }
 
-        .announcement-image {
-            width: 60%;
-            margin: 20px auto 0;
+        /* =========================
+   POSTER (RIGHT SIDE)
+========================= */
+
+        .announcement-right-pane {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
         }
 
-        .announcement-image img {
+        .announcement-poster-card {
+            width: 100%;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            overflow: hidden;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .announcement-poster-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+        }
+
+        .announcement-poster-card a {
+            display: block;
+            background: #f8fafc;
+            text-decoration: none;
+        }
+
+        .announcement-poster-card img {
             display: block;
             width: 100%;
             height: auto;
+            max-height: 480px;
+            object-fit: contain;
             margin: 0 auto;
-            border-radius: 0;
+        }
+
+        .poster-zoom-hint {
+            padding: 6px 10px;
+            font-size: 11px;
+            font-weight: 600;
+            color: #64748b;
+            text-align: center;
+            background: #f8fafc;
+            border-top: 1px solid #e2e8f0;
+        }
+
+        .poster-zoom-hint i {
+            margin-right: 4px;
+            color: #0f766e;
         }
 
 
@@ -611,9 +647,9 @@ if (isset($_SESSION['user_peranan'])) {
 ========================= */
 
         .announcement-countdown {
-            margin-top: 16px;
+            margin-top: auto;
 
-            padding: 18px;
+            padding: 14px 18px;
 
             text-align: center;
 
@@ -631,55 +667,46 @@ if (isset($_SESSION['user_peranan'])) {
 
             color: #263238;
 
-            margin-bottom: 12px;
+            margin-bottom: 10px;
         }
 
         .countdown-box {
             display: flex;
-
             justify-content: center;
-
-            gap: 9px;
+            gap: 10px;
+            flex-wrap: wrap;
         }
 
         .countdown-box>div {
-            width: 70px;
-
-            padding: 9px 6px;
-
+            display: inline-flex;
+            align-items: baseline;
+            justify-content: center;
+            gap: 5px;
+            padding: 8px 14px;
             background: #ffffff;
-
             border: 1px solid #e3e9e7;
-
             border-radius: 8px;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
         }
 
         .countdown-box strong {
-            display: block;
-
-            font-size: 21px;
-
-            line-height: 1.2;
-
-            font-weight: 700;
-
-            color: #168c83;
+            display: inline;
+            font-size: 19px;
+            line-height: 1;
+            font-weight: 800;
+            color: #0f766e;
         }
 
         .countdown-box span {
-            display: block;
-
-            margin-top: 4px;
-
-            font-size: 10px;
-
-            color: #687477;
-
+            display: inline;
+            margin-top: 0;
+            font-size: 12px;
+            color: #526063;
             font-weight: 600;
         }
 
         .countdown-text {
-            margin-top: 10px;
+            margin-top: 8px;
 
             font-size: 12px;
 
@@ -709,10 +736,63 @@ if (isset($_SESSION['user_peranan'])) {
             font-size: 14px;
         }
 
+        /* =========================
+   ACTION: LIHAT INFO LEPAS
+========================= */
+
+        .announcement-archive-action {
+            margin-top: 30px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .btn-info-lepas {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 12px 26px;
+            background: #ffffff;
+            color: #0f766e;
+            border: 1.5px solid #0f766e;
+            border-radius: 12px;
+            font-size: 14.5px;
+            font-weight: 700;
+            text-decoration: none;
+            box-shadow: 0 4px 14px rgba(15, 118, 110, 0.08);
+            transition: all 0.25s ease;
+        }
+
+        .btn-info-lepas:hover {
+            background: #0f766e;
+            color: #ffffff;
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(15, 118, 110, 0.2);
+        }
+
+        .btn-info-lepas i:first-child {
+            font-size: 16px;
+        }
+
+        .btn-info-lepas i:last-child {
+            font-size: 14px;
+            transition: transform 0.2s ease;
+        }
+
+        .btn-info-lepas:hover i:last-child {
+            transform: translateX(4px);
+        }
+
 
         /* =========================
    ANNOUNCEMENT MOBILE
 ========================= */
+
+        @media (max-width: 900px) {
+            .announcement-grid {
+                grid-template-columns: 1fr;
+                gap: 24px;
+            }
+        }
 
         @media (max-width: 700px) {
 
@@ -744,22 +824,29 @@ if (isset($_SESSION['user_peranan'])) {
                 font-size: 13px;
             }
 
+            .announcement-left-pane {
+                height: auto;
+            }
+
+            .announcement-countdown {
+                margin-top: 14px;
+            }
+
             .countdown-box {
-                gap: 6px;
+                gap: 8px;
             }
 
             .countdown-box>div {
-                width: 62px;
-
-                padding: 8px 4px;
+                width: auto;
+                padding: 6px 12px;
             }
 
             .countdown-box strong {
-                font-size: 18px;
+                font-size: 16px;
             }
 
             .countdown-box span {
-                font-size: 9px;
+                font-size: 11px;
             }
         }
 
@@ -781,25 +868,25 @@ if (isset($_SESSION['user_peranan'])) {
             }
 
             .announcement-countdown {
-                padding: 15px 8px;
+                padding: 12px 14px;
+                margin-top: 14px;
             }
 
             .countdown-box {
-                gap: 4px;
+                gap: 6px;
             }
 
             .countdown-box>div {
-                width: 25%;
-
-                padding: 8px 2px;
+                width: auto;
+                padding: 5px 9px;
             }
 
             .countdown-box strong {
-                font-size: 16px;
+                font-size: 14px;
             }
 
             .countdown-box span {
-                font-size: 8px;
+                font-size: 10px;
             }
         }
     </style>
@@ -823,7 +910,7 @@ if (isset($_SESSION['user_peranan'])) {
             </div>
 
             <h1>
-                Bazar Ramadan<span>Muar</span>
+                Bazar Ramadan<span><br>Muar</br></span>
             </h1>
 
             <p class="hero-description">
@@ -865,6 +952,7 @@ if (isset($_SESSION['user_peranan'])) {
     FROM maklumat
     WHERE status = 'Aktif'
     ORDER BY tarikh_dicipta DESC
+    LIMIT 1
 ";
 
     $resultMaklumat = mysqli_query($conn, $sqlMaklumat);
@@ -948,102 +1036,123 @@ if (isset($_SESSION['user_peranan'])) {
                         <!-- CONTENT -->
                         <div class="announcement-content">
 
-                            <h3>
-                                <?php echo htmlspecialchars(
-                                    $maklumat['tajuk']
-                                ); ?>
-                            </h3>
+                            <div class="announcement-grid <?php echo empty($maklumat['gambar']) ? 'no-poster' : ''; ?>">
+
+                                <!-- KIRI: TULISAN & COUNTDOWN -->
+                                <div class="announcement-left-pane">
+
+                                    <h3>
+                                        <?php echo htmlspecialchars(
+                                            $maklumat['tajuk']
+                                        ); ?>
+                                    </h3>
 
 
-                            <?php if (!empty($maklumat['keterangan'])): ?>
+                                    <?php if (!empty($maklumat['keterangan'])): ?>
 
-                                <p>
-                                    <?php echo nl2br(
-                                        htmlspecialchars(
-                                            $maklumat['keterangan']
-                                        )
-                                    ); ?>
-                                </p>
+                                        <div class="announcement-desc">
+                                            <p>
+                                                <?php echo nl2br(
+                                                    htmlspecialchars(
+                                                        $maklumat['keterangan']
+                                                    )
+                                                ); ?>
+                                            </p>
+                                        </div>
 
-                            <?php endif; ?>
-
-
-                            <!-- TARIKH PERMOHONAN -->
-                            <div class="announcement-period">
-
-                                <i class="bi bi-calendar-event"></i>
-
-                                <?php echo date(
-                                    'd/m/Y',
-                                    strtotime($maklumat['tarikh_mula'])
-                                ); ?>
-
-                                -
-
-                                <?php echo date(
-                                    'd/m/Y',
-                                    strtotime($maklumat['tarikh_tutup'])
-                                ); ?>
-
-                            </div>
+                                    <?php endif; ?>
 
 
-                            <!-- GAMBAR -->
-                            <?php if (!empty($maklumat['gambar'])): ?>
+                                    <!-- TARIKH PERMOHONAN -->
+                                    <div class="announcement-period">
 
-                                <div class="announcement-image">
+                                        <i class="bi bi-calendar-event"></i>
 
-                                    <img
-                                        src="uploads/maklumat/<?php
-                                                                echo htmlspecialchars(
-                                                                    $maklumat['gambar']
-                                                                );
-                                                                ?>"
-                                        alt="<?php echo htmlspecialchars(
-                                                    $maklumat['tajuk']
-                                                ); ?>">
+                                        <?php echo date(
+                                            'd/m/Y',
+                                            strtotime($maklumat['tarikh_mula'])
+                                        ); ?>
 
-                                </div>
+                                        -
 
-                            <?php endif; ?>
+                                        <?php echo date(
+                                            'd/m/Y',
+                                            strtotime($maklumat['tarikh_tutup'])
+                                        ); ?>
 
-
-                            <!-- COUNTDOWN -->
-                            <div
-                                class="announcement-countdown"
-                                data-end="<?php echo $tutupDateTime; ?>">
-
-                                <div class="countdown-title">
-                                    Permohonan Dibuka
-                                </div>
-
-                                <div class="countdown-box">
-
-                                    <div>
-                                        <strong class="days">00</strong>
-                                        <span>Hari</span>
                                     </div>
 
-                                    <div>
-                                        <strong class="hours">00</strong>
-                                        <span>Jam</span>
-                                    </div>
 
-                                    <div>
-                                        <strong class="minutes">00</strong>
-                                        <span>Minit</span>
-                                    </div>
+                                    <!-- COUNTDOWN -->
+                                    <div
+                                        class="announcement-countdown"
+                                        data-end="<?php echo $tutupDateTime; ?>">
 
-                                    <div>
-                                        <strong class="seconds">00</strong>
-                                        <span>Saat</span>
+                                        <div class="countdown-title">
+                                            Permohonan Dibuka
+                                        </div>
+
+                                        <div class="countdown-box">
+
+                                            <div>
+                                                <strong class="days">00</strong>
+                                                <span>Hari</span>
+                                            </div>
+
+                                            <div>
+                                                <strong class="hours">00</strong>
+                                                <span>Jam</span>
+                                            </div>
+
+                                            <div>
+                                                <strong class="minutes">00</strong>
+                                                <span>Minit</span>
+                                            </div>
+
+                                            <div>
+                                                <strong class="seconds">00</strong>
+                                                <span>Saat</span>
+                                            </div>
+
+                                        </div>
+
+                                        <div class="countdown-text">
+                                            sebelum tarikh tutup permohonan
+                                        </div>
+
                                     </div>
 
                                 </div>
 
-                                <div class="countdown-text">
-                                    sebelum tarikh tutup permohonan
-                                </div>
+
+                                <!-- KANAN: GAMBAR YANG DIUPLOAD -->
+                                <?php if (!empty($maklumat['gambar'])): ?>
+
+                                    <div class="announcement-right-pane">
+
+                                        <div class="announcement-poster-card">
+
+                                            <a href="uploads/maklumat/<?php echo htmlspecialchars($maklumat['gambar']); ?>" target="_blank" title="Klik untuk lihat gambar penuh">
+                                                <img
+                                                    src="uploads/maklumat/<?php
+                                                                            echo htmlspecialchars(
+                                                                                $maklumat['gambar']
+                                                                            );
+                                                                            ?>"
+                                                    alt="<?php echo htmlspecialchars(
+                                                                $maklumat['tajuk']
+                                                            ); ?>">
+                                            </a>
+
+                                            <div class="poster-zoom-hint">
+                                                <i class="bi bi-zoom-in"></i> Klik gambar untuk saiz penuh
+                                            </div>
+
+                                        </div>
+
+                                    </div>
+
+                                <?php endif; ?>
 
                             </div>
 
@@ -1060,6 +1169,14 @@ if (isset($_SESSION['user_peranan'])) {
                 </div>
 
             <?php endif; ?>
+
+            <div class="announcement-archive-action">
+                <a href="maklumat_lepas.php" class="btn-info-lepas">
+                    <i class="bi bi-clock-history"></i>
+                    <span>Lihat Info Lepas</span>
+                    <i class="bi bi-arrow-right"></i>
+                </a>
+            </div>
 
         </div>
 

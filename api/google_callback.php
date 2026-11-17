@@ -45,12 +45,62 @@ try {
     $email = $googleUser->email;
     $name = $googleUser->name;
     $picture = $googleUser->picture;
+    $googleId = $googleUser->id ?? '';
 
     session_regenerate_id(true);
 
-    $_SESSION['google_email'] = $email;
-    $_SESSION['google_name'] = $name;
+    // Sync atau cipta rekod dalam jadual peniaga
+    $stmtP = $conn->prepare("SELECT id_peniaga, username, nama, no_tel, email FROM peniaga WHERE email = ? LIMIT 1");
+    $stmtP->bind_param("s", $email);
+    $stmtP->execute();
+    $resP = $stmtP->get_result();
+
+    if ($resP && $resP->num_rows > 0) {
+        $pRow = $resP->fetch_assoc();
+        $peniagaId = (int)$pRow['id_peniaga'];
+
+        // Kemaskini maklumat gambar Google & google_id jika ada
+        $upStmt = $conn->prepare("UPDATE peniaga SET google_picture = ?, google_id = ? WHERE id_peniaga = ?");
+        $upStmt->bind_param("ssi", $picture, $googleId, $peniagaId);
+        $upStmt->execute();
+
+        $_SESSION['peniaga_id']       = $peniagaId;
+        $_SESSION['peniaga_username'] = $pRow['username'];
+        $_SESSION['peniaga_nama']     = $pRow['nama'];
+        $_SESSION['peniaga_tel']      = $pRow['no_tel'];
+        $_SESSION['user_id']          = $peniagaId;
+        $_SESSION['user_nama']        = $pRow['nama'];
+        $_SESSION['user_emel']        = $pRow['email'];
+    } else {
+        // Cipta akaun peniaga baharu menggunakan maklumat Google
+        $baseUsername = strtolower(preg_replace('/[^a-zA-Z0-9_]/', '', explode('@', $email)[0]));
+        if (empty($baseUsername)) $baseUsername = 'peniaga_' . rand(100, 999);
+        $checkUser = $conn->query("SELECT id_peniaga FROM peniaga WHERE username = '" . $conn->real_escape_string($baseUsername) . "'");
+        $finalUsername = ($checkUser && $checkUser->num_rows > 0) ? $baseUsername . '_' . rand(100, 999) : $baseUsername;
+
+        $dummyPw = password_hash(bin2hex(random_bytes(10)), PASSWORD_BCRYPT);
+        $insStmt = $conn->prepare("
+            INSERT INTO peniaga (username, password, nama, no_tel, email, google_picture, google_id)
+            VALUES (?, ?, ?, '', ?, ?, ?)
+        ");
+        $insStmt->bind_param("ssssss", $finalUsername, $dummyPw, $name, $email, $picture, $googleId);
+        $insStmt->execute();
+        $peniagaId = (int)$insStmt->insert_id;
+
+        $_SESSION['peniaga_id']       = $peniagaId;
+        $_SESSION['peniaga_username'] = $finalUsername;
+        $_SESSION['peniaga_nama']     = $name;
+        $_SESSION['peniaga_tel']      = '';
+        $_SESSION['user_id']          = $peniagaId;
+        $_SESSION['user_nama']        = $name;
+        $_SESSION['user_emel']        = $email;
+    }
+
+    $_SESSION['google_email']   = $email;
+    $_SESSION['google_name']    = $name;
     $_SESSION['google_picture'] = $picture;
+    $_SESSION['peranan']        = 'Peniaga';
+    $_SESSION['user_peranan']   = 'Peniaga';
 
     header("Location: $base_url/peniaga/dashboard.php");
     exit;

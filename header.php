@@ -10,20 +10,51 @@ $userDisplayName = $_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? 'User'
 $userDisplayPic = $_SESSION['google_picture'] ?? '';
 $userDisplayEmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? '');
 
+// Dapatkan gambar profil Google terkini daripada pangkalan data jika belum ada dalam sesi
+if (empty($_SESSION['google_picture']) && isset($conn) && $conn) {
+    $peniagaCheckId = $_SESSION['peniaga_id'] ?? ($_SESSION['user_id'] ?? null);
+    $peniagaCheckEmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? null);
+    if ($peniagaCheckId || $peniagaCheckEmail) {
+        $checkStmt = $conn->prepare("SELECT google_picture FROM peniaga WHERE id_peniaga = ? OR email = ? LIMIT 1");
+        if ($checkStmt) {
+            $checkStmt->bind_param("is", $peniagaCheckId, $peniagaCheckEmail);
+            $checkStmt->execute();
+            $checkRes = $checkStmt->get_result();
+            if ($checkRes && $pRow = $checkRes->fetch_assoc()) {
+                if (!empty($pRow['google_picture'])) {
+                    $_SESSION['google_picture'] = $pRow['google_picture'];
+                    $userDisplayPic = $pRow['google_picture'];
+                }
+            }
+            $checkStmt->close();
+        }
+    }
+}
+
 $base_url = '/bazar_mpm';
 $currentPage = basename($_SERVER['PHP_SELF'] ?? '');
 $isHomePage = ($currentPage === 'index.php' || $currentPage === '');
 
-if (isset($_SESSION['user_peranan'])) {
-    $dashboardLink = ($_SESSION['user_peranan'] === 'Super Admin') ? "$base_url/superadmin/dashboard.php" : "$base_url/admin/dashboard.php";
+$userPeranan = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
+
+if ($userPeranan === 'Super Admin') {
+    $dashboardLink = "$base_url/superadmin/dashboard.php";
+    $profilLink = "$base_url/superadmin/profil.php";
     $permohonanLink = $dashboardLink;
     $kemaskiniLink = $dashboardLink;
-} elseif ($isLoggedIn) {
+} elseif ($userPeranan === 'Pentadbir' || $userPeranan === 'Admin' || $userPeranan === 'Pegawai') {
+    $dashboardLink = "$base_url/admin/dashboard.php";
+    $profilLink = "$base_url/admin/profil.php";
+    $permohonanLink = $dashboardLink;
+    $kemaskiniLink = $dashboardLink;
+} elseif ($userPeranan === 'Peniaga' || $isLoggedIn) {
     $dashboardLink = "$base_url/peniaga/dashboard.php";
+    $profilLink = "$base_url/peniaga/profil.php";
     $permohonanLink = "$base_url/peniaga/permohonan.php";
     $kemaskiniLink = "$base_url/peniaga/kemaskini.php";
 } else {
     $dashboardLink = "$base_url/login_peniaga.php";
+    $profilLink = "$base_url/login_peniaga.php";
     $permohonanLink = "$base_url/login_peniaga.php";
     $kemaskiniLink = "$base_url/login_peniaga.php";
 }
@@ -35,6 +66,7 @@ if (isset($_SESSION['user_peranan'])) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
     <style>
@@ -976,18 +1008,7 @@ if (isset($_SESSION['user_peranan'])) {
 
             <a href="<?php echo $base_url; ?>/index.php#tentang">Tentang</a>
 
-            <div class="nav-dropdown">
-
-                <a href="<?php echo $base_url; ?>/index.php#lokasi">
-                    Lokasi <i class="bi bi-chevron-down"></i>
-                </a>
-
-                <div class="dropdown-menu">
-                    <a href="<?php echo $base_url; ?>/index.php#lokasi">Lokasi</a>
-                    <a href="<?php echo $base_url; ?>/lokasi.php">Butiran Lokasi</a>
-                </div>
-
-            </div>
+            <a href="<?php echo $base_url; ?>/index.php#lokasi">Lokasi</a>
 
             <a href="<?php echo $base_url; ?>/index.php#panduan">Panduan</a>
 
@@ -1004,7 +1025,12 @@ if (isset($_SESSION['user_peranan'])) {
                         <?php if (!empty($_SESSION['google_picture'])): ?>
                             <img
                                 src="<?php echo htmlspecialchars($_SESSION['google_picture']); ?>"
-                                alt="Profile">
+                                alt="Profile"
+                                referrerpolicy="no-referrer"
+                                onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+                            <div class="profile-placeholder" style="display: none;">
+                                <?php echo strtoupper(substr($userDisplayName, 0, 1)); ?>
+                            </div>
                         <?php else: ?>
                             <div class="profile-placeholder">
                                 <?php echo strtoupper(substr($userDisplayName, 0, 1)); ?>
@@ -1035,9 +1061,21 @@ if (isset($_SESSION['user_peranan'])) {
 
                         <div class="dropdown-divider"></div>
 
+                        <a href="<?php echo htmlspecialchars($dashboardLink); ?>">
+                            <i class="bi bi-speedometer2"></i>
+                            Papan Pemuka
+                        </a>
+
+                        <a href="<?php echo htmlspecialchars($profilLink); ?>">
+                            <i class="bi bi-person-circle"></i>
+                            Profil Saya
+                        </a>
+
+                        <div class="dropdown-divider"></div>
+
                         <a href="#" onclick="confirmLogout(event);">
                             <i class="bi bi-box-arrow-right"></i>
-                            Logout
+                            Log Keluar
                         </a>
 
                     </div>
@@ -1055,12 +1093,12 @@ if (isset($_SESSION['user_peranan'])) {
                     <div class="dropdown-menu">
                         <a href="<?php echo $base_url; ?>/login_peniaga.php">
                             <i class="bi bi-shop"></i>
-                            <span>Login Peniaga</span>
+                            <span>Log Masuk Peniaga</span>
                         </a>
 
-                        <a href="<?php echo $base_url; ?>/login.php">
+                        <a href="<?php echo $base_url; ?>/login_administrator.php">
                             <i class="bi bi-shield-lock"></i>
-                            <span>Login Administrator</span>
+                            <span>Log Masuk Staf</span>
                         </a>
                     </div>
                 </div>

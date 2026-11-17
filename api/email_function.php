@@ -1,6 +1,7 @@
 <?php
 
-require __DIR__ . "/../vendor/autoload.php";
+require_once __DIR__ . "/config.php";
+require_once __DIR__ . "/../vendor/autoload.php";
 
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
@@ -25,13 +26,19 @@ function sendPermohonanEmail(
            SMTP
         ===================================================== */
 
+        $smtpHost = $_ENV['SMTP_HOST'] ?? (getenv('SMTP_HOST') ?: 'smtp.gmail.com');
+        $smtpUser = $_ENV['SMTP_USER'] ?? (getenv('SMTP_USER') ?: 'mpmbazarramadan@gmail.com');
+        $smtpPass = $_ENV['SMTP_PASS'] ?? (getenv('SMTP_PASS') ?: 'sxso wvnu sadh nvqg');
+        $smtpPort = (int)($_ENV['SMTP_PORT'] ?? (getenv('SMTP_PORT') ?: 587));
+        $smtpSecure = ($_ENV['SMTP_SECURE'] ?? getenv('SMTP_SECURE')) === 'ssl' ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
+
         $mail->isSMTP();
-        $mail->Host       = 'smtp.gmail.com';
+        $mail->Host       = $smtpHost;
         $mail->SMTPAuth   = true;
-        $mail->Username   = 'mpmbazarramadan@gmail.com';
-        $mail->Password   = 'sxso wvnu sadh nvqg';
-        $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-        $mail->Port       = 587;
+        $mail->Username   = $smtpUser;
+        $mail->Password   = $smtpPass;
+        $mail->SMTPSecure = $smtpSecure;
+        $mail->Port       = $smtpPort;
 
 
         /* =====================================================
@@ -39,7 +46,7 @@ function sendPermohonanEmail(
         ===================================================== */
 
         $mail->setFrom(
-            'mpmbazarramadan@gmail.com',
+            $smtpUser,
             'Majlis Perbandaran Muar'
         );
 

@@ -10,8 +10,8 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-if (!isset($_SESSION['google_email'])) {
-    header('Location: google_login.php?redirect=kemaskini.php');
+if (!isset($_SESSION['google_email']) && !isset($_SESSION['peniaga_id']) && !isset($_SESSION['user_id'])) {
+    header('Location: ../login_peniaga.php');
     exit;
 }
 
@@ -35,8 +35,8 @@ if (session_status() === PHP_SESSION_NONE) {
    CHECK LOGIN
 ========================================================= */
 
-if (!isset($_SESSION['google_email'])) {
-    header('Location: google_login.php?redirect=kemaskini.php');
+if (!isset($_SESSION['google_email']) && !isset($_SESSION['peniaga_id']) && !isset($_SESSION['user_id'])) {
+    header('Location: ../login_peniaga.php');
     exit;
 }
 
@@ -45,8 +45,8 @@ if (!isset($_SESSION['google_email'])) {
    GOOGLE ACCOUNT
 ========================================================= */
 
-$gmail = $_SESSION['google_email'] ?? '';
-$username = $_SESSION['google_name'] ?? '';
+$gmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? '');
+$username = $_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? '');
 
 
 /* =========================================================
@@ -227,19 +227,43 @@ $foodCertificatePdfUrl = $getPdfUrl($foodCertificatePdf);
 
 $lokasiList = [];
 
-$lokasiQuery = $conn->query("
-    SELECT id, nama_lokasi, bil_petak_mpm
-    FROM lokasi_bazar
-    WHERE aktif = 1
-    ORDER BY nama_lokasi ASC
+$tahunBazarVal = !empty($application['tahun_bazar']) ? (int)$application['tahun_bazar'] : (int)date('Y');
+
+$lokasiStmt = $conn->prepare("
+    SELECT 
+        l.id, 
+        l.nama_lokasi, 
+        COALESCE(NULLIF(pt.jumlah_petak, 0), l.bil_petak_mpm, 0) AS total_petak,
+        COALESCE(p.jumlah_diluluskan, 0) AS jumlah_diluluskan
+    FROM lokasi_bazar l
+    LEFT JOIN petak_tahunan pt 
+        ON pt.lokasi_id = l.id 
+        AND pt.tahun = ?
+    LEFT JOIN (
+        SELECT lokasi_id, COUNT(*) AS jumlah_diluluskan
+        FROM permohonan_bazar
+        WHERE status = 'Diluluskan' 
+          AND tahun_bazar = ?
+        GROUP BY lokasi_id
+    ) p 
+        ON p.lokasi_id = l.id
+    WHERE l.aktif = 1
+    ORDER BY l.nama_lokasi ASC
 ");
 
-if ($lokasiQuery) {
-
-    while ($row = $lokasiQuery->fetch_assoc()) {
-
+if ($lokasiStmt) {
+    $lokasiStmt->bind_param("ii", $tahunBazarVal, $tahunBazarVal);
+    $lokasiStmt->execute();
+    $lokasiResult = $lokasiStmt->get_result();
+    while ($row = $lokasiResult->fetch_assoc()) {
+        $total = (int)$row['total_petak'];
+        $diluluskan = (int)$row['jumlah_diluluskan'];
+        $row['kekosongan'] = max(0, $total - $diluluskan);
+        $row['total_petak'] = $total;
+        $row['bil_petak_mpm'] = $total;
         $lokasiList[] = $row;
     }
+    $lokasiStmt->close();
 }
 
 
@@ -352,7 +376,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ],
 
             'ssm_pdf' => [
-                'label' => 'Salinan SSM Lengkap',
+                'label' => 'Salinan SSM Lengkap (Hanya didaftarkan di Muar)',
                 'current' => $ssmPdf
             ],
 
@@ -390,10 +414,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ================================================= */
 
         if ($errorMessage === '') {
-
-            $maxFileSize =
-                10 * 1024 * 1024;
-
 
             foreach ($fileFields as $field => $fileInfo) {
 
@@ -435,12 +455,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 /*
                  * File size
                  */
+                $currentMax = ($field === 'no_kp_pdf') ? (5 * 1024 * 1024) : (10 * 1024 * 1024);
+                $limitText = ($field === 'no_kp_pdf') ? '5MB' : '10MB';
 
-                if ($file['size'] > $maxFileSize) {
+                if ($file['size'] > $currentMax) {
 
                     $errorMessage =
                         $fileInfo['label'] .
-                        ' tidak boleh melebihi 10MB.';
+                        ' tidak boleh melebihi ' . $limitText . '.';
 
                     break;
                 }
@@ -1852,6 +1874,10 @@ include 'header.php';
                                 accept=".pdf,application/pdf">
                         </div>
 
+                        <div class="file-note" style="font-size: 11px; color: #64748b; margin-top: 5px;">
+                            PDF sahaja, maksimum 5MB.
+                        </div>
+
                     </div>
 
 
@@ -1859,12 +1885,12 @@ include 'header.php';
                     <div class="form-group">
 
                         <label for="ssm_pdf">
-                            SSM
+                            SSM (Hanya didaftarkan di Muar)
                         </label>
 
                         <?php if (!empty($ssmPdf)): ?>
                             <a
-                                href="<?php echo htmlspecialchars($noKpPdfUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank"
+                                href="<?php echo htmlspecialchars($ssmPdfUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank"
                                 rel="noopener noreferrer"
                                 class="uploaded-pdf-link"
                                 title="Klik untuk melihat dokumen PDF">
@@ -2026,10 +2052,10 @@ include 'header.php';
                             </option>
 
 
-                            <?php foreach (
-                                $lokasiList
-                                as $lokasi
-                            ): ?>
+                            <?php foreach ($lokasiList as $lokasi): 
+                                $kekosongan = (int)($lokasi['kekosongan'] ?? $lokasi['bil_petak_mpm']);
+                                $total = (int)($lokasi['total_petak'] ?? $lokasi['bil_petak_mpm']);
+                            ?>
 
 
                                 <option
@@ -2052,11 +2078,7 @@ include 'header.php';
                                     );
                                     ?>
 
-                                    -
-                                    <?php
-                                    echo (int)$lokasi['bil_petak_mpm'];
-                                    ?>
-                                    petak
+                                    - <?php echo $kekosongan . '/' . $total; ?> petak<?php echo ($kekosongan <= 0 && $total > 0) ? ' (Penuh)' : ''; ?>
 
                                 </option>
 
@@ -2311,8 +2333,8 @@ if (session_status() === PHP_SESSION_NONE) {
    CHECK LOGIN
 ========================================================= */
 
-if (!isset($_SESSION['google_email'])) {
-    header('Location: google_login.php?redirect=kemaskini.php');
+if (!isset($_SESSION['google_email']) && !isset($_SESSION['peniaga_id']) && !isset($_SESSION['user_id'])) {
+    header('Location: ../login_peniaga.php');
     exit;
 }
 

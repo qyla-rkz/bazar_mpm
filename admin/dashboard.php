@@ -15,7 +15,7 @@ $action = $_GET['action'] ?? '';
 ========================================================= */
 
 if (!isset($_SESSION['user_id'])) {
-    header('Location: ../login.php');
+    header('Location: ../login_administrator.php');
     exit;
 }
 
@@ -919,36 +919,14 @@ $diluluskan = kiraStatusPermohonan(
 
                 <!-- Permohonan -->
                 <a href="dashboard.php?page=semak"
-                    class="sidebar-link <?= $page == 'semak' ? 'active' : '' ?>">
+                    class="sidebar-link <?= ($page == 'semak' || $page == 'semak_detail' || $page == 'semak_action') ? 'active' : '' ?>">
                     <i class="bi bi-file-earmark-text"></i>
                     <span>Semak Permohonan</span>
                 </a>
-                <a href="dashboard.php?page=kemaskini"
-                    class="sidebar-link <?= $page == 'a.kemaskini' ? 'active' : '' ?>">
-                    <i class="bi bi-pencil-square"></i>
-                    <span>Kemaskini Permohonan</span>
-                </a>
-
-                <a href="dashboard.php?page=petak"
-                    class="sidebar-link <?= $page == 'petak' ? 'active' : '' ?>">
-                    <i class="bi bi-grid-3x3-gap""></i>
-                    <span>Pengurus Petak </span>
-                </a>
-
-                <!-- Maklumat Terkini -->
-                <a href=" dashboard.php?page=maklumat"
-                        class="sidebar-link <?= $page == 'maklumat' ? 'active' : '' ?>">
-                        <i class="bi bi-megaphone"></i>
-                        <span>Maklumat Terkini</span>
-                </a>
-
-
-
-                
 
                 <!-- Laporan -->
                 <a href="dashboard.php?page=laporan"
-                    class="sidebar-link <?= $page == 'laporan' ? 'active' : '' ?>">
+                    class="sidebar-link <?= in_array($page, ['laporan', 'laporan_permohonan', 'laporan_lokasi']) ? 'active' : '' ?>">
                     <i class="bi bi-bar-chart"></i>
                     <span>Laporan</span>
                 </a>
@@ -997,15 +975,6 @@ $diluluskan = kiraStatusPermohonan(
                 if ($page == 'semak' || $page == 'semak_detail' || $page == 'semak_action') {
 
                     include 'semak.php';
-                } elseif ($page == 'a.kemaskini' || $page == 'a.kemaskini_detail') {
-
-                    include 'kemaskini.php';
-                } elseif ($page == 'maklumat') {
-
-                    include 'maklumat.php';
-                } elseif ($page == 'petak') {
-
-                    include 'petak.php';
                 } elseif ($page == 'laporan' || $page == 'laporan_permohonan' || $page == 'laporan_lokasi') {
 
                     include 'laporan.php';
@@ -1200,7 +1169,7 @@ $diluluskan = kiraStatusPermohonan(
 
                         <!-- Semak Permohonan -->
 
-                        <div class="col-12 col-md-4">
+                        <div class="col-12 col-md-6">
 
                             <a
                                 href="dashboard.php?page=semak"
@@ -1232,41 +1201,9 @@ $diluluskan = kiraStatusPermohonan(
                         </div>
 
 
-                        <!-- Maklumat Terkini -->
-
-                        <div class="col-12 col-md-4">
-
-                            <a
-                                href="dashboard.php?page=maklumat"
-                                class="quick-card">
-
-                                <div class="quick-icon">
-
-                                    <i class="bi bi-megaphone"></i>
-
-                                </div>
-
-                                <h3>
-
-                                    Tambah Maklumat Terkini
-
-                                </h3>
-
-                                <p>
-
-                                    Tambah dan urus maklumat terkini
-                                    untuk dipaparkan kepada pengguna.
-
-                                </p>
-
-                            </a>
-
-                        </div>
-
-
                         <!-- Laporan -->
 
-                        <div class="col-12 col-md-4">
+                        <div class="col-12 col-md-6">
 
                             <a
                                 href="dashboard.php?page=laporan"

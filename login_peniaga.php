@@ -15,20 +15,70 @@ if (isset($_SESSION['user_peranan'])) {
     if ($_SESSION['user_peranan'] === 'Super Admin') {
         header('Location: superadmin/dashboard.php');
         exit;
+    } elseif ($_SESSION['user_peranan'] === 'Peniaga') {
+        header('Location: peniaga/dashboard.php');
+        exit;
     } else {
         header('Location: admin/dashboard.php');
         exit;
     }
 }
 
-if (isset($_SESSION['google_email']) || isset($_SESSION['user_id'])) {
-    header('Location: staff/dashboard.php');
+if (isset($_SESSION['google_email']) || isset($_SESSION['user_id']) || isset($_SESSION['peniaga_id'])) {
+    header('Location: peniaga/dashboard.php');
     exit;
 }
 
 $error = '';
 if (isset($_GET['error']) && $_GET['error'] === 'login_failed') {
     $error = 'Log masuk Google gagal. Sila cuba lagi atau gunakan akaun Google yang sah.';
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $identifier = trim($_POST['username'] ?? '');
+    $password = $_POST['password'] ?? '';
+
+    if (empty($identifier) || empty($password)) {
+        $error = 'Sila masukkan Username / E-mel dan kata laluan.';
+    } else {
+        $stmt = $conn->prepare("
+            SELECT id_peniaga, username, password, nama, no_tel, email, google_picture
+            FROM peniaga
+            WHERE username = ? OR email = ?
+            LIMIT 1
+        ");
+        $stmt->bind_param("ss", $identifier, $identifier);
+        $stmt->execute();
+        $res = $stmt->get_result();
+
+        if ($res && $res->num_rows === 1) {
+            $peniaga = $res->fetch_assoc();
+            if (password_verify($password, $peniaga['password'])) {
+                session_regenerate_id(true);
+                $_SESSION['peniaga_id']       = $peniaga['id_peniaga'];
+                $_SESSION['peniaga_username'] = $peniaga['username'];
+                $_SESSION['peniaga_nama']     = $peniaga['nama'];
+                $_SESSION['peniaga_no_kp']    = $peniaga['no_kp'] ?? '';
+                $_SESSION['user_no_kp']       = $peniaga['no_kp'] ?? '';
+                $_SESSION['peniaga_tel']      = $peniaga['no_tel'];
+                $_SESSION['google_email']     = $peniaga['email'];
+                $_SESSION['google_name']      = $peniaga['nama'];
+                $_SESSION['google_picture']   = $peniaga['google_picture'] ?? '';
+                $_SESSION['user_id']          = $peniaga['id_peniaga'];
+                $_SESSION['user_nama']        = $peniaga['nama'];
+                $_SESSION['user_emel']        = $peniaga['email'];
+                $_SESSION['peranan']          = 'Peniaga';
+                $_SESSION['user_peranan']     = 'Peniaga';
+                header('Location: peniaga/dashboard.php');
+                exit;
+            } else {
+                $error = 'Kata laluan yang dimasukkan tidak tepat.';
+            }
+        } else {
+            $error = 'Akaun peniaga tidak dijumpai.';
+        }
+        $stmt->close();
+    }
 }
 ?>
 <!DOCTYPE html>
@@ -215,6 +265,100 @@ if (isset($_GET['error']) && $_GET['error'] === 'login_failed') {
             box-shadow: 0 8px 20px rgba(0, 137, 123, 0.15);
         }
 
+        .auth-form-group {
+            margin-bottom: 0.95rem;
+        }
+
+        .auth-label {
+            display: block;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 0.35rem;
+        }
+
+        .auth-input-wrap {
+            position: relative;
+        }
+
+        .auth-input {
+            width: 100%;
+            padding: 0.72rem 1rem;
+            font-size: 0.9rem;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 10px;
+            background: #f8fafc;
+            color: #1e293b;
+            box-sizing: border-box;
+            transition: all 0.2s;
+        }
+
+        .auth-input:focus {
+            outline: none;
+            border-color: #00897b;
+            background: #ffffff;
+            box-shadow: 0 0 0 3px rgba(0, 137, 123, 0.15);
+        }
+
+        .toggle-pw {
+            position: absolute;
+            right: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            color: #94a3b8;
+            cursor: pointer;
+            font-size: 1.1rem;
+            padding: 0;
+        }
+
+        .login-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            padding: 0.78rem;
+            background: #00897b;
+            color: #ffffff;
+            border: none;
+            border-radius: 10px;
+            font-size: 0.92rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 12px rgba(0, 137, 123, 0.25);
+            margin-top: 0.25rem;
+        }
+
+        .login-btn:hover {
+            background: #00796b;
+            transform: translateY(-1px);
+        }
+
+        .divider-text {
+            display: flex;
+            align-items: center;
+            text-align: center;
+            margin: 1.1rem 0;
+            color: #94a3b8;
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+        }
+
+        .divider-text::before,
+        .divider-text::after {
+            content: '';
+            flex: 1;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .divider-text span {
+            padding: 0 10px;
+        }
+
         .info-card {
             background: #f8fafc;
             border: 1px solid #e2e8f0;
@@ -281,14 +425,20 @@ if (isset($_GET['error']) && $_GET['error'] === 'login_failed') {
         .footer-links {
             margin-top: 1.75rem;
             text-align: center;
-            font-size: 0.82rem;
+            font-size: 0.85rem;
             color: #64748b;
+        }
+
+        .footer-links p {
+            margin: 0 0 0.5rem 0;
+            font-size: 0.85rem;
+            line-height: 1.5;
         }
 
         .footer-links a {
             color: #00897b;
             text-decoration: none;
-            font-weight: 600;
+            font-weight: 700;
         }
 
         .footer-links a:hover {
@@ -334,7 +484,7 @@ if (isset($_GET['error']) && $_GET['error'] === 'login_failed') {
                         <i class="bi bi-shop"></i> Portal Peniaga
                     </div>
                     <h2>Log Masuk Peniaga</h2>
-                    <p>Sila log masuk menggunakan akaun Google untuk permohonan petak atau semakan status.</p>
+                    <p>Sila log masuk menggunakan akaun peniaga atau akaun Google anda.</p>
                 </div>
 
                 <?php if (!empty($error)): ?>
@@ -343,6 +493,34 @@ if (isset($_GET['error']) && $_GET['error'] === 'login_failed') {
                         <span><?= htmlspecialchars($error) ?></span>
                     </div>
                 <?php endif; ?>
+
+                <!-- Form Log Masuk Peniaga (Username / Email & Password) -->
+                <form method="POST" action="login_peniaga.php" style="margin-bottom: 0.5rem;">
+                    <div class="auth-form-group">
+                        <label class="auth-label" for="username">Username atau E-mel Peniaga</label>
+                        <div class="auth-input-wrap">
+                            <input type="text" id="username" name="username" class="auth-input" placeholder="cth: peniaga1 atau peniaga@gmail.com" required autocomplete="username" value="<?= htmlspecialchars($_POST['username'] ?? '') ?>">
+                        </div>
+                    </div>
+
+                    <div class="auth-form-group">
+                        <label class="auth-label" for="password">Kata Laluan</label>
+                        <div class="auth-input-wrap">
+                            <input type="password" id="password" name="password" class="auth-input" placeholder="Masukkan kata laluan" required autocomplete="current-password">
+                            <button type="button" class="toggle-pw" onclick="togglePasswordVisibility('password', this)" aria-label="Tunjuk/Sembunyi Kata Laluan">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="login-btn">
+                        <i class="bi bi-box-arrow-in-right"></i> Log Masuk Peniaga
+                    </button>
+                </form>
+
+                <div class="divider-text">
+                    <span>ATAU</span>
+                </div>
 
                 <!-- Google OAuth Button -->
                 <a href="api/google_login.php" class="google-btn-primary">
@@ -372,12 +550,28 @@ if (isset($_GET['error']) && $_GET['error'] === 'login_failed') {
                 </div>
 
                 <div class="footer-links">
-                    <p>Pegawai pentadbir MPM? <a href="login.php">Log Masuk Administrator</a></p>
+                    <p>Belum ada akaun peniaga? <a href="register_peniaga.php">Daftar Peniaga Baharu</a></p>
+                    <p>Pegawai pentadbir MPM? <a href="login_administrator.php">Log Masuk Administrator</a></p>
                     <p style="margin-top:0.6rem;"><a href="index.php"><i class="bi bi-arrow-left"></i> Kembali ke Halaman Utama</a></p>
                 </div>
             </div>
         </div>
     </div>
+    <script>
+        function togglePasswordVisibility(fieldId, btn) {
+            const input = document.getElementById(fieldId);
+            const icon = btn.querySelector('i');
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.classList.remove('bi-eye');
+                icon.classList.add('bi-eye-slash');
+            } else {
+                input.type = 'password';
+                icon.classList.remove('bi-eye-slash');
+                icon.classList.add('bi-eye');
+            }
+        }
+    </script>
 </body>
 
 </html>

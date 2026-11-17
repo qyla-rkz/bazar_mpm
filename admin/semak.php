@@ -129,9 +129,11 @@ $sql = "
         buku_suntikan_tifoid_pdf,
         sijil_pengendali_makanan_pdf,
         nama_penuh,
+        no_kp,
         no_kp_pdf,
         alamat,
         no_telefon,
+        tarikh_suntikan,
         lokasi_bazar,
         kategori_jualan,
         jenis_kategori_jualan,
@@ -228,9 +230,11 @@ function statusClass($status)
 $status = $permohonan['status'] ?? '';
 
 $nama_penuh = $permohonan['nama_penuh'] ?? '';
+$no_kp = $permohonan['no_kp'] ?? '';
 $gmail = $permohonan['gmail'] ?? '';
 $username = $permohonan['username'] ?? '';
 $no_telefon = $permohonan['no_telefon'] ?? '';
+$tarikh_suntikan = $permohonan['tarikh_suntikan'] ?? '';
 $alamat = $permohonan['alamat'] ?? '';
 
 $lokasi_bazar = $permohonan['lokasi_bazar'] ?? '';
@@ -254,7 +258,7 @@ function documentLink($file, $label, $username)
         return '
             <div class="document-empty">
                 <i class="bi bi-file-earmark-x"></i>
-                <span>Tiada dokumen</span>
+                <span>' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . ' (Tiada)</span>
             </div>
         ';
     }
@@ -1142,6 +1146,19 @@ function documentLink($file, $label, $username)
                 <div class="info-item">
 
                     <div class="info-label">
+                        No. Kad Pengenalan
+                    </div>
+
+                    <div class="info-value">
+                        <?php echo detailValue($no_kp); ?>
+                    </div>
+
+                </div>
+
+
+                <div class="info-item">
+
+                    <div class="info-label">
                         Username
                     </div>
 
@@ -1198,6 +1215,18 @@ function documentLink($file, $label, $username)
 
                     <div class="info-value">
                         <?php echo detailValue($created_at); ?>
+                    </div>
+
+                </div>
+
+                <div class="info-item">
+
+                    <div class="info-label">
+                        Tarikh Suntikan Tifoid
+                    </div>
+
+                    <div class="info-value">
+                        <?php echo !empty($tarikh_suntikan) ? date('d/m/Y', strtotime($tarikh_suntikan)) : '-'; ?>
                     </div>
 
                 </div>

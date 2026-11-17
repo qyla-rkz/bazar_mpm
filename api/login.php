@@ -35,7 +35,6 @@ try {
         $_SESSION['user_staf']     = $user['id_staf'];
         $_SESSION['user_nama']     = $user['nama'];
         $_SESSION['user_jawatan']  = $user['jawatan'];
-        $_SESSION['user_telefon']  = $user['no_telefon'];
         $_SESSION['user_emel']     = $user['emel'];
         $_SESSION['user_jabatan']  = $user['id_jabatan'];
         $_SESSION['user_peranan']  = $user['peranan'];

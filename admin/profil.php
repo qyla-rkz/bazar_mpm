@@ -33,7 +33,6 @@ SELECT
     p.id_staf,
     p.nama,
     p.jawatan,
-    p.no_telefon,
     p.emel,
     p.peranan,
     p.status,
@@ -477,6 +476,15 @@ if (isset($_POST['change_password'])) {
     } elseif (strlen($new_password) < 8) {
         $passwordError =
             'Kata laluan baharu mestilah sekurang-kurangnya 8 aksara.';
+    } elseif (!preg_match('/[A-Z]/', $new_password) || !preg_match('/[a-z]/', $new_password)) {
+        $passwordError =
+            'Kata laluan baharu mestilah mengandungi kedua-dua huruf besar dan kecil.';
+    } elseif (!preg_match('/[0-9]/', $new_password)) {
+        $passwordError =
+            'Kata laluan baharu mestilah mengandungi sekurang-kurangnya 1 nombor.';
+    } elseif (!preg_match('/[^A-Za-z0-9]/', $new_password)) {
+        $passwordError =
+            'Kata laluan baharu mestilah mengandungi sekurang-kurangnya 1 simbol khas (e.g. @, #, $, !).';
     } elseif ($new_password !== $confirm_password) {
         $passwordError =
             'Pengesahan kata laluan baharu tidak sepadan.';
@@ -1702,33 +1710,6 @@ unset($_SESSION['profil_error']);
         </div>
 
 
-        <!-- TELEFON -->
-
-        <div class="profile-info-item">
-
-            <div class="profile-info-icon">
-
-                <i class="bi bi-telephone-fill"></i>
-
-            </div>
-
-            <div class="profile-info-content">
-
-                <div class="profile-info-label">
-                    No. Telefon
-                </div>
-
-                <div class="profile-info-value">
-
-                    <?= htmlspecialchars(
-                        $admin['no_telefon'] ?: '-'
-                    ) ?>
-
-                </div>
-
-            </div>
-
-        </div>
 
 
         <!-- EMAIL -->
@@ -2058,13 +2039,44 @@ unset($_SESSION['profil_error']);
                             placeholder="Masukkan kata laluan lama"
                             autocomplete="current-password"
                             required>
+                        <button type="button" class="btn-toggle-eye" onclick="togglePasswordVisibility('old_password', this)" title="Papar/Sembunyi Kata Laluan" style="background:none; border:none; color:#81938d; cursor:pointer; padding:0 5px;">
+                            <i class="bi bi-eye"></i>
+                        </button>
                     </div>
                 </div>
 
-                <div class="password-field">
-                    <label for="new_password">
-                        Kata Laluan Baharu
-                    </label>
+                <div class="password-field position-relative">
+                    <div style="display:flex; align-items:center; gap:6px; margin-bottom:8px;">
+                        <label for="new_password" style="margin-bottom:0;">
+                            Kata Laluan Baharu
+                        </label>
+                        <button type="button" class="info-badge-btn" id="adminPwInfoBtn" onclick="toggleAdminRequirementsPopover(event)" title="Syarat Kata Laluan" style="display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:50%; background:#e0f2fe; color:#0284c7; font-size:11px; border:none; cursor:pointer;">
+                            <i class="bi bi-info"></i>
+                        </button>
+                    </div>
+
+                    <!-- Floating Requirements Popover -->
+                    <div class="pw-requirements-popover" id="adminPwRequirementsPopover" style="position:absolute; bottom:calc(100% + 8px); left:0; background:#ffffff; border-radius:14px; padding:14px 18px; box-shadow:0 12px 30px rgba(15,23,42,0.12); border:1px solid #e2e8f0; z-index:9999; width:310px; display:none;">
+                        <div style="font-weight:700; font-size:0.88rem; color:#0f172a; margin-bottom:8px;">Syarat Kata Laluan:</div>
+                        <ul style="list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:8px;">
+                            <li class="admin-pw-req" id="admin-req-length" style="font-size:0.82rem; color:#64748b; display:flex; align-items:center; gap:8px;">
+                                <span class="admin-req-icon" style="width:18px; height:18px; border-radius:4px; display:flex; align-items:center; justify-content:center; font-size:11px; background:#e2e8f0; color:#94a3b8;"><i class="bi bi-check-lg"></i></span>
+                                <span>Sekurang-kurangnya 8 aksara</span>
+                            </li>
+                            <li class="admin-pw-req" id="admin-req-case" style="font-size:0.82rem; color:#64748b; display:flex; align-items:center; gap:8px;">
+                                <span class="admin-req-icon" style="width:18px; height:18px; border-radius:4px; display:flex; align-items:center; justify-content:center; font-size:11px; background:#e2e8f0; color:#94a3b8;"><i class="bi bi-check-lg"></i></span>
+                                <span>Mengandungi huruf besar &amp; kecil</span>
+                            </li>
+                            <li class="admin-pw-req" id="admin-req-number" style="font-size:0.82rem; color:#64748b; display:flex; align-items:center; gap:8px;">
+                                <span class="admin-req-icon" style="width:18px; height:18px; border-radius:4px; display:flex; align-items:center; justify-content:center; font-size:11px; background:#e2e8f0; color:#94a3b8;"><i class="bi bi-check-lg"></i></span>
+                                <span>Mengandungi sekurang-kurangnya 1 nombor</span>
+                            </li>
+                            <li class="admin-pw-req" id="admin-req-symbol" style="font-size:0.82rem; color:#64748b; display:flex; align-items:center; gap:8px;">
+                                <span class="admin-req-icon" style="width:18px; height:18px; border-radius:4px; display:flex; align-items:center; justify-content:center; font-size:11px; background:#e2e8f0; color:#94a3b8;"><i class="bi bi-check-lg"></i></span>
+                                <span>Mengandungi 1 simbol khas (e.g. @, #, $, !)</span>
+                            </li>
+                        </ul>
+                    </div>
 
                     <div class="password-input-wrapper">
                         <i class="bi bi-key"></i>
@@ -2073,10 +2085,21 @@ unset($_SESSION['profil_error']);
                             type="password"
                             id="new_password"
                             name="new_password"
-                            placeholder="Minimum 8 aksara"
+                            placeholder="Min 8 aksara"
                             minlength="8"
                             autocomplete="new-password"
                             required>
+                        <button type="button" class="btn-toggle-eye" onclick="togglePasswordVisibility('new_password', this)" title="Papar/Sembunyi Kata Laluan" style="background:none; border:none; color:#81938d; cursor:pointer; padding:0 5px;">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                    </div>
+
+                    <!-- Password strength meter -->
+                    <div style="height:6px; border-radius:9999px; background:#e2e8f0; overflow:hidden; margin-top:8px; margin-bottom:5px;">
+                        <div id="adminStrengthBar" style="height:100%; width:0%; transition:all 0.3s; border-radius:9999px;"></div>
+                    </div>
+                    <div id="adminStrengthText" style="font-size:12px; color:#64748b; font-weight:500;">
+                        Kekuatan Kata Laluan: <span style="color:#94a3b8;">Belum diisi</span>
                     </div>
                 </div>
 
@@ -2092,11 +2115,15 @@ unset($_SESSION['profil_error']);
                             type="password"
                             id="confirm_password"
                             name="confirm_password"
-                            placeholder="Masukkan semula kata laluan baharu"
+                            placeholder="Ulang kata laluan baru"
                             minlength="8"
                             autocomplete="new-password"
                             required>
+                        <button type="button" class="btn-toggle-eye" onclick="togglePasswordVisibility('confirm_password', this)" title="Papar/Sembunyi Kata Laluan" style="background:none; border:none; color:#81938d; cursor:pointer; padding:0 5px;">
+                            <i class="bi bi-eye"></i>
+                        </button>
                     </div>
+                    <div id="adminMatchFeedback" style="font-size:12px; margin-top:4px; min-height:16px;"></div>
                 </div>
 
                 <div class="password-hint">
@@ -2248,5 +2275,154 @@ unset($_SESSION['profil_error']);
 
         });
 
+    });
+
+    function togglePasswordVisibility(inputId, btn) {
+        const input = document.getElementById(inputId);
+        if (!input) return;
+        const isPassword = input.type === 'password';
+        input.type = isPassword ? 'text' : 'password';
+        const icon = btn.querySelector('i');
+        if (icon) {
+            icon.className = isPassword ? 'bi bi-eye-slash' : 'bi bi-eye';
+        }
+    }
+
+    function toggleAdminRequirementsPopover(e) {
+        if (e) e.stopPropagation();
+        const pop = document.getElementById('adminPwRequirementsPopover');
+        if (pop) pop.style.display = (pop.style.display === 'block') ? 'none' : 'block';
+    }
+
+    const adminNewPw = document.getElementById('new_password');
+    const adminConfirmPw = document.getElementById('confirm_password');
+    const adminPopover = document.getElementById('adminPwRequirementsPopover');
+    const adminInfoBtn = document.getElementById('adminPwInfoBtn');
+
+    if (adminInfoBtn && adminPopover) {
+        adminInfoBtn.addEventListener('mouseenter', function() {
+            adminPopover.style.display = 'block';
+        });
+        adminInfoBtn.addEventListener('mouseleave', function() {
+            setTimeout(function() {
+                if (!adminPopover.matches(':hover') && document.activeElement !== adminNewPw) {
+                    adminPopover.style.display = 'none';
+                }
+            }, 100);
+        });
+        adminPopover.addEventListener('mouseenter', function() {
+            adminPopover.style.display = 'block';
+        });
+        adminPopover.addEventListener('mouseleave', function() {
+            if (document.activeElement !== adminNewPw) {
+                adminPopover.style.display = 'none';
+            }
+        });
+    }
+
+    if (adminNewPw) {
+        adminNewPw.addEventListener('focus', function() {
+            if (adminPopover) adminPopover.style.display = 'block';
+        });
+
+        adminNewPw.addEventListener('input', function() {
+            const val = this.value;
+            const reqLength = val.length >= 8;
+            const reqCase = /[A-Z]/.test(val) && /[a-z]/.test(val);
+            const reqNumber = /[0-9]/.test(val);
+            const reqSymbol = /[^A-Za-z0-9]/.test(val);
+
+            updateAdminReq('admin-req-length', reqLength);
+            updateAdminReq('admin-req-case', reqCase);
+            updateAdminReq('admin-req-number', reqNumber);
+            updateAdminReq('admin-req-symbol', reqSymbol);
+
+            let score = 0;
+            if (reqLength) score++;
+            if (reqCase) score++;
+            if (reqNumber) score++;
+            if (reqSymbol) score++;
+
+            const bar = document.getElementById('adminStrengthBar');
+            const text = document.getElementById('adminStrengthText');
+
+            if (bar && text) {
+                if (val.length === 0) {
+                    bar.style.width = '0%';
+                    bar.style.backgroundColor = '#e2e8f0';
+                    text.innerHTML = 'Kekuatan Kata Laluan: <span style="color:#94a3b8;">Belum diisi</span>';
+                } else if (score === 1) {
+                    bar.style.width = '25%';
+                    bar.style.backgroundColor = '#ef4444';
+                    text.innerHTML = 'Kekuatan Kata Laluan: <span style="color:#ef4444; font-weight:700;">Sangat Lemah</span>';
+                } else if (score === 2) {
+                    bar.style.width = '50%';
+                    bar.style.backgroundColor = '#f97316';
+                    text.innerHTML = 'Kekuatan Kata Laluan: <span style="color:#f97316; font-weight:700;">Lemah</span>';
+                } else if (score === 3) {
+                    bar.style.width = '75%';
+                    bar.style.backgroundColor = '#eab308';
+                    text.innerHTML = 'Kekuatan Kata Laluan: <span style="color:#ca8a04; font-weight:700;">Sederhana</span>';
+                } else {
+                    bar.style.width = '100%';
+                    bar.style.backgroundColor = '#10b981';
+                    text.innerHTML = 'Kekuatan Kata Laluan: <span style="color:#10b981; font-weight:700;">Kuat</span>';
+                }
+            }
+
+            checkAdminMatch();
+        });
+    }
+
+    function updateAdminReq(elId, isValid) {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        const iconWrap = el.querySelector('.admin-req-icon');
+        if (isValid) {
+            el.style.color = '#0f172a';
+            el.style.fontWeight = '500';
+            if (iconWrap) {
+                iconWrap.style.background = '#10b981';
+                iconWrap.style.color = '#ffffff';
+            }
+        } else {
+            el.style.color = '#64748b';
+            el.style.fontWeight = 'normal';
+            if (iconWrap) {
+                iconWrap.style.background = '#e2e8f0';
+                iconWrap.style.color = '#94a3b8';
+            }
+        }
+    }
+
+    if (adminConfirmPw) {
+        adminConfirmPw.addEventListener('input', checkAdminMatch);
+    }
+
+    function checkAdminMatch() {
+        if (!adminNewPw || !adminConfirmPw) return;
+        const p1 = adminNewPw.value;
+        const p2 = adminConfirmPw.value;
+        const fb = document.getElementById('adminMatchFeedback');
+        if (!fb) return;
+
+        if (p2.length === 0) {
+            fb.innerHTML = '';
+            return;
+        }
+        if (p1 === p2) {
+            fb.innerHTML = '<span style="color:#10b981; font-weight:600;"><i class="bi bi-check-circle"></i> Kata laluan sepadan</span>';
+        } else {
+            fb.innerHTML = '<span style="color:#ef4444; font-weight:600;"><i class="bi bi-x-circle"></i> Kata laluan tidak sepadan</span>';
+        }
+    }
+
+    document.addEventListener('click', function(e) {
+        if (adminPopover && adminPopover.style.display === 'block') {
+            const btn = document.getElementById('adminPwInfoBtn');
+            if (adminNewPw && !adminNewPw.contains(e.target) && !adminPopover.contains(e.target) && (!btn || !btn.contains(e.target))) {
+                adminPopover.style.display = 'none';
+            }
+        }
     });
 </script>

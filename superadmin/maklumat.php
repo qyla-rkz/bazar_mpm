@@ -11,10 +11,13 @@ require_once __DIR__ . '/../api/config.php';
    UPLOAD FOLDER
 ========================================================= */
 
-$uploadDir = __DIR__ . '/uploads/maklumat/';
-
+$uploadDir = dirname(__DIR__) . '/uploads/maklumat/';
 if (!is_dir($uploadDir)) {
     mkdir($uploadDir, 0755, true);
+}
+$localUploadDir = __DIR__ . '/uploads/maklumat/';
+if (!is_dir($localUploadDir)) {
+    mkdir($localUploadDir, 0755, true);
 }
 
 
@@ -219,6 +222,8 @@ if (
                 )) {
                     $error = 'Gagal menyimpan gambar.';
                     $gambar = null;
+                } else {
+                    @copy($uploadDir . $gambar, $localUploadDir . $gambar);
                 }
             }
         }
@@ -494,6 +499,8 @@ if (
                         'Gagal menyimpan gambar.';
 
                     $gambar = null;
+                } else {
+                    @copy($destination, $localUploadDir . $gambar);
                 }
             }
         }
@@ -1269,8 +1276,15 @@ $result = mysqli_query(
 
                     <?php if (!empty($row['gambar'])): ?>
 
+                        <?php
+                        $gambarFile = $row['gambar'];
+                        $imgSrc = '../uploads/maklumat/' . htmlspecialchars($gambarFile);
+                        if (!file_exists(dirname(__DIR__) . '/uploads/maklumat/' . $gambarFile) && file_exists(__DIR__ . '/uploads/maklumat/' . $gambarFile)) {
+                            $imgSrc = 'uploads/maklumat/' . htmlspecialchars($gambarFile);
+                        }
+                        ?>
                         <img
-                            src="uploads/maklumat/<?php echo htmlspecialchars($row['gambar']); ?>"
+                            src="<?php echo $imgSrc; ?>"
                             class="maklumat-image"
                             alt="Gambar Maklumat">
 

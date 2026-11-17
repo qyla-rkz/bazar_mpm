@@ -15,7 +15,7 @@ $action = $_GET['action'] ?? '';
 ========================================================= */
 
 if (!isset($_SESSION['user_id'])) {
-    header('Location: ../login.php');
+    header('Location: ../login_administrator.php');
     exit;
 }
 
@@ -31,70 +31,6 @@ $id_jabatan = $_SESSION['user_jabatan'] ?? '';
 
 
 $tahun_semasa = date('Y');
-
-
-/* =====================================================
-   JUMLAH PERMOHONAN TAHUN SEMASA
-===================================================== */
-
-$sql = "
-    SELECT COUNT(*) AS jumlah
-   FROM permohonan_bazar
-    WHERE YEAR(created_at) = ?
-";
-
-$stmt = $conn->prepare($sql);
-$stmt->bind_param("i", $tahun_semasa);
-$stmt->execute();
-
-$result = $stmt->get_result();
-$row = $result->fetch_assoc();
-
-$jumlah_permohonan = $row['jumlah'] ?? 0;
-
-$stmt->close();
-/* =====================================================
-   STATUS PERMOHONAN TAHUN SEMASA
-===================================================== */
-
-function kiraStatusPermohonan($conn, $status, $tahun)
-{
-    $sql = "
-        SELECT COUNT(*) AS jumlah
-        FROM permohonan_bazar
-        WHERE status = ?
-        AND YEAR(created_at) = ?
-    ";
-
-    $stmt = $conn->prepare($sql);
-    $stmt->bind_param("si", $status, $tahun);
-    $stmt->execute();
-
-    $result = $stmt->get_result();
-    $row = $result->fetch_assoc();
-
-    $stmt->close();
-
-    return $row['jumlah'] ?? 0;
-}
-
-$menunggu_semakan = kiraStatusPermohonan(
-    $conn,
-    'Menunggu Semakan',
-    $tahun_semasa
-);
-
-$perlu_kemaskini = kiraStatusPermohonan(
-    $conn,
-    'Perlu Kemaskini',
-    $tahun_semasa
-);
-
-$diluluskan = kiraStatusPermohonan(
-    $conn,
-    'Diluluskan',
-    $tahun_semasa
-);
 ?>
 
 <!DOCTYPE html>
@@ -917,56 +853,44 @@ $diluluskan = kiraStatusPermohonan(
                     <span>Dashboard</span>
                 </a>
 
-                <!-- Permohonan -->
-                <a href="dashboard.php?page=semak"
-                    class="sidebar-link <?= $page == 'semak' ? 'active' : '' ?>">
-                    <i class="bi bi-file-earmark-text"></i>
-                    <span>Semak Permohonan</span>
-                </a>
-                <a href="dashboard.php?page=kemaskini"
-                    class="sidebar-link <?= $page == 'a.kemaskini' ? 'active' : '' ?>">
-                    <i class="bi bi-pencil-square"></i>
-                    <span>Kemaskini Permohonan</span>
+                <!-- Urus Admin -->
+                <a href="dashboard.php?page=urus_admin"
+                    class="sidebar-link <?= $page == 'urus_admin' ? 'active' : '' ?>">
+                    <i class="bi bi-people"></i>
+                    <span>Urus Admin</span>
                 </a>
 
+                <!-- Pengurusan Petak -->
                 <a href="dashboard.php?page=petak"
                     class="sidebar-link <?= $page == 'petak' ? 'active' : '' ?>">
-                    <i class="bi bi-grid-3x3-gap""></i>
-                    <span>Pengurus Petak </span>
+                    <i class="bi bi-grid-3x3-gap"></i>
+                    <span>Pengurusan Petak</span>
                 </a>
 
                 <!-- Maklumat Terkini -->
-                <a href=" dashboard.php?page=maklumat"
-                        class="sidebar-link <?= $page == 'maklumat' ? 'active' : '' ?>">
-                        <i class="bi bi-megaphone"></i>
-                        <span>Maklumat Terkini</span>
-                </a>
-
-
-
-                <!-- Tambah Admin -->
-                <a href="dashboard.php?page=users"
-                    class="sidebar-link <?= ($page == 'tambah_admin' || $page == 'users') ? 'active' : '' ?>">
-                    <i class="bi bi-person-plus"></i>
-                    <span>Pengurusan Admin</span>
+                <a href="dashboard.php?page=maklumat"
+                    class="sidebar-link <?= $page == 'maklumat' ? 'active' : '' ?>">
+                    <i class="bi bi-megaphone"></i>
+                    <span>Maklumat Terkini</span>
                 </a>
 
                 <!-- Laporan -->
                 <a href="dashboard.php?page=laporan"
-                    class="sidebar-link <?= $page == 'laporan' ? 'active' : '' ?>">
+                    class="sidebar-link <?= in_array($page, ['laporan', 'laporan_permohonan', 'laporan_lokasi']) ? 'active' : '' ?>">
                     <i class="bi bi-bar-chart"></i>
                     <span>Laporan</span>
+                </a>
+
+                <!-- Tetapan Sistem -->
+                <a href="dashboard.php?page=tetapan"
+                    class="sidebar-link <?= $page == 'tetapan' ? 'active' : '' ?>">
+                    <i class="bi bi-gear"></i>
+                    <span>Tetapan Sistem</span>
                 </a>
 
                 <div class="sidebar-divider"></div>
 
                 
-                <!-- Tetapan Sistem -->
-                <a href="settings.php" class="sidebar-link">
-                    <i class="bi bi-gear"></i>
-                    <span>Tetapan Sistem</span>
-                </a>
-
                 <!-- Profil -->
                 <a href="dashboard.php?page=profil"
                     class="sidebar-link <?= $page == 'profil' ? 'active' : '' ?>">
@@ -1006,27 +930,33 @@ $diluluskan = kiraStatusPermohonan(
 
                 <?php
 
-                if ($page == 'semak' || $page == 'semak_detail' || $page == 'semak_action') {
+                if ($page == 'urus_admin') {
 
-                    include 'semak.php';
-                } elseif ($page == 'a.kemaskini' || $page == 'a.kemaskini_detail') {
+                    include 'urus_admin.php';
+                } elseif ($page == 'tetapan') {
 
-                    include 'kemaskini.php';
+                    include 'tetapan.php';
                 } elseif ($page == 'maklumat') {
 
                     include 'maklumat.php';
                 } elseif ($page == 'petak') {
 
                     include 'petak.php';
-                } elseif (($page == 'tambah_admin' || $page == 'users')) {
-
-                    include 'users.php';
                 } elseif ($page == 'laporan' || $page == 'laporan_permohonan' || $page == 'laporan_lokasi') {
 
                     include 'laporan.php';
                 } elseif ($page == 'profil') {
 
                     include 'profil.php';
+                } elseif ($page == 'semak' || $page == 'semak_detail' || $page == 'semak_action') {
+                    echo '
+                        <div class="alert alert-info p-4 rounded-3 shadow-sm my-3">
+                            <h4 class="alert-heading"><i class="bi bi-info-circle me-2"></i>Modul Semak Permohonan</h4>
+                            <p>Modul semakan permohonan telah dipindahkan ke akaun <strong>Admin</strong> untuk pengurusan semakan dokumen dan pengesahan peniaga.</p>
+                            <hr>
+                            <a href="dashboard.php" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-left me-1"></i> Kembali ke Dashboard</a>
+                        </div>
+                    ';
                 } else {
                 ?>
                     <!-- =============================================
@@ -1063,142 +993,7 @@ $diluluskan = kiraStatusPermohonan(
                     </section>
 
 
-                    <!-- =============================================
-                     STATISTICS
-                ============================================== -->
 
-                    <h2 class="section-title">
-
-                        Ringkasan Permohonan
-
-                    </h2>
-
-
-                    <div class="row g-4 mb-4">
-
-
-                        <!-- Jumlah Permohonan -->
-
-                        <div class="col-12 col-sm-6 col-xl-3">
-
-                            <div class="stat-card">
-
-                                <div class="stat-icon">
-
-                                    <i
-                                        class="bi bi-file-earmark-text">
-                                    </i>
-
-                                </div>
-                                <div class="stat-content">
-
-                                    <div class="stat-title">
-                                        Jumlah Permohonan (<?php echo date('Y'); ?>)
-                                    </div>
-
-                                    <div class="stat-number">
-
-                                        <?php echo $jumlah_permohonan; ?>
-
-                                    </div>
-
-                                </div>
-                            </div>
-                        </div>
-
-
-                        <!-- Menunggu Semakan -->
-
-                        <div class="col-12 col-sm-6 col-xl-3">
-
-                            <div class="stat-card">
-
-                                <div class="stat-icon">
-
-                                    <i
-                                        class="bi bi-hourglass-split">
-                                    </i>
-
-                                </div>
-                                <div class="stat-content">
-
-                                    <div class="stat-title">
-
-                                        Menunggu Semakan
-
-                                    </div>
-
-                                    <div class="stat-number">
-                                        <?php echo $menunggu_semakan; ?>
-                                    </div>
-
-                                </div>
-                            </div>
-                        </div>
-
-
-                        <!-- Perlu Kemaskini -->
-
-                        <div class="col-12 col-sm-6 col-xl-3">
-
-                            <div class="stat-card">
-
-                                <div class="stat-icon">
-
-                                    <i
-                                        class="bi bi-pencil-square">
-                                    </i>
-
-                                </div>
-                                <div class="stat-content">
-
-                                    <div class="stat-title">
-
-                                        Perlu Kemaskini
-
-                                    </div>
-
-                                    <div class="stat-number">
-                                        <?php echo $perlu_kemaskini; ?>
-                                    </div>
-
-                                </div>
-                            </div>
-
-                        </div>
-
-
-                        <!-- Diluluskan -->
-
-                        <div class="col-12 col-sm-6 col-xl-3">
-
-                            <div class="stat-card">
-
-                                <div class="stat-icon">
-
-                                    <i
-                                        class="bi bi-check-circle">
-                                    </i>
-
-                                </div>
-                                <div class="stat-content">
-
-                                    <div class="stat-title">
-
-                                        Diluluskan
-
-                                        <div class="stat-number">
-                                            <?php echo $diluluskan; ?>
-                                        </div>
-
-                                    </div>
-                                </div>
-                            </div>
-
-
-                        </div>
-
-                    </div>
                     <!-- =============================================
                      QUICK ACCESS
                 ============================================== -->
@@ -1213,32 +1008,31 @@ $diluluskan = kiraStatusPermohonan(
                     <div class="row g-4">
 
 
-                        <!-- Semak Permohonan -->
+                        <!-- Urus Admin -->
 
                         <div class="col-12 col-md-4">
 
                             <a
-                                href="dashboard.php?page=semak"
+                                href="dashboard.php?page=urus_admin"
                                 class="quick-card">
 
                                 <div class="quick-icon">
 
                                     <i
-                                        class="bi bi-file-earmark-check">
+                                        class="bi bi-people-fill">
                                     </i>
 
                                 </div>
 
                                 <h3>
 
-                                    Semak Permohonan
+                                    Urus Admin
 
                                 </h3>
 
                                 <p>
 
-                                    Semak dan urus permohonan
-                                    yang telah dihantar oleh pemohon.
+                                    Daftar dan urus akaun pentadbir sistem Majlis Perbandaran Muar.
 
                                 </p>
 
@@ -1247,30 +1041,29 @@ $diluluskan = kiraStatusPermohonan(
                         </div>
 
 
-                        <!-- Maklumat Terkini -->
+                        <!-- Pengurusan Petak & Tarikh -->
 
                         <div class="col-12 col-md-4">
 
                             <a
-                                href="dashboard.php?page=maklumat"
+                                href="dashboard.php?page=petak"
                                 class="quick-card">
 
                                 <div class="quick-icon">
 
-                                    <i class="bi bi-megaphone"></i>
+                                    <i class="bi bi-grid-3x3-gap"></i>
 
                                 </div>
 
                                 <h3>
 
-                                    Tambah Maklumat Terkini
+                                    Pengurusan Petak &amp; Tarikh
 
                                 </h3>
 
                                 <p>
 
-                                    Tambah dan urus maklumat terkini
-                                    untuk dipaparkan kepada pengguna.
+                                    Tetapkan kuota petak dan tarikh buka/tutup permohonan tahunan.
 
                                 </p>
 
@@ -1279,30 +1072,29 @@ $diluluskan = kiraStatusPermohonan(
                         </div>
 
 
-                        <!-- Laporan -->
+                        <!-- Tetapan Sistem -->
 
                         <div class="col-12 col-md-4">
 
                             <a
-                                href="dashboard.php?page=laporan"
+                                href="dashboard.php?page=tetapan"
                                 class="quick-card">
 
                                 <div class="quick-icon">
 
-                                    <i class="bi bi-bar-chart"></i>
+                                    <i class="bi bi-gear-fill"></i>
 
                                 </div>
 
                                 <h3>
 
-                                    Laporan
+                                    Tetapan Sistem
 
                                 </h3>
 
                                 <p>
 
-                                    Lihat ringkasan dan laporan
-                                    berkaitan permohonan.
+                                    Kawalan mod penyelenggaraan dan editor konfigurasi fail .env.
 
                                 </p>
 
