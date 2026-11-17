@@ -170,7 +170,8 @@ CREATE TABLE `pengguna` (
 --
 
 INSERT INTO `pengguna` (`id_pengguna`, `id_staf`, `nama`, `jawatan`, `emel`, `kata_laluan`, `id_jabatan`, `peranan`, `status`, `tarikh_dicipta`) VALUES
-(1, 'superadmin', 'Super Admin ICT', 'Pegawai Teknologi Maklumat', 'ict@mpm.gov.my', '$2y$10$w/X6cskpL1pL4tPfgVtwte5q53hJp5v1uO5g5x6dJ9vj7d3dK0g1K', 10, 'Super Admin', 'Aktif', '2026-11-16 02:22:00');
+(1, 'superadmin', 'Super Admin ICT', 'Pegawai Teknologi Maklumat', 'ict@mpm.gov.my', '$2y$10$Pfju1msdPNOBYrd48GUCquMN5xCP6IUZ7Z3mqgQb85HNGzxPbgDSO', 10, 'Super Admin', 'Aktif', '2026-11-16 02:22:00'),
+(2, '40016', 'Nurul Aqilah Khairuni', 'Penolong Pegawai Pelesenan', '40016@mpm.gov.my', '$2y$10$wcBDdjan36NNeoAYT5sYpebOif.jgxHZtpHodZiOvQMmLXyKfT4Ai', 7, 'Admin', 'Aktif', '2026-11-16 02:22:00');
 
 -- --------------------------------------------------------
 
@@ -186,15 +187,19 @@ CREATE TABLE `peniaga` (
   `no_kp` varchar(20) DEFAULT NULL,
   `no_tel` varchar(30) NOT NULL,
   `email` varchar(255) NOT NULL,
+  `alamat` text DEFAULT NULL,
+  `google_picture` varchar(500) DEFAULT NULL,
+  `google_id` varchar(100) DEFAULT NULL,
+  `mohon_padam` tinyint(1) DEFAULT '0',
+  `tarikh_mohon_padam` datetime DEFAULT NULL,
+  `sebab_padam` text DEFAULT NULL,
+  `status_akaun` varchar(30) DEFAULT 'Aktif',
   `tarikh_dicipta` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 --
 -- Dumping data for table `peniaga`
 --
-
-INSERT INTO `peniaga` (`id_peniaga`, `username`, `password`, `nama`, `no_tel`, `email`, `tarikh_dicipta`) VALUES
-(1, 'peniaga1', '$2y$10$w/X6cskpL1pL4tPfgVtwte5q53hJp5v1uO5g5x6dJ9vj7d3dK0g1K', 'Ahmad bin Peniaga', '0123456789', 'peniaga@gmail.com', '2026-11-16 02:22:00');
 
 -- --------------------------------------------------------
 
@@ -210,6 +215,7 @@ CREATE TABLE `permohonan_bazar` (
   `buku_suntikan_tifoid_pdf` varchar(255) DEFAULT NULL,
   `sijil_pengendali_makanan_pdf` varchar(255) DEFAULT NULL,
   `nama_penuh` varchar(255) NOT NULL,
+  `no_kp` varchar(20) DEFAULT NULL,
   `no_kp_pdf` varchar(255) DEFAULT NULL,
   `alamat` text NOT NULL,
   `no_telefon` varchar(30) NOT NULL,
@@ -237,13 +243,6 @@ CREATE TABLE `permohonan_bazar` (
 --
 -- Dumping data for table `permohonan_bazar`
 --
-
-INSERT INTO `permohonan_bazar` (`id`, `gmail`, `username`, `ssm_pdf`, `buku_suntikan_tifoid_pdf`, `sijil_pengendali_makanan_pdf`, `nama_penuh`, `no_kp_pdf`, `alamat`, `no_telefon`, `tifoid_status`, `tarikh_suntikan`, `sijil_pengendali_makanan_status`, `ssm_muar_status`, `lokasi_bazar`, `kategori_jualan`, `jenis_kategori_jualan`, `pengakuan`, `status`, `created_at`, `tarikh_kemaskini`, `tarikh_semakan`, `disemak_oleh`, `catatan_kemaskini`, `email_content`, `sebab_ditolak`, `lokasi_id`, `petak_ditolak_deduct`, `tahun_bazar`) VALUES
-(1, 'siaxintian0119@gmail.com', 'Xin Tian Sia', 'upload/permohonan/20261001_022102_6abdc38ea1b3e_SURAT_PEMAKLUMAN_KUNJUNGAN_DAN_PENYERAHAN_BANTUAN_HELP_KE_MAJLIS_PERBANDARAN_MUAR.pdf', 'upload/permohonan/20261001_022102_6abdc38ea1fc2__08_09_2026__TAKLIMAT_PELAKSANAAN_SISTEM_E-VETTING__PEMBUKAAN_KAUNTER_PENDAFTARAN_DAN_PELAKSANAAN_TAPISAN_KESELAMATAN_BAGI_ANGGOTA_MPM.pdf', 'upload/permohonan/20261001_022102_6abdc38ea2385_Mesyuarat_Penyelarasan__Program_Sambutan_Malam_Ambang_Merdeka_2026.pdf', 'SIA XIN TIAN', 'upload/permohonan/20261001_022102_6abdc38ea17f8_MANUAL_PENTADBIR.pdf', '40 JALAN BINTANG EMAS 5 TAMAN BINTANG EMAS', '0102505371', 'Ada', NULL, 'Ada', 'Ada', 'Dataran Bukit Pasir', 'Minuman', 'MILO AIS', 1, 'Diluluskan', '2026-10-01 02:21:02', NULL, '2026-10-02 10:43:14', '50147', NULL, NULL, NULL, 12, 0, '2026'),
-(2, 'siaxintian0119@gmail.com', 'Xin Tian Sia', 'upload/permohonan/20261001_024606_6abdc96e50e95_SURAT_PEMAKLUMAN_KUNJUNGAN_DAN_PENYERAHAN_BANTUAN_HELP_KE_MAJLIS_PERBANDARAN_MUAR.pdf', 'upload/permohonan/20261001_024606_6abdc96e513c7_MANUAL_PENTADBIR.pdf', 'upload/permohonan/20261001_024606_6abdc96e517bc__09_09_2026__TAKLIMAT_PELAKSANAAN_SISTEM_E-VETTING__PEMBUKAAN_KAUNTER_PENDAFTARAN_DAN_PELAKSANAAN_TAPISAN_KESELAMATAN_BAGI_ANGGOTA_MPM.pdf', 'Sa\'a\'a\'a', 'upload/permohonan/Xin_Tian_Sia/20261002_020542_6abf11767b161_System_Worklflow.pdf', 'QQQQQQ', 'QQQ', 'Ada', NULL, 'Ada', 'Ada', 'Dewan Jubli Intan (* untuk 2 petak)', 'Makanan Berbakar', 'QQQQQQQ', 1, 'Diluluskan', '2026-10-01 02:46:06', '2026-10-02 10:05:42', '2026-10-05 12:24:56', '50147', NULL, '\'Contoh: Sila hadir ke MPM pada 10 Oktober 2026 untuk pengesahan permohonan. Sila bawa dokumen asal.\'', NULL, 2, 0, '2026'),
-(3, 'siaxintian0119@gmail.com', 'Xin Tian Sia', 'upload/permohonan/20261001_025747_6abdcc2bd9646_SURAT_PEMAKLUMAN_KUNJUNGAN_DAN_PENYERAHAN_BANTUAN_HELP_KE_MAJLIS_PERBANDARAN_MUAR.pdf', 'upload/permohonan/20261001_025747_6abdcc2bd9f76_MANUAL_PENTADBIR.pdf', 'upload/permohonan/20261001_025747_6abdcc2bda77a__09_09_2026__TAKLIMAT_PELAKSANAAN_SISTEM_E-VETTING__PEMBUKAAN_KAUNTER_PENDAFTARAN_DAN_PELAKSANAAN_TAPISAN_KESELAMATAN_BAGI_ANGGOTA_MPM.pdf', 'S', 'upload/permohonan/20261001_025747_6abdcc2bd907d_Mesyuarat_Penyelarasan__Program_Sambutan_Malam_Ambang_Merdeka_2026.pdf', 'QQQQQQ', 'QQQ', 'Ada', NULL, 'Ada', 'Ada', 'Dewan Jubli Intan (* untuk 2 petak)', 'Makanan Berbakar', 'QQQQQQQ', 1, 'Ditolak', '2026-10-01 02:57:47', NULL, '2026-10-01 15:26:51', '50147', NULL, NULL, 'Dokumen sokongan yang dikemukakan tidak dapat mengesahkan maklumat permohonan.', 2, 0, '2026'),
-(4, 'siaxintian0119@gmail.com', 'Xin Tian Sia', 'upload/permohonan/20261001_025919_6abdcc8761d2c_SURAT_PEMAKLUMAN_KUNJUNGAN_DAN_PENYERAHAN_BANTUAN_HELP_KE_MAJLIS_PERBANDARAN_MUAR.pdf', 'upload/permohonan/20261001_025919_6abdcc87623b1_MANUAL_PENTADBIR.pdf', 'upload/permohonan/20261001_025919_6abdcc8762935__09_09_2026__TAKLIMAT_PELAKSANAAN_SISTEM_E-VETTING__PEMBUKAAN_KAUNTER_PENDAFTARAN_DAN_PELAKSANAAN_TAPISAN_KESELAMATAN_BAGI_ANGGOTA_MPM.pdf', 'SIA Xa', 'upload/permohonan/Xin_Tian_Sia/20261002_010926_6abf04464492d_ICT_Persiapan_Penjurian.pdf', 'QQQQQQA', 'QQQA', 'Ada', NULL, 'Ada', 'Ada', 'Dewan Jubli Intan (* untuk 2 petak)', 'Makanan Berbakar', 'QQQQQQQ', 1, 'Kemaskini', '2026-10-01 02:59:19', '2026-10-02 09:28:36', '2026-10-02 10:42:49', '50147', 'ic x jelas', NULL, NULL, 2, 0, '2026'),
-(5, 'siaxintian0119@gmail.com', 'Xin Tian Sia', 'upload/permohonan/20261002_161428_6abf67e41317e_MANUAL_PENGGUNA.pdf', 'upload/permohonan/20261002_161428_6abf67e413bfa__08_09_2026__TAKLIMAT_PELAKSANAAN_SISTEM_E-VETTING__PEMBUKAAN_KAUNTER_PENDAFTARAN_DAN_PELAKSANAAN_TAPISAN_KESELAMATAN_BAGI_ANGGOTA_MPM.pdf', 'upload/permohonan/20261002_161428_6abf67e414564__09_09_2026__TAKLIMAT_PELAKSANAAN_SISTEM_E-VETTING__PEMBUKAAN_KAUNTER_PENDAFTARAN_DAN_PELAKSANAAN_TAPISAN_KESELAMATAN_BAGI_ANGGOTA_MPM.pdf', '1', 'upload/permohonan/20261002_161428_6abf67e412826_MANUAL_PENGGUNA.pdf', '1', '1', 'Ada', NULL, 'Ada', 'Ada', 'Taman Bakri Mulia', 'Makanan Berbakar', '1', 1, 'Diluluskan', '2026-10-02 08:14:28', NULL, '2026-10-05 11:31:04', '50147', NULL, 'Sila hadir ke Majlis Perbandaran Muar (MPM) pada 10 Oktober 2026, jam 9.00 pagi hingga 12.00 tengah hari bagi urusan pengesahan dan pengambilan dokumen berkaitan permohonan Bazar Ramadan. Sila membawa dokumen asal untuk tujuan pengesahan.', NULL, 11, 0, '2026');
 
 -- --------------------------------------------------------
 

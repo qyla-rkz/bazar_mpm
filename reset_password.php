@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tetapan Semula Kata Laluan | Bazar Ramadan MPM</title>
+    <title>Tetapan Semula Kata Laluan | SMART BAZAR@MUAR</title>
     <link rel="stylesheet" href="assets/css/style.css?v=15">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -75,7 +75,7 @@
                 <div style="font-size:2rem; margin-bottom:0.75rem;">⏱️</div>
                 <p style="color:#dc2626; font-weight:700; margin-bottom:0.5rem;">Pautan Tidak Sah atau Tamat Tempoh</p>
                 <p style="color:var(--text-muted); font-size:0.875rem; margin-bottom:1.5rem;">Pautan ini tidak sah atau telah tamat tempoh (1 jam). Sila mohon semula.</p>
-                <a href="login.php" class="cta-btn primary" style="display:inline-block; text-decoration:none; padding:0.7rem 1.5rem; border-radius:10px; font-size:0.9rem;">
+                <a href="login_administrator.php" class="cta-btn primary" style="display:inline-block; text-decoration:none; padding:0.7rem 1.5rem; border-radius:10px; font-size:0.9rem;">
                     Kembali ke Log Masuk
                 </a>
             </div>
@@ -186,7 +186,7 @@
                 if (data.status === 'success') {
                     document.getElementById('resetForm').style.display = 'none';
                     showSuccess(data.message + ' Mengalihkan ke Log Masuk...');
-                    setTimeout(() => window.location.href="login.php", 2500);
+                    setTimeout(() => window.location.href="login_administrator.php", 2500);
                 } else {
                     showError(data.message || 'Ralat tidak diketahui.');
                     if (data.message.includes('tidak sah') || data.message.includes('tamat')) {

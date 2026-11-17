@@ -992,10 +992,10 @@ if ($userPeranan === 'Super Admin') {
 
             <div class="logo-text">
 
-                <strong>Majlis Perbandaran Muar</strong>
+                <strong>SMART BAZAR@MUAR</strong>
 
                 <span>
-                    Sistem Permohonan Petak Bazar Ramadan
+                    Majlis Perbandaran Muar
                 </span>
 
             </div>

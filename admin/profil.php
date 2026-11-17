@@ -180,7 +180,7 @@ if (isset($_POST['send_otp'])) {
 
             $mail->setFrom(
                 'mpmbazarramadan@gmail.com',
-                'Sistem Bazar Ramadan - Majlis Perbandaran Muar'
+                'SMART BAZAR@MUAR - Majlis Perbandaran Muar'
             );
 
 
@@ -1363,6 +1363,14 @@ unset($_SESSION['profil_error']);
         color: #344c46 !important;
         font-size: 13px !important;
         font-weight: 700 !important;
+    }
+
+    /* Sembunyikan ikon mata bawaan pelayar (Microsoft Edge & IE) */
+    input[type="password"]::-ms-reveal,
+    input[type="password"]::-ms-clear {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
     }
 
     #newPasswordModal .password-input-wrapper {

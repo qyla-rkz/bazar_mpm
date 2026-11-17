@@ -904,6 +904,14 @@ unset($_SESSION['profil_error']);
         font-weight: 700 !important;
     }
 
+    /* Sembunyikan ikon mata bawaan pelayar (Microsoft Edge & IE) */
+    input[type="password"]::-ms-reveal,
+    input[type="password"]::-ms-clear {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+    }
+
     #newPasswordModal .password-input-wrapper {
         display: flex !important;
         align-items: center !important;

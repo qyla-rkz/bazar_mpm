@@ -1425,30 +1425,6 @@ function documentLink($file, $label, $username)
                 </form>
 
 
-                <!-- PERLU KEMASKINI -->
-
-                <form
-                    method="POST"
-                    action="dashboard.php?page=semak_detail&id=<?= $id ?>"
-                    class="review-form"
-                    onsubmit="return submitWithReason(
-        this,
-        'Adakah anda pasti mahu menetapkan status Perlu Kemaskini bagi permohonan ini?',
-        'Masukkan perkara yang perlu dikemaskini:'
-    );">
-
-                    <input type="hidden" name="id" value="<?php echo (int)$id; ?>">
-                    <input type="hidden" name="status" value="Perlu Kemaskini">
-                    <input type="hidden" name="catatan" value="">
-
-                    <button type="submit" class="review-btn update">
-                        <i class="bi bi-pencil-square"></i>
-                        Perlu Kemaskini
-                    </button>
-
-                </form>
-
-
                 <!-- DITOLAK -->
 
                 <form

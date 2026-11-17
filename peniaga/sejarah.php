@@ -60,7 +60,7 @@ while ($row = $res->fetch_assoc()) {
     if ($row['status'] === 'Menunggu Semakan') $pending++;
     elseif ($row['status'] === 'Perlu Kemaskini' || $row['status'] === 'Kemaskini') $needUpdate++;
     elseif ($row['status'] === 'Diluluskan') $approved++;
-    elseif ($row['status'] === 'Ditolak') $rejected++;
+    elseif ($row['status'] === 'Ditolak' || $row['status'] === 'Tidak Diluluskan') $rejected++;
 }
 $appStmt->close();
 
@@ -80,7 +80,7 @@ function resolveDocUrl($docPath) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="referrer" content="no-referrer">
-    <title>Sejarah Permohonan | Portal Peniaga Bazar MPM</title>
+    <title>Sejarah Permohonan | SMART BAZAR@MUAR</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -386,8 +386,8 @@ function resolveDocUrl($docPath) {
         <a href="dashboard.php" class="staff-brand">
             <img src="../assets/images/logo.png" alt="Logo MPM" onerror="this.src='../logo.png'">
             <div class="staff-brand-text">
-                <h2>Portal Peniaga Bazar MPM</h2>
-                <span>Majlis Perbandaran Muar</span>
+                <h2>SMART BAZAR@MUAR</h2>
+                <span>Portal Peniaga - Majlis Perbandaran Muar</span>
             </div>
         </a>
 
@@ -419,11 +419,11 @@ function resolveDocUrl($docPath) {
                     <?php endif; ?>
                 </div>
                 <div class="dropdown-divider my-1"></div>
-                <a href="profil.php" class="dropdown-item">
-                    <i class="bi bi-person-circle me-2 text-primary"></i> Profil Saya
-                </a>
                 <a href="dashboard.php" class="dropdown-item">
                     <i class="bi bi-speedometer2 me-2 text-success"></i> Papan Pemuka
+                </a>
+                <a href="profil.php" class="dropdown-item">
+                    <i class="bi bi-person-circle me-2 text-primary"></i> Profil Saya
                 </a>
                 <div class="dropdown-divider my-1"></div>
                 <a href="logout.php" class="dropdown-item text-danger" onclick="return confirm('Adakah anda pasti mahu log keluar?');">
@@ -467,6 +467,10 @@ function resolveDocUrl($docPath) {
             <div class="stat-card">
                 <div class="stat-card-title">Diluluskan</div>
                 <div class="stat-card-val" style="color:#16a34a;"><?= $approved ?></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-card-title">Tidak Diluluskan</div>
+                <div class="stat-card-val" style="color:#dc2626;"><?= $rejected ?></div>
             </div>
         </div>
 

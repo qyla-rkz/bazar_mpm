@@ -389,7 +389,7 @@ $sijil_makanan_pdf =
         content="width=device-width, initial-scale=1.0">
 
     <title>
-        Dashboard | Sistem Pengurusan Bazar Ramadan
+        Dashboard | SMART BAZAR@MUAR
     </title>
 
     <!-- =====================================================
@@ -1377,7 +1377,7 @@ $sijil_makanan_pdf =
                     <div class="info-item">
 
                         <div class="info-label">
-                            Nama Penuh
+                            Nama Penuh (Seperti Dalam No. K/P)
                         </div>
 
                         <div class="info-value">

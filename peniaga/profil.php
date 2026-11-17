@@ -51,13 +51,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     $no_tel = trim($_POST['no_tel'] ?? '');
     $email = trim($_POST['email'] ?? '');
     $username = trim($_POST['username'] ?? '');
+    $alamat = trim($_POST['alamat'] ?? '');
 
     if (empty($nama) || empty($email) || empty($username)) {
         $errorMsg = 'Sila lengkapkan nama, username, dan emel.';
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $errorMsg = 'Format alamat emel tidak sah.';
-    } elseif (!empty($no_kp) && strlen($no_kp) !== 12) {
+    } elseif (empty($no_kp)) {
+        $errorMsg = 'Sila masukkan No. Kad Pengenalan anda.';
+    } elseif (strlen($no_kp) !== 12) {
         $errorMsg = 'No. Kad Pengenalan mestilah mengandungi 12 digit nombor tanpa tanda sempang (-).';
+    } elseif (empty($no_tel)) {
+        $errorMsg = 'Sila masukkan nombor telefon anda.';
+    } elseif (empty($alamat)) {
+        $errorMsg = 'Sila masukkan alamat kediaman anda.';
     } else {
         $curId = $peniaga ? (int)$peniaga['id_peniaga'] : 0;
         $chk = $conn->prepare("SELECT id_peniaga FROM peniaga WHERE (username = ? OR email = ? OR (no_kp = ? AND no_kp != '')) AND id_peniaga != ? LIMIT 1");
@@ -66,8 +73,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         if ($chk->get_result()->num_rows > 0) {
             $errorMsg = 'Username, emel atau No. Kad Pengenalan ini telah digunakan oleh akaun lain.';
         } else {
-            $up = $conn->prepare("UPDATE peniaga SET nama = ?, no_kp = ?, no_tel = ?, email = ?, username = ? WHERE id_peniaga = ?");
-            $up->bind_param("sssssi", $nama, $no_kp, $no_tel, $email, $username, $curId);
+            $up = $conn->prepare("UPDATE peniaga SET nama = ?, no_kp = ?, no_tel = ?, email = ?, username = ?, alamat = ? WHERE id_peniaga = ?");
+            $up->bind_param("ssssssi", $nama, $no_kp, $no_tel, $email, $username, $alamat, $curId);
             if ($up->execute()) {
                 $_SESSION['peniaga_nama']     = $nama;
                 $_SESSION['user_nama']        = $nama;
@@ -76,6 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 $_SESSION['user_no_kp']       = $no_kp;
                 $_SESSION['peniaga_username'] = $username;
                 $_SESSION['peniaga_tel']      = $no_tel;
+                $_SESSION['peniaga_alamat']   = $alamat;
                 $_SESSION['user_emel']        = $email;
                 $_SESSION['google_email']     = $email;
                 $successMsg = 'Maklumat profil anda telah berjaya dikemaskini!';
@@ -85,6 +93,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 $peniaga['no_tel'] = $no_tel;
                 $peniaga['email'] = $email;
                 $peniaga['username'] = $username;
+                $peniaga['alamat'] = $alamat;
             } else {
                 $errorMsg = 'Ralat pangkalan data: ' . $conn->error;
             }
@@ -131,6 +140,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 }
 
+// 3. MOHON PADAM AKAUN (REQUEST ACCOUNT DELETION)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'request_delete_account') {
+    $curId = $peniaga ? (int)$peniaga['id_peniaga'] : 0;
+    $sebabPadam = trim($_POST['sebab_padam'] ?? '');
+
+    if ($curId > 0) {
+        $upDel = $conn->prepare("UPDATE peniaga SET mohon_padam = 1, tarikh_mohon_padam = NOW(), sebab_padam = ?, status_akaun = 'Memohon Padam' WHERE id_peniaga = ?");
+        $upDel->bind_param("si", $sebabPadam, $curId);
+        if ($upDel->execute()) {
+            $successMsg = 'Permohonan padam akaun anda telah berjaya dihantar kepada Super Admin. Akaun anda akan disemak dan dipadamkan oleh pihak pentadbir.';
+            $peniaga['mohon_padam'] = 1;
+            $peniaga['tarikh_mohon_padam'] = date('Y-m-d H:i:s');
+            $peniaga['sebab_padam'] = $sebabPadam;
+            $peniaga['status_akaun'] = 'Memohon Padam';
+        } else {
+            $errorMsg = 'Ralat semasa menghantar permohonan padam akaun: ' . $conn->error;
+        }
+        $upDel->close();
+    }
+}
+
+// 4. BATALKAN PERMOHONAN PADAM AKAUN
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'cancel_delete_account') {
+    $curId = $peniaga ? (int)$peniaga['id_peniaga'] : 0;
+    if ($curId > 0) {
+        $upCancel = $conn->prepare("UPDATE peniaga SET mohon_padam = 0, tarikh_mohon_padam = NULL, sebab_padam = NULL, status_akaun = 'Aktif' WHERE id_peniaga = ?");
+        $upCancel->bind_param("i", $curId);
+        if ($upCancel->execute()) {
+            $successMsg = 'Permohonan padam akaun anda telah dibatalkan. Akaun anda kekal Aktif.';
+            $peniaga['mohon_padam'] = 0;
+            $peniaga['tarikh_mohon_padam'] = null;
+            $peniaga['sebab_padam'] = null;
+            $peniaga['status_akaun'] = 'Aktif';
+        } else {
+            $errorMsg = 'Ralat semasa membatalkan permohonan padam: ' . $conn->error;
+        }
+        $upCancel->close();
+    }
+}
+
 $userName = $peniaga['nama'] ?? ($_SESSION['google_name'] ?? 'Peniaga');
 $userEmail = $peniaga['email'] ?? ($_SESSION['google_email'] ?? '');
 $userPic = $peniaga['google_picture'] ?? ($_SESSION['google_picture'] ?? '');
@@ -142,7 +191,7 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="referrer" content="no-referrer">
-    <title>Profil Saya | Portal Peniaga Bazar MPM</title>
+    <title>Profil Saya | SMART BAZAR@MUAR</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -456,6 +505,14 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
             margin-bottom: 1.5rem;
         }
 
+        /* Sembunyikan ikon mata bawaan pelayar (Microsoft Edge & IE) */
+        input[type="password"]::-ms-reveal,
+        input[type="password"]::-ms-clear {
+            display: none !important;
+            width: 0 !important;
+            height: 0 !important;
+        }
+
         /* Password Wrapper with Eye Toggle */
         .pw-input-wrapper {
             position: relative;
@@ -644,8 +701,8 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
         <a href="dashboard.php" class="staff-brand">
             <img src="../assets/images/logo.png" alt="Logo" onerror="this.src='../logo.png'">
             <div class="staff-brand-text">
-                <h2>Portal Peniaga Bazar MPM</h2>
-                <span>Majlis Perbandaran Muar</span>
+                <h2>SMART BAZAR@MUAR</h2>
+                <span>Portal Peniaga - Majlis Perbandaran Muar</span>
             </div>
         </a>
 
@@ -677,12 +734,15 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
                     <?php endif; ?>
                 </div>
                 <div class="dropdown-divider my-1"></div>
-                <a href="profil.php" class="dropdown-item">
-                    <i class="bi bi-person-circle me-2 text-primary"></i> Profil Saya
-                </a>
                 <a href="dashboard.php" class="dropdown-item">
                     <i class="bi bi-speedometer2 me-2 text-success"></i> Papan Pemuka
                 </a>
+                <a href="profil.php" class="dropdown-item">
+                    <i class="bi bi-person-circle me-2 text-primary"></i> Profil Saya
+                </a>
+                <button type="button" class="dropdown-item text-danger border-0 bg-transparent w-100 text-start" data-bs-toggle="modal" data-bs-target="#modalRequestDelete">
+                    <i class="bi bi-trash3 me-2"></i> Mohon Padam Akaun
+                </button>
                 <div class="dropdown-divider my-1"></div>
                 <a href="logout.php" class="dropdown-item text-danger" onclick="return confirm('Adakah anda pasti mahu log keluar?');">
                     <i class="bi bi-box-arrow-right me-2"></i> Log Keluar
@@ -735,6 +795,24 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
                         <i class="bi bi-shield-lock"></i> Akaun Peniaga MPM
                     </div>
                 <?php endif; ?>
+
+                <div class="mt-2 d-flex align-items-center gap-2 flex-wrap">
+                    <?php if (!empty($peniaga['mohon_padam'])): ?>
+                        <span class="badge bg-danger p-2 d-inline-flex align-items-center gap-1 shadow-sm" style="font-size: 0.8rem; border: 1px solid rgba(255,255,255,0.4);">
+                            <i class="bi bi-exclamation-octagon-fill"></i> Permohonan Padam Akaun Dihantar
+                        </span>
+                        <form method="POST" style="display:inline;" onsubmit="return confirm('Adakah anda pasti mahu membatalkan permohonan padam akaun ini?');">
+                            <input type="hidden" name="action" value="cancel_delete_account">
+                            <button type="submit" class="btn btn-sm btn-outline-light py-1 px-2 fw-semibold" style="font-size: 0.78rem;">
+                                <i class="bi bi-x-circle me-1"></i> Batalkan Permohonan
+                            </button>
+                        </form>
+                    <?php else: ?>
+                        <button type="button" class="btn btn-sm bg-white text-danger border-0 py-1 px-3 fw-bold shadow-sm" style="font-size: 0.82rem; border-radius: 8px;" data-bs-toggle="modal" data-bs-target="#modalRequestDelete">
+                            <i class="bi bi-trash3 me-1"></i> Mohon Padam Akaun (Request Deletion)
+                        </button>
+                    <?php endif; ?>
+                </div>
             </div>
         </div>
 
@@ -785,8 +863,8 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
                         </div>
 
                         <div class="mb-3">
-                            <label class="form-label">No. Kad Pengenalan (MyKad)</label>
-                            <input type="text" name="no_kp" class="form-control" value="<?= htmlspecialchars($peniaga['no_kp'] ?? '') ?>" placeholder="Cth: 950101015555" maxlength="12" pattern="[0-9]{12}" inputmode="numeric">
+                            <label class="form-label">No. Kad Pengenalan (MyKad) <span class="text-danger">*</span></label>
+                            <input type="text" name="no_kp" id="profile_no_kp" class="form-control" value="<?= htmlspecialchars($peniaga['no_kp'] ?? '') ?>" placeholder="Cth: 950101015555" maxlength="12" pattern="[0-9]{12}" inputmode="numeric" required>
                             <div class="form-text" style="font-size:0.78rem;">12 digit nombor tanpa tanda sempang (-)</div>
                         </div>
 
@@ -800,9 +878,15 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
                             <input type="email" name="email" class="form-control" value="<?= htmlspecialchars($peniaga['email'] ?? '') ?>" required>
                         </div>
 
+                        <div class="mb-3">
+                            <label class="form-label">Nombor Telefon <span class="text-danger">*</span></label>
+                            <input type="text" name="no_tel" class="form-control" value="<?= htmlspecialchars($peniaga['no_tel'] ?? '') ?>" placeholder="Cth: 0123456789" required>
+                        </div>
+
                         <div class="mb-4">
-                            <label class="form-label">Nombor Telefon</label>
-                            <input type="text" name="no_tel" class="form-control" value="<?= htmlspecialchars($peniaga['no_tel'] ?? '') ?>" placeholder="Cth: 012-3456789">
+                            <label class="form-label">Alamat Kediaman / Surat-menyurat <span class="text-danger">*</span></label>
+                            <textarea name="alamat" class="form-control" rows="3" placeholder="Masukkan alamat lengkap kediaman anda" required><?= htmlspecialchars($peniaga['alamat'] ?? '') ?></textarea>
+                            <div class="form-text" style="font-size:0.78rem;">Alamat ini akan digunakan secara automatik dalam borang permohonan petak.</div>
                         </div>
 
                         <button type="submit" class="btn btn-mpm">
@@ -899,6 +983,93 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
             </div>
         </div>
 
+        <!-- 3. ZON BAHAYA / PERMOHONAN PADAM AKAUN -->
+        <div class="row mt-4" id="zonBahaya">
+            <div class="col-12">
+                <div class="profile-card border border-danger-subtle" style="background: #fffdfd;">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div>
+                            <div class="form-section-title text-danger mb-1" style="font-size: 16px;">
+                                <i class="bi bi-exclamation-triangle-fill me-2"></i> Pengurusan Akaun (Zon Bahaya)
+                            </div>
+                            <div class="form-section-subtitle mb-0">
+                                Sekiranya anda tidak lagi ingin menggunakan portal ini, anda boleh menghantar permohonan kepada pihak Super Admin untuk memadamkan akaun anda secara kekal.
+                            </div>
+                        </div>
+
+                        <div>
+                            <?php if (!empty($peniaga['mohon_padam'])): ?>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="badge bg-danger p-2 fs-6">
+                                        <i class="bi bi-hourglass-split me-1"></i> Menunggu Tindakan Super Admin
+                                    </span>
+                                    <form method="POST" onsubmit="return confirm('Adakah anda pasti mahu membatalkan permohonan padam akaun ini?');">
+                                        <input type="hidden" name="action" value="cancel_delete_account">
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary">
+                                            <i class="bi bi-x-circle me-1"></i> Batalkan Permohonan
+                                        </button>
+                                    </form>
+                                </div>
+                            <?php else: ?>
+                                <button type="button" class="btn btn-outline-danger btn-sm fw-bold px-3 py-2" data-bs-toggle="modal" data-bs-target="#modalRequestDelete">
+                                    <i class="bi bi-trash3-fill me-1"></i> Mohon Padam Akaun
+                                </button>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+
+                    <?php if (!empty($peniaga['mohon_padam'])): ?>
+                        <div class="mt-3 p-3 rounded bg-danger-subtle border border-danger-subtle text-danger" style="font-size: 13.5px;">
+                            <i class="bi bi-info-circle-fill me-1"></i>
+                            Permohonan pemadaman akaun telah dihantar pada <strong><?= !empty($peniaga['tarikh_mohon_padam']) ? date('d/m/Y h:i A', strtotime($peniaga['tarikh_mohon_padam'])) : '-' ?></strong>.
+                            <?php if (!empty($peniaga['sebab_padam'])): ?>
+                                <div class="mt-1">Sebab dinyatakan: <em>"<?= htmlspecialchars($peniaga['sebab_padam']) ?>"</em></div>
+                            <?php endif; ?>
+                            <div class="mt-1 small">Super Admin Majlis Perbandaran Muar akan menyemak dan memadamkan rekod akaun anda.</div>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- MODAL PERMOHONAN PADAM AKAUN (PENIAGA) -->
+    <div class="modal fade" id="modalRequestDelete" tabindex="-1" aria-labelledby="modalRequestDeleteLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title fw-bold" id="modalRequestDeleteLabel">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i> Permohonan Padam Akaun
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form method="POST">
+                    <input type="hidden" name="action" value="request_delete_account">
+                    <div class="modal-body p-4">
+                        <p class="text-secondary" style="font-size: 0.95rem; line-height: 1.5;">
+                            Adakah anda pasti mahu memohon pemadaman akaun peniaga anda? Permohonan ini akan dihantar kepada <strong>Super Admin MPM</strong> untuk dipadamkan daripada pangkalan data.
+                        </p>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold text-dark small">Nyatakan Sebab Permohonan (Pilihan):</label>
+                            <textarea name="sebab_padam" class="form-control" rows="3" placeholder="Contoh: Sudah tidak berniaga lagi, tersilap maklumat pendaftaran, dsb."></textarea>
+                        </div>
+
+                        <div class="alert alert-warning small mb-0 d-flex align-items-start gap-2">
+                            <i class="bi bi-info-circle-fill text-warning flex-shrink-0 mt-1"></i>
+                            <span>Akaun anda tidak dipadam secara serta-merta, sebaliknya akan dipadamkan setelah disahkan oleh Super Admin. Anda masih boleh membatalkan permohonan ini selagi belum dipadam.</span>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-danger btn-sm fw-bold">
+                            <i class="bi bi-send-fill me-1"></i> Hantar Permohonan Padam
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
@@ -1103,6 +1274,18 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
                     if (confirmPasswordInput) confirmPasswordInput.focus();
                     return false;
                 }
+            });
+        }
+        // Filter No KP (12 digits only)
+        const profileNoKp = document.getElementById('profile_no_kp');
+        if (profileNoKp) {
+            profileNoKp.addEventListener('input', function() {
+                this.value = this.value.replace(/\D/g, '').slice(0, 12);
+            });
+            profileNoKp.addEventListener('paste', function(e) {
+                e.preventDefault();
+                const text = (e.clipboardData || window.clipboardData).getData('text');
+                this.value = text.replace(/\D/g, '').slice(0, 12);
             });
         }
     </script>

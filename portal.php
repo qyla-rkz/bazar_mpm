@@ -1,5 +1,5 @@
 <?php
-// portal.php - Portal Papan Pemuka Sistem Bazar Ramadan MPM
+// portal.php - Portal Papan Pemuka SMART BAZAR@MUAR
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }

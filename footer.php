@@ -403,7 +403,7 @@
                         aria-label="TikTok"><i class="fa-brands fa-tiktok"></i></a></div>
             </div>
         </div>
-        <div class="copyright">Hak Cipta Terpelihara © <?php echo date("Y"); ?>Majlis Perbandaran Muar </div>
+        <div class="copyright">Hak Cipta Terpelihara © <?php echo date("Y"); ?> SMART BAZAR@MUAR - Majlis Perbandaran Muar</div>
     </footer>
 </head>
 

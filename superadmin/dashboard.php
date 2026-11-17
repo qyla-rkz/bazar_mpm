@@ -29,8 +29,16 @@ $jawatan = $_SESSION['user_jawatan'] ?? '';
 $emel = $_SESSION['user_emel'] ?? '';
 $id_jabatan = $_SESSION['user_jabatan'] ?? '';
 
-
 $tahun_semasa = date('Y');
+
+// Kira jumlah permohonan padam akaun peniaga yang menunggu tindakan
+$pendingDelCount = 0;
+try {
+    $cDel = $conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE mohon_padam = 1");
+    if ($cDel) {
+        $pendingDelCount = (int)$cDel->fetch_assoc()['c'];
+    }
+} catch (Throwable $e) {}
 ?>
 
 <!DOCTYPE html>
@@ -45,7 +53,7 @@ $tahun_semasa = date('Y');
         content="width=device-width, initial-scale=1.0">
 
     <title>
-        Dashboard | Sistem Pengurusan Bazar Ramadan
+        Dashboard | SMART BAZAR@MUAR
     </title>
 
     <!-- =====================================================
@@ -773,7 +781,7 @@ $tahun_semasa = date('Y');
             <div class="brand-text">
 
                 <h2>
-                    Sistem Pengurusan Bazar Ramadan
+                    SMART BAZAR@MUAR
                 </h2>
 
                 <span>
@@ -853,11 +861,21 @@ $tahun_semasa = date('Y');
                     <span>Dashboard</span>
                 </a>
 
-                <!-- Urus Admin -->
+                <!-- Pengurusan Pentadbir -->
                 <a href="dashboard.php?page=urus_admin"
                     class="sidebar-link <?= $page == 'urus_admin' ? 'active' : '' ?>">
                     <i class="bi bi-people"></i>
-                    <span>Urus Admin</span>
+                    <span>Pengurusan Pentadbir</span>
+                </a>
+
+                <!-- Pengurusan Peniaga -->
+                <a href="dashboard.php?page=urus_peniaga"
+                    class="sidebar-link <?= $page == 'urus_peniaga' ? 'active' : '' ?>">
+                    <i class="bi bi-shop"></i>
+                    <span>Pengurusan Peniaga</span>
+                    <?php if ($pendingDelCount > 0): ?>
+                        <span class="badge bg-danger rounded-pill ms-auto" style="font-size: 0.72rem; padding: 3px 8px;" title="<?= $pendingDelCount ?> permohonan padam akaun"><?= $pendingDelCount ?></span>
+                    <?php endif; ?>
                 </a>
 
                 <!-- Pengurusan Petak -->
@@ -867,11 +885,11 @@ $tahun_semasa = date('Y');
                     <span>Pengurusan Petak</span>
                 </a>
 
-                <!-- Maklumat Terkini -->
+                <!-- Pengurusan Hebahan -->
                 <a href="dashboard.php?page=maklumat"
                     class="sidebar-link <?= $page == 'maklumat' ? 'active' : '' ?>">
                     <i class="bi bi-megaphone"></i>
-                    <span>Maklumat Terkini</span>
+                    <span>Pengurusan Hebahan</span>
                 </a>
 
                 <!-- Laporan -->
@@ -933,15 +951,18 @@ $tahun_semasa = date('Y');
                 if ($page == 'urus_admin') {
 
                     include 'urus_admin.php';
-                } elseif ($page == 'tetapan') {
+                } elseif ($page == 'urus_peniaga') {
 
-                    include 'tetapan.php';
-                } elseif ($page == 'maklumat') {
-
-                    include 'maklumat.php';
+                    include 'urus_peniaga.php';
                 } elseif ($page == 'petak') {
 
                     include 'petak.php';
+                } elseif ($page == 'maklumat') {
+
+                    include 'maklumat.php';
+                } elseif ($page == 'tetapan') {
+
+                    include 'tetapan.php';
                 } elseif ($page == 'laporan' || $page == 'laporan_permohonan' || $page == 'laporan_lokasi') {
 
                     include 'laporan.php';
@@ -976,8 +997,7 @@ $tahun_semasa = date('Y');
 
                             <p>
 
-                                Sistem Pengurusan Bazar Ramadan
-                                Majlis Perbandaran Muar.
+                                SMART BAZAR@MUAR - Majlis Perbandaran Muar.
 
                             </p>
 

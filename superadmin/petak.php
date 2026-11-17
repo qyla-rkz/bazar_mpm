@@ -462,7 +462,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $masaMula    = trim($_POST['masa_mula'] ?? '08:00');
                 $tarikhTutup = trim($_POST['tarikh_tutup'] ?? '');
                 $masaTutup   = trim($_POST['masa_tutup'] ?? '17:00');
-                $statusTarikh = ($_POST['status'] ?? 'Aktif') === 'Tidak Aktif' ? 'Tidak Aktif' : 'Aktif';
                 $catatan     = trim($_POST['catatan'] ?? '');
 
                 if ($tahunPermohonan < 2000 || $tahunPermohonan > 2155) {
@@ -486,6 +485,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if ($tsTutup <= $tsMula) {
                     throw new Exception('Tarikh & masa tutup mestilah selepas tarikh & masa mula permohonan.');
+                }
+
+                // Tentukan status: jika tidak dihantar dalam form, kekalkan status sedia ada atau lalai 'Aktif'
+                if (isset($_POST['status'])) {
+                    $statusTarikh = ($_POST['status'] === 'Tidak Aktif') ? 'Tidak Aktif' : 'Aktif';
+                } else {
+                    $chkCur = $conn->prepare("SELECT status FROM tetapan_permohonan WHERE tahun = ?");
+                    $chkCur->bind_param("i", $tahunPermohonan);
+                    $chkCur->execute();
+                    $resCur = $chkCur->get_result();
+                    $statusTarikh = ($resCur && $resCur->num_rows > 0) ? $resCur->fetch_assoc()['status'] : 'Aktif';
+                    $chkCur->close();
                 }
 
                 // Simpan atau kemaskini rekod dalam tetapan_permohonan
@@ -536,7 +547,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             /* =============================================
-               7. PADAM TETAPAN TARIKH PERMOHONAN TAHUN
+               7. TUKAR STATUS PERMOHONAN (JADUAL TINDAKAN)
+            ============================================= */ elseif ($action === 'tukar_status_tarikh') {
+
+                $tahunTukar = (int)($_POST['tahun'] ?? 0);
+                $statusBaru = ($_POST['status'] ?? '') === 'Aktif' ? 'Aktif' : 'Tidak Aktif';
+
+                if ($tahunTukar < 2000 || $tahunTukar > 2155) {
+                    throw new Exception('Tahun yang dipilih tidak sah.');
+                }
+
+                $stmtSt = $conn->prepare("UPDATE tetapan_permohonan SET status = ? WHERE tahun = ?");
+                $stmtSt->bind_param("si", $statusBaru, $tahunTukar);
+                $stmtSt->execute();
+                $stmtSt->close();
+
+                // Selaraskan juga ke maklumat untuk keserasian paparan portal/peniaga
+                $chkMak = $conn->prepare("SELECT id FROM maklumat WHERE tajuk LIKE ? OR YEAR(tarikh_mula) = ? ORDER BY id DESC LIMIT 1");
+                $likeT = "%" . $tahunTukar . "%";
+                $chkMak->bind_param("si", $likeT, $tahunTukar);
+                $chkMak->execute();
+                $resMak = $chkMak->get_result();
+                if ($resMak && $resMak->num_rows > 0) {
+                    $rowM = $resMak->fetch_assoc();
+                    $upMak = $conn->prepare("UPDATE maklumat SET status = ? WHERE id = ?");
+                    $upMak->bind_param("si", $statusBaru, $rowM['id']);
+                    $upMak->execute();
+                    $upMak->close();
+                }
+                $chkMak->close();
+
+                $selectedYear = $tahunTukar;
+                $successMessage = 'Status permohonan bagi tahun ' . $tahunTukar . ' berjaya ditukar kepada ' . ($statusBaru === 'Aktif' ? 'Aktif (Dibuka)' : 'Tidak Aktif (Ditutup)') . '.';
+            }
+
+            /* =============================================
+               8. PADAM TETAPAN TARIKH PERMOHONAN TAHUN
             ============================================= */ elseif ($action === 'padam_tarikh_permohonan') {
 
                 $tahunPadam = (int)($_POST['tahun'] ?? 0);
@@ -1056,15 +1102,7 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
                         required>
                 </div>
 
-                <div class="col-md-3 col-sm-6">
-                    <label class="form-label">Status Permohonan</label>
-                    <select name="status" id="input_status_tarikh" class="form-select">
-                        <option value="Aktif" <?= ($tarikhSelected['status'] ?? 'Aktif') === 'Aktif' ? 'selected' : '' ?>>Aktif (Buka)</option>
-                        <option value="Tidak Aktif" <?= ($tarikhSelected['status'] ?? '') === 'Tidak Aktif' ? 'selected' : '' ?>>Tidak Aktif (Tutup)</option>
-                    </select>
-                </div>
-
-                <div class="col-md-6 col-sm-6">
+                <div class="col-md-9 col-sm-12">
                     <label class="form-label">Catatan / Tajuk Makluman (Pilihan)</label>
                     <input type="text"
                         name="catatan"
@@ -1100,7 +1138,7 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
                             <th>Tarikh &amp; Masa Tutup</th>
                             <th>Status Sistem</th>
                             <th>Catatan</th>
-                            <th style="width: 130px; text-align: center;">Tindakan</th>
+                            <th style="width: 250px; text-align: center;">Tindakan</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1138,18 +1176,38 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
                                     <td><?= $rBadge ?></td>
                                     <td><?= petak_h($tRow['catatan'] ?: '-') ?></td>
                                     <td class="text-center" style="white-space: nowrap;">
+                                        <!-- Tindakan Status Permohonan (Buka / Tutup) -->
+                                        <form method="POST" style="display:inline-block;" class="m-0 me-1"
+                                            onsubmit="return confirm('Adakah anda pasti mahu menukar status permohonan tahun <?= petak_h($tRow['tahun']) ?> kepada <?= $tRow['status'] === 'Aktif' ? 'Tutup' : 'Buka' ?>?');">
+                                            <input type="hidden" name="csrf_token" value="<?= petak_h($_SESSION['petak_csrf']) ?>">
+                                            <input type="hidden" name="action" value="tukar_status_tarikh">
+                                            <input type="hidden" name="tahun" value="<?= petak_h($tRow['tahun']) ?>">
+                                            <?php if ($tRow['status'] === 'Aktif'): ?>
+                                                <input type="hidden" name="status" value="Tidak Aktif">
+                                                <button type="submit" class="btn btn-sm btn-success py-0 px-2 fw-semibold text-white" style="font-size: 11.5px; height: 26px; line-height: 24px;" title="Status semasa: Buka. Klik untuk tukar kepada Tutup.">
+                                                    <i class="bi bi-check-circle me-1"></i> Buka
+                                                </button>
+                                            <?php else: ?>
+                                                <input type="hidden" name="status" value="Aktif">
+                                                <button type="submit" class="btn btn-sm btn-danger py-0 px-2 fw-semibold text-white" style="font-size: 11.5px; height: 26px; line-height: 24px;" title="Status semasa: Tutup. Klik untuk tukar kepada Buka.">
+                                                    <i class="bi bi-x-circle me-1"></i> Tutup
+                                                </button>
+                                            <?php endif; ?>
+                                        </form>
+
                                         <button type="button" 
                                             class="btn btn-sm btn-outline-primary py-0 px-2 me-1"
+                                            style="font-size: 11.5px; height: 26px; line-height: 24px;"
                                             onclick="editTarikh(<?= htmlspecialchars(json_encode($tRow)) ?>)">
-                                            <i class="bi bi-pencil-square"></i> Ubah Tarikh
+                                            <i class="bi bi-pencil-square me-1"></i> Ubah Tarikh
                                         </button>
 
-                                        <form method="POST" style="display:inline-block;" 
+                                        <form method="POST" style="display:inline-block;" class="m-0"
                                             onsubmit="return confirm('Adakah anda pasti mahu memadam rekod tarikh permohonan bagi tahun <?= petak_h($tRow['tahun']) ?>?');">
                                             <input type="hidden" name="csrf_token" value="<?= petak_h($_SESSION['petak_csrf']) ?>">
                                             <input type="hidden" name="action" value="padam_tarikh_permohonan">
                                             <input type="hidden" name="tahun" value="<?= petak_h($tRow['tahun']) ?>">
-                                            <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Padam Rekod Tahun <?= petak_h($tRow['tahun']) ?>">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" style="font-size: 11.5px; height: 26px; line-height: 24px;" title="Padam Rekod Tahun <?= petak_h($tRow['tahun']) ?>">
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </form>
@@ -1171,7 +1229,9 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
         document.getElementById('input_masa_mula').value = t.masa_mula.substring(0, 5);
         document.getElementById('input_tarikh_tutup').value = t.tarikh_tutup;
         document.getElementById('input_masa_tutup').value = t.masa_tutup.substring(0, 5);
-        document.getElementById('input_status_tarikh').value = t.status;
+        if (document.getElementById('input_status_tarikh')) {
+            document.getElementById('input_status_tarikh').value = t.status;
+        }
         document.getElementById('input_catatan_tarikh').value = t.catatan || '';
         document.getElementById('formTarikhPermohonan').scrollIntoView({ behavior: 'smooth' });
     }

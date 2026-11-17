@@ -8,7 +8,7 @@ require_once __DIR__ . '/api/config.php';
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mod Penyelenggaraan - Sistem Bazar Ramadan MPM</title>
+    <title>Mod Penyelenggaraan - SMART BAZAR@MUAR</title>
     <link rel="stylesheet" href="assets/css/style.css?v=1">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -103,7 +103,7 @@ require_once __DIR__ . '/api/config.php';
         </div>
         <h1 class="maint-title">Sistem Sedang Diselenggara</h1>
         <p class="maint-desc">
-            Sistem Permohonan Bazar Ramadan Majlis Perbandaran Muar kini sedang dinaik taraf untuk meningkatkan kualiti perkhidmatan. Sila cuba sebentar lagi.
+            SMART BAZAR@MUAR (Majlis Perbandaran Muar) kini sedang dinaik taraf untuk meningkatkan kualiti perkhidmatan. Sila cuba sebentar lagi.
         </p>
         <a href="login_administrator.php" class="btn-portal">Log Masuk Pentadbir</a>
     </div>

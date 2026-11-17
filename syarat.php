@@ -43,10 +43,10 @@ if ($userPeranan === 'Super Admin') {
     <link rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
-    <title>Syarat Permohonan | Bazar Ramadan Muar</title>
+    <title>Syarat Permohonan | SMART BAZAR@MUAR</title>
 
     <meta name="description"
-        content="Syarat dan dokumen yang diperlukan untuk permohonan petak Bazar Ramadan Majlis Perbandaran Muar.">
+        content="Syarat dan dokumen yang diperlukan untuk permohonan petak Bazar Ramadan SMART BAZAR@MUAR (Majlis Perbandaran Muar).">
 
     <style>
         * {

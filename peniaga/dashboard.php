@@ -35,17 +35,38 @@ if ($peniagaId > 0 || !empty($userEmail)) {
     $pStmt->close();
 }
 
-// Ambil maklumat pengumuman aktif & countdown
+// Ambil maklumat pengumuman aktif & countdown (utamakan tetapan_permohonan tahunan)
 $activeInfo = null;
-$infoRes = $conn->query("
-    SELECT id, tajuk, gambar, tarikh_mula, masa_mula, tarikh_tutup, masa_tutup, keterangan, status
-    FROM maklumat
-    WHERE status = 'Aktif'
-    ORDER BY tarikh_dicipta DESC
+$chkTetapan = $conn->query("
+    SELECT tahun, tarikh_mula, masa_mula, tarikh_tutup, masa_tutup, catatan, status
+    FROM tetapan_permohonan
+    ORDER BY tahun DESC
     LIMIT 1
 ");
-if ($infoRes && $infoRes->num_rows > 0) {
-    $activeInfo = $infoRes->fetch_assoc();
+if ($chkTetapan && $chkTetapan->num_rows > 0) {
+    $tData = $chkTetapan->fetch_assoc();
+    $activeInfo = [
+        'id' => 0,
+        'tajuk' => !empty($tData['catatan']) ? $tData['catatan'] : ('Permohonan Bazar Ramadan ' . $tData['tahun']),
+        'gambar' => null,
+        'tarikh_mula' => $tData['tarikh_mula'],
+        'masa_mula' => $tData['masa_mula'],
+        'tarikh_tutup' => $tData['tarikh_tutup'],
+        'masa_tutup' => $tData['masa_tutup'],
+        'keterangan' => '',
+        'status' => $tData['status']
+    ];
+} else {
+    $infoRes = $conn->query("
+        SELECT id, tajuk, gambar, tarikh_mula, masa_mula, tarikh_tutup, masa_tutup, keterangan, status
+        FROM maklumat
+        WHERE status = 'Aktif'
+        ORDER BY tarikh_dicipta DESC
+        LIMIT 1
+    ");
+    if ($infoRes && $infoRes->num_rows > 0) {
+        $activeInfo = $infoRes->fetch_assoc();
+    }
 }
 
 // Ambil rekod permohonan pemohon
@@ -73,7 +94,7 @@ while ($row = $res->fetch_assoc()) {
     if ($row['status'] === 'Menunggu Semakan') $pending++;
     elseif ($row['status'] === 'Perlu Kemaskini' || $row['status'] === 'Kemaskini') $needUpdate++;
     elseif ($row['status'] === 'Diluluskan') $approved++;
-    elseif ($row['status'] === 'Ditolak') $rejected++;
+    elseif ($row['status'] === 'Ditolak' || $row['status'] === 'Tidak Diluluskan') $rejected++;
 }
 $appStmt->close();
 
@@ -93,7 +114,7 @@ function resolveDocUrl($docPath) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="referrer" content="no-referrer">
-    <title>Papan Pemuka Peniaga | Sistem Bazar Ramadan MPM</title>
+    <title>Papan Pemuka Peniaga | SMART BAZAR@MUAR</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -509,8 +530,8 @@ function resolveDocUrl($docPath) {
         <a href="dashboard.php" class="staff-brand">
             <img src="../assets/images/logo.png" alt="Logo MPM" onerror="this.src='../logo.png'">
             <div class="staff-brand-text">
-                <h2>Portal Peniaga Bazar MPM</h2>
-                <span>Majlis Perbandaran Muar</span>
+                <h2>SMART BAZAR@MUAR</h2>
+                <span>Portal Peniaga - Majlis Perbandaran Muar</span>
             </div>
         </a>
 
@@ -542,8 +563,14 @@ function resolveDocUrl($docPath) {
                     <?php endif; ?>
                 </div>
                 <div class="dropdown-divider my-1"></div>
+                <a href="dashboard.php" class="dropdown-item">
+                    <i class="bi bi-speedometer2 me-2 text-success"></i> Papan Pemuka
+                </a>
                 <a href="profil.php" class="dropdown-item">
                     <i class="bi bi-person-circle me-2 text-primary"></i> Profil Saya
+                </a>
+                <a href="profil.php#zonBahaya" class="dropdown-item text-danger">
+                    <i class="bi bi-trash3 me-2"></i> Mohon Padam Akaun
                 </a>
                 <div class="dropdown-divider my-1"></div>
                 <a href="logout.php" class="dropdown-item text-danger" onclick="return confirm('Adakah anda pasti mahu log keluar?');">
@@ -558,6 +585,132 @@ function resolveDocUrl($docPath) {
         <div class="welcome-card">
             <h1>Selamat Datang, <?= htmlspecialchars($userName) ?>!</h1>
             <p>Urus dan semak status permohonan petak Bazar Ramadan anda dengan mudah secara atas talian.</p>
+        </div>
+
+        <!-- Peringatan Lengkapkan Profil jika IC, No Tel atau Alamat tiada (Cadangan 1A) -->
+        <?php if (empty($peniaga['no_kp']) || empty($peniaga['no_tel']) || empty($peniaga['alamat'])): ?>
+            <div class="alert alert-warning d-flex align-items-center justify-content-between flex-wrap gap-3 p-3 mb-4 rounded-4 shadow-sm" style="background:#fffbeb; border: 1.5px solid #fde68a; border-left: 5px solid #f59e0b;">
+                <div class="d-flex align-items-center gap-3">
+                    <div style="width: 48px; height: 48px; border-radius: 12px; background: #fef3c7; color: #d97706; display: flex; align-items: center; justify-content: center; font-size: 1.45rem; flex-shrink: 0;">
+                        <i class="bi bi-person-exclamation"></i>
+                    </div>
+                    <div>
+                        <strong style="color: #92400e; font-size: 0.98rem; display: block; margin-bottom: 2px;">Profil Anda Belum Lengkap!</strong>
+                        <p class="mb-0 text-muted" style="font-size: 0.86rem; line-height: 1.45;">
+                            Sila lengkapkan <strong>No. Kad Pengenalan (12 digit)</strong>, <strong>No. Telefon</strong>, dan <strong>Alamat Kediaman</strong> di profil anda.
+                            Maklumat ini adalah <strong>wajib</strong> dan dikunci secara automatik di borang permohonan petak.
+                        </p>
+                    </div>
+                </div>
+                <a href="profil.php" class="btn btn-warning fw-bold px-3 py-2 text-dark" style="border-radius: 9px; font-size: 0.85rem; white-space: nowrap; box-shadow: 0 2px 6px rgba(245, 158, 11, 0.25);">
+                    <i class="bi bi-pencil-square me-1"></i> Lengkapkan Profil Sekarang
+                </a>
+            </div>
+        <?php endif; ?>
+
+        <!-- Panduan Permohonan: 3 Langkah Mudah -->
+        <div class="onboarding-guide-card mb-4 p-4 rounded-4 shadow-sm" style="background: #ffffff; border: 1.5px solid #e2e8f0;">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3 pb-3 border-bottom">
+                <div>
+                    <h4 class="fw-bold mb-1" style="color: #0f172a; font-size: 1.15rem;">
+                        <i class="bi bi-compass text-teal me-2" style="color: #00897b;"></i>
+                        Panduan Permohonan: 3 Langkah Mudah
+                    </h4>
+                    <p class="text-muted mb-0" style="font-size: 0.85rem;">
+                        Ikuti langkah mudah di bawah untuk memastikan permohonan petak Bazar Ramadan anda lengkap dan diproses dengan lancar.
+                    </p>
+                </div>
+                <span class="badge px-3 py-2" style="background: #e6f4f2; color: #00897b; font-weight: 700; border-radius: 20px; font-size: 0.78rem;">
+                    <i class="bi bi-info-circle me-1"></i> Panduan Peniaga
+                </span>
+            </div>
+
+            <div class="row g-3">
+                <!-- Langkah 1: Lengkapkan Profil -->
+                <div class="col-md-4">
+                    <div class="p-3 rounded-3 h-100 d-flex flex-column justify-content-between" style="background: #f8fafc; border: 1.5px solid <?= (empty($peniaga['no_kp']) || empty($peniaga['no_tel']) || empty($peniaga['alamat'])) ? '#fde68a' : '#bbf7d0' ?>;">
+                        <div>
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="badge" style="background: #00897b; color: #fff; font-size: 0.75rem;">Langkah 1</span>
+                                <?php if (!empty($peniaga['no_kp']) && !empty($peniaga['no_tel']) && !empty($peniaga['alamat'])): ?>
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.72rem;">
+                                        <i class="bi bi-check-circle-fill me-1"></i> Selesai
+                                    </span>
+                                <?php else: ?>
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size: 0.72rem;">
+                                        <i class="bi bi-exclamation-circle-fill me-1"></i> Perlu Tindakan
+                                    </span>
+                                <?php endif; ?>
+                            </div>
+                            <h6 class="fw-bold text-dark mb-1 d-flex align-items-center gap-2">
+                                <i class="bi bi-person-vcard text-primary"></i> Lengkapkan Profil
+                            </h6>
+                            <p class="text-muted small mb-3" style="font-size: 0.8rem; line-height: 1.45;">
+                                Pastikan Nama, No. Kad Pengenalan (12 digit), No. Telefon dan Alamat lengkap. Maklumat ini dikunci dan diselaraskan ke borang permohonan.
+                            </p>
+                        </div>
+                        <?php if (empty($peniaga['no_kp']) || empty($peniaga['no_tel']) || empty($peniaga['alamat'])): ?>
+                            <a href="profil.php" class="btn btn-warning btn-sm fw-bold w-100 text-dark" style="border-radius: 8px; font-size: 0.8rem;">
+                                <i class="bi bi-pencil-square me-1"></i> Lengkapkan Profil Sekarang
+                            </a>
+                        <?php else: ?>
+                            <a href="profil.php" class="btn btn-outline-secondary btn-sm fw-semibold w-100" style="border-radius: 8px; font-size: 0.8rem;">
+                                <i class="bi bi-person-check me-1"></i> Semak Profil
+                            </a>
+                        <?php endif; ?>
+                    </div>
+                </div>
+
+                <!-- Langkah 2: Sediakan Dokumen Sokongan -->
+                <div class="col-md-4">
+                    <div class="p-3 rounded-3 h-100 d-flex flex-column justify-content-between" style="background: #f8fafc; border: 1.5px solid #e2e8f0;">
+                        <div>
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="badge" style="background: #0284c7; color: #fff; font-size: 0.75rem;">Langkah 2</span>
+                                <span class="badge bg-info-subtle text-info border border-info-subtle" style="font-size: 0.72rem;">
+                                    Dokumen PDF
+                                </span>
+                            </div>
+                            <h6 class="fw-bold text-dark mb-1 d-flex align-items-center gap-2">
+                                <i class="bi bi-file-earmark-pdf text-danger"></i> Sediakan Dokumen
+                            </h6>
+                            <p class="text-muted small mb-3" style="font-size: 0.8rem; line-height: 1.45;">
+                                Sediakan salinan PDF: Sijil SSM / Muar (jika ada), Buku Suntikan Tifoid, dan Sijil Kursus Pengendali Makanan sebelum memohon.
+                            </p>
+                        </div>
+                        <a href="../syarat.php" class="btn btn-outline-primary btn-sm fw-semibold w-100" style="border-radius: 8px; font-size: 0.8rem;">
+                            <i class="bi bi-file-text me-1"></i> Semak Syarat Dokumen
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Langkah 3: Pilih Lokasi & Hantar Permohonan -->
+                <div class="col-md-4">
+                    <div class="p-3 rounded-3 h-100 d-flex flex-column justify-content-between" style="background: #f8fafc; border: 1.5px solid #e2e8f0;">
+                        <div>
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="badge" style="background: #16a34a; color: #fff; font-size: 0.75rem;">Langkah 3</span>
+                                <span class="badge bg-secondary-subtle text-secondary" style="font-size: 0.72rem;">Permohonan</span>
+                            </div>
+                            <h6 class="fw-bold text-dark mb-1 d-flex align-items-center gap-2">
+                                <i class="bi bi-shop text-success"></i> Pilih Lokasi &amp; Hantar
+                            </h6>
+                            <p class="text-muted small mb-3" style="font-size: 0.8rem; line-height: 1.45;">
+                                Pilih lokasi bazar kegemaran, isi kategori jualan, muat naik fail PDF sokongan dan hantar permohonan sebelum tarikh tutup.
+                            </p>
+                        </div>
+                        <?php if (empty($peniaga['no_kp']) || empty($peniaga['no_tel'])): ?>
+                            <button class="btn btn-secondary btn-sm fw-semibold w-100" disabled style="border-radius: 8px; font-size: 0.8rem;" title="Sila lengkapkan profil terlebih dahulu">
+                                <i class="bi bi-lock me-1"></i> Lengkapkan Langkah 1 Dahulu
+                            </button>
+                        <?php else: ?>
+                            <a href="permohonan.php" class="btn btn-success btn-sm fw-bold w-100" style="border-radius: 8px; font-size: 0.8rem;">
+                                <i class="bi bi-pencil-square me-1"></i> Mula Permohonan Petak
+                            </a>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <!-- 4. Countdown Tarikh Buka & Tarikh Tutup Permohonan -->
@@ -608,6 +761,10 @@ function resolveDocUrl($docPath) {
             <div class="stat-card">
                 <div class="stat-card-title">Diluluskan</div>
                 <div class="stat-card-val" style="color:#16a34a;"><?= $approved ?></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-card-title">Tidak Diluluskan</div>
+                <div class="stat-card-val" style="color:#dc2626;"><?= $rejected ?></div>
             </div>
         </div>
 

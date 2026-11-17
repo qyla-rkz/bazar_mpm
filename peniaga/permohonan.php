@@ -28,7 +28,7 @@ $peniagaId = (int)($_SESSION['peniaga_id'] ?? ($_SESSION['user_id'] ?? 0));
 // Dapatkan maklumat akaun peniaga untuk auto-isi borang
 $peniagaData = null;
 if ($peniagaId > 0 || !empty($gmail)) {
-    $pStmt = $conn->prepare("SELECT * FROM peniaga WHERE id_peniaga = ? OR email = ? LIMIT 1");
+    $pStmt = $conn->prepare("SELECT * FROM peniaga WHERE id_peniaga = ? OR (email = ? AND email != '') LIMIT 1");
     if ($pStmt) {
         $pStmt->bind_param("is", $peniagaId, $gmail);
         $pStmt->execute();
@@ -39,6 +39,15 @@ if ($peniagaId > 0 || !empty($gmail)) {
         $pStmt->close();
     }
 }
+
+// Maklumat profil peniaga yang dikunci
+$profileNama = trim($peniagaData['nama'] ?? ($_SESSION['peniaga_nama'] ?? ($_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? ''))));
+$profileNoKp = trim($peniagaData['no_kp'] ?? ($_SESSION['peniaga_no_kp'] ?? ($_SESSION['user_no_kp'] ?? '')));
+$profileCleanNoKp = preg_replace('/\D/', '', $profileNoKp);
+$profileNoTel = trim($peniagaData['no_tel'] ?? ($_SESSION['peniaga_tel'] ?? ''));
+$profileAlamat = trim($peniagaData['alamat'] ?? ($_SESSION['peniaga_alamat'] ?? ''));
+
+$isProfileIncomplete = (empty($profileNama) || empty($profileNoKp) || strlen($profileCleanNoKp) !== 12 || empty($profileNoTel) || empty($profileAlamat));
 
 
 /* =========================================================
@@ -73,7 +82,6 @@ $tetapanQuery = $conn->query("
         masa_tutup,
         status
     FROM tetapan_permohonan
-    WHERE status = 'Aktif'
     ORDER BY tahun DESC
     LIMIT 1
 ");
@@ -85,6 +93,7 @@ if ($tetapanQuery && $tetapanQuery->num_rows > 0) {
     $tarikhTutupPermohonan = $tetapanData['tarikh_tutup'];
     $masaTutupPermohonan = $tetapanData['masa_tutup'];
     $tahunBazar = (int) $tetapanData['tahun'];
+    $statusTetapan = $tetapanData['status'];
 
     $sekarang = new DateTime();
     $tarikhMula = new DateTime(
@@ -95,6 +104,7 @@ if ($tetapanQuery && $tetapanQuery->num_rows > 0) {
     );
 
     $permohonanDibuka = (
+        $statusTetapan === 'Aktif' &&
         $sekarang >= $tarikhMula &&
         $sekarang <= $tarikhTutup
     );
@@ -108,7 +118,6 @@ if ($tetapanQuery && $tetapanQuery->num_rows > 0) {
             masa_tutup,
             status
         FROM maklumat
-        WHERE status = 'Aktif'
         ORDER BY id DESC
         LIMIT 1
     ");
@@ -119,6 +128,7 @@ if ($tetapanQuery && $tetapanQuery->num_rows > 0) {
         $masaMulaPermohonan = $maklumat['masa_mula'];
         $tarikhTutupPermohonan = $maklumat['tarikh_tutup'];
         $masaTutupPermohonan = $maklumat['masa_tutup'];
+        $statusMaklumat = $maklumat['status'];
         $tahunBazar = (int) date(
             'Y',
             strtotime($tarikhMulaPermohonan)
@@ -133,6 +143,7 @@ if ($tetapanQuery && $tetapanQuery->num_rows > 0) {
         );
 
         $permohonanDibuka = (
+            $statusMaklumat === 'Aktif' &&
             $sekarang >= $tarikhMula &&
             $sekarang <= $tarikhTutup
         );
@@ -147,24 +158,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$permohonanDibuka) {
     $errorMessage = 'Permohonan Tutup.';
 }
 /* =========================================================
-   FORM VALUES (AUTO-ISI MAKLUMAT PENIAGA)
+   FORM VALUES (AUTO-ISI MAKLUMAT PENIAGA & DIKUNCI DARI PROFIL)
 ========================================================= */
 
+// Maklumat nama, no_kp, no_telefon dan alamat sentiasa diambil terus daripada profil peniaga dan dikunci
+$nama_penuh = $profileNama;
+$no_kp = $profileNoKp;
+$clean_no_kp = $profileCleanNoKp;
+$no_telefon = $profileNoTel;
+$alamat = $profileAlamat;
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    // Auto-isi nama, no_kp dan no_telefon daripada profil peniaga
-    $nama_penuh = $peniagaData['nama'] ?? ($_SESSION['peniaga_nama'] ?? ($_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? '')));
-    $no_kp = $peniagaData['no_kp'] ?? ($_SESSION['peniaga_no_kp'] ?? ($_SESSION['user_no_kp'] ?? ''));
-    $no_telefon = $peniagaData['no_tel'] ?? ($_SESSION['peniaga_tel'] ?? '');
-    $alamat = '';
     $tarikh_suntikan = '';
     $opt_ssm = '';
     $opt_tifoid = '';
     $opt_makanan = '';
 } else {
-    $nama_penuh = trim($_POST['nama_penuh'] ?? '');
-    $no_kp = trim($_POST['no_kp'] ?? '');
-    $alamat = trim($_POST['alamat'] ?? '');
-    $no_telefon = trim($_POST['no_telefon'] ?? '');
+    $alamat = !empty($profileAlamat) ? $profileAlamat : trim($_POST['alamat'] ?? '');
     $tarikh_suntikan = trim($_POST['tarikh_suntikan'] ?? '');
     $opt_ssm = trim($_POST['opt_ssm'] ?? '');
     $opt_tifoid = trim($_POST['opt_tifoid'] ?? '');
@@ -227,17 +237,18 @@ if (
     $_SERVER['REQUEST_METHOD'] === 'POST'
     && $permohonanDibuka
 ) {
-    $nama_penuh = trim($_POST['nama_penuh'] ?? '');
-    $no_kp = trim($_POST['no_kp'] ?? '');
+    // Kunci nilai nama, no_kp dan no_telefon daripada profil peniaga
+    $nama_penuh = $profileNama;
+    $no_kp = $profileNoKp;
+    $clean_no_kp = $profileCleanNoKp;
+    $no_telefon = $profileNoTel;
+
     $alamat = trim($_POST['alamat'] ?? '');
-    $no_telefon = trim($_POST['no_telefon'] ?? '');
     $tarikh_suntikan = trim($_POST['tarikh_suntikan'] ?? '');
 
     $opt_ssm = trim($_POST['opt_ssm'] ?? '');
     $opt_tifoid = trim($_POST['opt_tifoid'] ?? '');
     $opt_makanan = trim($_POST['opt_makanan'] ?? '');
-
-    $clean_no_kp = preg_replace('/\D/', '', $no_kp);
 
     $lokasi_id =
         (int)($_POST['lokasi_id'] ?? 0);
@@ -279,7 +290,10 @@ if (
        REQUIRED FIELD
     ===================================================== */
 
-    if (
+    if ($isProfileIncomplete) {
+        $errorMessage =
+            'Maklumat profil anda (Nama Penuh, No. Kad Pengenalan 12 digit, atau No. Telefon) belum lengkap. Sila lengkapkan maklumat anda di <a href="profil.php" style="text-decoration: underline; font-weight: bold; color: inherit;">Profil Saya</a> terlebih dahulu sebelum membuat permohonan.';
+    } elseif (
         $nama_penuh === '' ||
         $no_kp === '' ||
         $alamat === '' ||
@@ -291,13 +305,11 @@ if (
         $opt_tifoid === '' ||
         $opt_makanan === ''
     ) {
-
         $errorMessage =
             'Sila lengkapkan semua maklumat yang diperlukan (termasuk pilihan dokumen sokongan Ya/Tidak).';
     } elseif (strlen($clean_no_kp) !== 12) {
-
         $errorMessage =
-            'No. Kad Pengenalan baharu Malaysia mestilah mengandungi 12 digit nombor tanpa tanda sempang (-) (Contoh format: XXXXXXXXXXXX).';
+            'No. Kad Pengenalan profil anda mestilah mengandungi 12 digit nombor tanpa tanda sempang (-). Sila kemaskini di <a href="profil.php" style="text-decoration: underline; font-weight: bold; color: inherit;">Profil Saya</a>.';
     } elseif ($opt_tifoid === 'Ya' && $tarikh_suntikan === '') {
 
         $errorMessage =
@@ -653,19 +665,21 @@ if (
                         $stmt->close();
 
                         // Kemaskini rekod peniaga jika no_kp atau no_tel belum disimpan dalam profil
-                        if ($peniagaData && !empty($peniagaData['id_peniaga'])) {
+                        $pId = (int)($peniagaData['id_peniaga'] ?? ($_SESSION['peniaga_id'] ?? ($_SESSION['user_id'] ?? 0)));
+                        if ($pId > 0 || !empty($gmail)) {
                             $upP = $conn->prepare("
                                 UPDATE peniaga 
                                 SET no_kp = COALESCE(NULLIF(no_kp, ''), ?), 
                                     no_tel = COALESCE(NULLIF(no_tel, ''), ?) 
-                                WHERE id_peniaga = ?
+                                WHERE id_peniaga = ? OR (email = ? AND email != '')
                             ");
                             if ($upP) {
-                                $upP->bind_param("ssi", $clean_no_kp, $no_telefon, $peniagaData['id_peniaga']);
+                                $upP->bind_param("ssis", $clean_no_kp, $no_telefon, $pId, $gmail);
                                 $upP->execute();
                                 $upP->close();
                                 $_SESSION['peniaga_no_kp'] = $clean_no_kp;
-                                $_SESSION['user_no_kp'] = $clean_no_kp;
+                                $_SESSION['user_no_kp']    = $clean_no_kp;
+                                $_SESSION['peniaga_tel']   = $no_telefon;
                             }
                         }
 
@@ -705,10 +719,10 @@ include 'header.php';
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <title>Bazar Ramadan | Majlis Perbandaran Muar</title>
+    <title>Permohonan Petak | SMART BAZAR@MUAR</title>
 
     <meta name="description"
-        content="Sistem Permohonan Bazar Ramadan Majlis Perbandaran Muar.">
+        content="SMART BAZAR@MUAR - Sistem Permohonan Petak Bazar Ramadan Majlis Perbandaran Muar.">
     <style>
         * {
             margin: 0;
@@ -1386,18 +1400,30 @@ include 'header.php';
                         Permohonan Tutup
                     </h2>
 
+                    <?php
+                    $tarikhMulaFormatted = '';
+                    if (!empty($tarikhMulaPermohonan)) {
+                        $tarikhMulaFormatted = date('d/m/Y', strtotime($tarikhMulaPermohonan));
+                        if (!empty($masaMulaPermohonan)) {
+                            $tarikhMulaFormatted .= ' (' . date('h:i A', strtotime($masaMulaPermohonan)) . ')';
+                        }
+                    }
+                    ?>
+
                     <p style="
             color: #687477;
-            margin-bottom: 10px;
+            font-size: 15px;
+            line-height: 1.6;
+            max-width: 620px;
+            margin: 0 auto 15px auto;
         ">
-                        Maaf, permohonan Bazar Ramadan tidak dibuka
-                        buat masa ini.
+                        Maaf, permohonan Bazar Ramadan tidak dibuka buat masa ini, sila tunggu permohonan pada <?php if (!empty($tarikhMulaFormatted)): ?><strong style="color: #0f766e; white-space: nowrap;"><?= htmlspecialchars($tarikhMulaFormatted) ?></strong><?php else: ?><strong>tarikh yang akan ditetapkan oleh pentadbir</strong><?php endif; ?>.
                     </p>
 
                     <?php if ($tarikhTutupPermohonan && $masaTutupPermohonan): ?>
 
                         <p style="color: #687477; font-size: 14px;">
-                            Tarikh Tutup:
+                            Tarikh Tutup Permohonan:
                             <strong>
                                 <?php
                                 echo date(
@@ -1419,8 +1445,8 @@ include 'header.php';
 
                     <?php endif; ?>
 
-                    <a href="index.php" class="submit-button"
-                        style="margin-top: 20px; text-decoration: none;">
+                    <a href="dashboard.php" class="submit-button"
+                        style="margin-top: 20px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
                         <i class="bi bi-house"></i>
                         Kembali ke Utama
                     </a>
@@ -1440,6 +1466,26 @@ include 'header.php';
                  02 PERSONAL INFORMATION
             ================================================== -->
 
+                    <!-- Peringatan jika profil belum lengkap -->
+                    <?php if ($isProfileIncomplete): ?>
+                        <div style="background: #fffbeb; border: 1.5px solid #fde68a; border-left: 5px solid #f59e0b; padding: 18px 22px; border-radius: 12px; margin-bottom: 25px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.08);">
+                            <div style="display: flex; align-items: center; gap: 14px; max-width: 750px;">
+                                <div style="width: 44px; height: 44px; border-radius: 50%; background: #fef3c7; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                                    <i class="bi bi-exclamation-triangle-fill" style="font-size: 22px; color: #d97706;"></i>
+                                </div>
+                                <div>
+                                    <strong style="color: #92400e; font-size: 15px; display: block; margin-bottom: 4px;">Profil Anda Belum Lengkap!</strong>
+                                    <span style="color: #b45309; font-size: 13.5px; line-height: 1.5;">
+                                        Maklumat <b>Nama, No. Kad Pengenalan (12 digit), No. Telefon, dan Alamat</b> adalah wajib dan dikunci daripada profil akaun anda. Sila lengkapkan maklumat tersebut di <b>Profil Saya</b> terlebih dahulu sebelum membuat permohonan petak.
+                                    </span>
+                                </div>
+                            </div>
+                            <a href="profil.php" style="background: #f59e0b; color: #ffffff; font-weight: 700; font-size: 13.5px; padding: 10px 20px; border-radius: 8px; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 2px 6px rgba(245, 158, 11, 0.3); transition: all 0.2s;">
+                                <i class="bi bi-person-gear"></i> Lengkapkan Profil
+                            </a>
+                        </div>
+                    <?php endif; ?>
+
                     <div class="form-card">
 
                         <div class="form-section-title">
@@ -1452,41 +1498,60 @@ include 'header.php';
 
                         </div>
 
+                        <!-- Banner Info Maklumat Dikunci Dari Profil -->
+                        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                            <div style="display: flex; align-items: center; gap: 10px; font-size: 13px; color: #475569;">
+                                <i class="bi bi-lock-fill" style="font-size: 17px; color: #0f766e;"></i>
+                                <span>Maklumat nama, No. Kad Pengenalan, No. telefon, dan Alamat diambil secara automatik daripada profil akaun anda dan dikunci. Sekiranya terdapat kesilapan, sila kemaskini di <b>Profil Saya</b>.</span>
+                            </div>
+                            <a href="profil.php" style="font-size: 12.5px; font-weight: 700; color: #0f766e; text-decoration: underline; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
+                                <i class="bi bi-pencil-square"></i> Kemaskini di Profil
+                            </a>
+                        </div>
+
 
                         <div class="form-grid">
 
 
                             <div class="form-group">
 
-                                <label>
-                                    Nama Penuh
-                                    <span class="required">*</span>
+                                <label style="display: flex; align-items: center; justify-content: space-between;">
+                                    <span>Nama Penuh <span class="required">*</span></span>
+                                    <span style="font-size: 11px; font-weight: 600; color: #64748b; background: #e2e8f0; padding: 2px 7px; border-radius: 4px;"><i class="bi bi-lock-fill"></i> Terkunci</span>
                                 </label>
 
                                 <input
                                     type="text"
                                     name="nama_penuh"
+                                    class="locked-profile-field"
                                     value="<?php
                                             echo htmlspecialchars(
                                                 $nama_penuh
                                             );
                                             ?>"
+                                    readonly
+                                    style="background-color: #f1f5f9; cursor: not-allowed; border-color: #cbd5e1; color: #334155; font-weight: 500;"
+                                    title="Maklumat ini dikunci. Sila kemaskini di Profil Saya jika ingin mengubahnya."
                                     required>
+                                <span style="font-size: 11px; color: #64748b; margin-top: 4px; display: block;">
+                                    <i class="bi bi-info-circle"></i> Diambil dari profil akaun. <a href="profil.php" style="color: #0d9488; text-decoration: underline;">Ubah di Profil</a>
+                                </span>
 
                             </div>
 
 
                             <div class="form-group">
 
-                                <label>
-                                    No. Kad Pengenalan
-                                    <span class="required">*</span>
+                                <label style="display: flex; align-items: center; justify-content: space-between;">
+                                    <span>No. Kad Pengenalan <span class="required">*</span></span>
+                                    <span style="font-size: 11px; font-weight: 600; color: #64748b; background: #e2e8f0; padding: 2px 7px; border-radius: 4px;"><i class="bi bi-lock-fill"></i> Terkunci</span>
                                 </label>
 
                                 <input
                                     type="text"
                                     name="no_kp"
                                     id="no_kp"
+                                    class="locked-profile-field"
                                     value="<?php
                                             echo htmlspecialchars(
                                                 $no_kp
@@ -1497,10 +1562,12 @@ include 'header.php';
                                     minlength="12"
                                     pattern="[0-9]{12}"
                                     inputmode="numeric"
-                                    title="Sila masukkan 12 digit nombor tanpa tanda sempang (-) (Contoh: XXXXXXXXXXXX)"
+                                    readonly
+                                    style="background-color: #f1f5f9; cursor: not-allowed; border-color: #cbd5e1; color: #334155; font-weight: 500;"
+                                    title="Maklumat ini dikunci. Sila kemaskini di Profil Saya jika ingin mengubahnya."
                                     required>
                                 <span style="font-size: 11px; color: #64748b; margin-top: 4px; display: block;">
-                                    Format: 12 digit nombor tanpa tanda sempang (-) (Contoh: XXXXXXXXXXXX)
+                                    <i class="bi bi-info-circle"></i> Diambil dari profil akaun (12 digit nombor). <a href="profil.php" style="color: #0d9488; text-decoration: underline;">Ubah di Profil</a>
                                 </span>
 
                             </div>
@@ -1508,39 +1575,54 @@ include 'header.php';
 
                             <div class="form-group">
 
-                                <label>
-                                    No. Telefon
-                                    <span class="required">*</span>
+                                <label style="display: flex; align-items: center; justify-content: space-between;">
+                                    <span>No. Telefon <span class="required">*</span></span>
+                                    <span style="font-size: 11px; font-weight: 600; color: #64748b; background: #e2e8f0; padding: 2px 7px; border-radius: 4px;"><i class="bi bi-lock-fill"></i> Terkunci</span>
                                 </label>
 
                                 <input
                                     type="tel"
                                     name="no_telefon"
+                                    class="locked-profile-field"
                                     value="<?php
                                             echo htmlspecialchars(
                                                 $no_telefon
                                             );
                                             ?>"
                                     placeholder="Contoh: 0123456789"
+                                    readonly
+                                    style="background-color: #f1f5f9; cursor: not-allowed; border-color: #cbd5e1; color: #334155; font-weight: 500;"
+                                    title="Maklumat ini dikunci. Sila kemaskini di Profil Saya jika ingin mengubahnya."
                                     required>
+                                <span style="font-size: 11px; color: #64748b; margin-top: 4px; display: block;">
+                                    <i class="bi bi-info-circle"></i> Diambil dari profil akaun. <a href="profil.php" style="color: #0d9488; text-decoration: underline;">Ubah di Profil</a>
+                                </span>
 
                             </div>
 
 
                             <div class="form-group full">
 
-                                <label>
-                                    Alamat
-                                    <span class="required">*</span>
+                                <label style="display: flex; align-items: center; justify-content: space-between;">
+                                    <span>Alamat Kediaman / Surat-menyurat <span class="required">*</span></span>
+                                    <span style="font-size: 11px; font-weight: 600; color: #64748b; background: #e2e8f0; padding: 2px 7px; border-radius: 4px;"><i class="bi bi-lock-fill"></i> Terkunci</span>
                                 </label>
 
                                 <textarea
                                     name="alamat"
+                                    class="locked-profile-field"
+                                    readonly
+                                    style="background-color: #f1f5f9; cursor: not-allowed; color: #334155; font-weight: 500;"
+                                    title="Maklumat ini dikunci. Sila kemaskini di Profil Saya jika ingin mengubahnya."
+                                    placeholder="Alamat akan diambil dari profil anda"
                                     required><?php
                                                 echo htmlspecialchars(
                                                     $alamat
                                                 );
                                                 ?></textarea>
+                                <span style="font-size: 11px; color: #64748b; margin-top: 4px; display: block;">
+                                    <i class="bi bi-info-circle"></i> Diambil dari profil akaun. <a href="profil.php" style="color: #0d9488; text-decoration: underline;">Ubah di Profil</a>
+                                </span>
 
                             </div>
 
@@ -1900,23 +1982,35 @@ include 'header.php';
 
                         <div class="submit-area">
 
-                            <button
-                                type="submit"
-                                class="submit-button">
+                            <?php if ($isProfileIncomplete): ?>
+                                <a href="profil.php"
+                                   class="submit-button"
+                                   style="background: #d97706; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 14px rgba(217, 119, 6, 0.3);">
+                                    <i class="bi bi-person-fill-gear"></i>
+                                    Sila Lengkapkan Profil Dahulu
+                                </a>
+                                <div class="submit-note" style="color: #dc2626; font-weight: 600;">
+                                    <i class="bi bi-lock-fill me-1"></i>
+                                    Permohonan tidak dapat dihantar kerana maklumat profil anda (No. KP / No. Tel) belum lengkap. Sila klik butang di atas untuk melengkapkan profil.
+                                </div>
+                            <?php else: ?>
+                                <button
+                                    type="submit"
+                                    class="submit-button">
 
-                                <i class="bi bi-send"></i>
+                                    <i class="bi bi-send"></i>
 
-                                Hantar Permohonan
+                                    Hantar Permohonan
 
-                            </button>
+                                </button>
 
+                                <div class="submit-note">
 
-                            <div class="submit-note">
+                                    Sila semak semua maklumat sebelum menghantar
+                                    permohonan.
 
-                                Sila semak semua maklumat sebelum menghantar
-                                permohonan.
-
-                            </div>
+                                </div>
+                            <?php endif; ?>
 
                         </div>
 
@@ -2001,7 +2095,62 @@ include 'header.php';
                 }
             });
         }
+        // Interaksi apabila pemohon cuba klik atau edit maklumat profil yang dikunci
+        const lockedFields = document.querySelectorAll('.locked-profile-field');
+        lockedFields.forEach(function(field) {
+            field.addEventListener('click', function(e) {
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        icon: 'info',
+                        title: 'Maklumat Dikunci',
+                        html: 'Maklumat <b>Nama, No. Kad Pengenalan</b> dan <b>No. Telefon</b> diambil secara terus daripada profil akaun anda.<br><br>Sekiranya terdapat sebarang kesilapan atau maklumat belum lengkap, sila kemaskini di bahagian <b>Profil Saya</b>.',
+                        showCancelButton: true,
+                        confirmButtonText: '<i class="bi bi-person-gear"></i> Kemaskini di Profil Saya',
+                        cancelButtonText: 'Tutup',
+                        confirmButtonColor: '#006666',
+                        cancelButtonColor: '#64748b'
+                    }).then((result) => {
+                        if (result.isConfirmed) {
+                            window.location.href = 'profil.php';
+                        }
+                    });
+                } else {
+                    if (confirm('Maklumat ini diambil daripada profil akaun anda dan dikunci. Sekiranya ada kesilapan, adakah anda ingin pergi ke Profil Saya untuk mengemaskininya?')) {
+                        window.location.href = 'profil.php';
+                    }
+                }
+            });
+        });
+
+        // Sekiranya profil belum lengkap, halang hantar borang dan arahkan ke profil
+        <?php if ($isProfileIncomplete): ?>
+        if (form) {
+            form.addEventListener('submit', function(e) {
+                e.preventDefault();
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Profil Belum Lengkap!',
+                        html: 'Sila lengkapkan maklumat <b>No. Kad Pengenalan (12 digit)</b> dan <b>No. Telefon</b> anda di <b>Profil Saya</b> terlebih dahulu sebelum membuat permohonan.',
+                        confirmButtonText: '<i class="bi bi-person-gear"></i> Lengkapkan Profil Sekarang',
+                        confirmButtonColor: '#f59e0b',
+                        showCancelButton: true,
+                        cancelButtonText: 'Batal'
+                    }).then((res) => {
+                        if (res.isConfirmed) {
+                            window.location.href = 'profil.php';
+                        }
+                    });
+                } else {
+                    alert('Profil anda belum lengkap. Sila kemaskini No. Kad Pengenalan dan No. Telefon di Profil Saya terlebih dahulu.');
+                    window.location.href = 'profil.php';
+                }
+                return false;
+            });
+        }
+        <?php endif; ?>
     });
     </script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
     <?php include 'footer.php'; ?>

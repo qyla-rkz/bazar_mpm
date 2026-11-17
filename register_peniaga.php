@@ -33,27 +33,21 @@ $error = '';
 $success = '';
 
 $nama = '';
-$no_kp = '';
 $username = '';
 $email = '';
 $no_tel = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $nama             = trim($_POST['nama'] ?? '');
-    $no_kp            = trim($_POST['no_kp'] ?? '');
     $username         = trim($_POST['username'] ?? '');
     $email            = trim($_POST['email'] ?? '');
     $no_tel           = trim($_POST['no_tel'] ?? '');
     $password         = $_POST['password'] ?? '';
     $confirm_password = $_POST['confirm_password'] ?? '';
 
-    $clean_no_kp      = preg_replace('/\D/', '', $no_kp);
-
     // Validasi borang
-    if (empty($nama) || empty($clean_no_kp) || empty($username) || empty($email) || empty($no_tel) || empty($password)) {
+    if (empty($nama) || empty($username) || empty($email) || empty($no_tel) || empty($password)) {
         $error = 'Sila lengkapkan semua ruangan yang diperlukan.';
-    } elseif (strlen($clean_no_kp) !== 12) {
-        $error = 'No. Kad Pengenalan mestilah mengandungi 12 digit nombor tanpa tanda sempang (-).';
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $error = 'Format alamat e-mel tidak sah.';
     } elseif (strlen($username) < 4) {
@@ -63,14 +57,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($password !== $confirm_password) {
         $error = 'Pengesahan kata laluan tidak sepadan.';
     } else {
-        // Semak keunikan username, e-mel dan No. KP dalam jadual peniaga
+        // Semak keunikan username dan e-mel dalam jadual peniaga
         $checkStmt = $conn->prepare("
-            SELECT id_peniaga, username, email, no_kp 
+            SELECT id_peniaga, username, email 
             FROM peniaga 
-            WHERE username = ? OR email = ? OR no_kp = ? 
+            WHERE username = ? OR email = ? 
             LIMIT 1
         ");
-        $checkStmt->bind_param("sss", $username, $email, $clean_no_kp);
+        $checkStmt->bind_param("ss", $username, $email);
         $checkStmt->execute();
         $checkRes = $checkStmt->get_result();
 
@@ -78,10 +72,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $existing = $checkRes->fetch_assoc();
             if (strtolower($existing['username']) === strtolower($username)) {
                 $error = 'Username ini telah digunakan. Sila pilih username lain.';
-            } elseif (strtolower($existing['email']) === strtolower($email)) {
-                $error = 'Alamat e-mel ini telah didaftarkan. Sila log masuk atau gunakan e-mel lain.';
             } else {
-                $error = 'No. Kad Pengenalan ini telah didaftarkan dalam sistem. Sila log masuk.';
+                $error = 'Alamat e-mel ini telah didaftarkan. Sila log masuk atau gunakan e-mel lain.';
             }
             $checkStmt->close();
         } else {
@@ -90,12 +82,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Hash password
             $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
 
-            // Masukkan rekod peniaga baru
+            // Masukkan rekod peniaga baru (No. KP & Alamat dikemaskini kemudian di Profil)
             $insertStmt = $conn->prepare("
-                INSERT INTO peniaga (username, password, nama, no_kp, no_tel, email)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO peniaga (username, password, nama, no_tel, email)
+                VALUES (?, ?, ?, ?, ?)
             ");
-            $insertStmt->bind_param("ssssss", $username, $hashedPassword, $nama, $clean_no_kp, $no_tel, $email);
+            $insertStmt->bind_param("sssss", $username, $hashedPassword, $nama, $no_tel, $email);
 
             if ($insertStmt->execute()) {
                 $newId = $insertStmt->insert_id;
@@ -106,9 +98,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['peniaga_id']       = $newId;
                 $_SESSION['peniaga_username'] = $username;
                 $_SESSION['peniaga_nama']     = $nama;
-                $_SESSION['peniaga_no_kp']    = $clean_no_kp;
-                $_SESSION['user_no_kp']       = $clean_no_kp;
+                $_SESSION['peniaga_no_kp']    = '';
+                $_SESSION['user_no_kp']       = '';
                 $_SESSION['peniaga_tel']      = $no_tel;
+                $_SESSION['peniaga_alamat']   = '';
                 $_SESSION['google_email']     = $email;
                 $_SESSION['google_name']      = $nama;
 
@@ -128,30 +121,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Daftar Akaun Peniaga - Sistem Bazar Ramadan MPM</title>
+    <title>Daftar Akaun Peniaga - SMART BAZAR@MUAR</title>
     <link rel="stylesheet" href="assets/css/style.css?v=2">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
         body.login-body {
             min-height: 100vh;
+            height: 100vh;
             margin: 0;
             padding: 0;
             font-family: 'Outfit', sans-serif;
             background: #ffffff !important;
-            overflow-x: hidden;
+            overflow: hidden;
         }
 
         .login-split-container {
             display: flex;
             min-height: 100vh;
+            height: 100vh;
             width: 100%;
+            overflow: hidden;
         }
 
         .login-visual-side {
-            flex: 1;
+            flex: 1 1 auto;
+            min-width: 0;
+            height: 100vh;
             position: relative;
             background: url('assets/images/login.jpg') no-repeat center center / cover;
             display: flex;
@@ -197,13 +199,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         .login-form-side {
             flex: 0 0 440px;
             width: 440px;
+            min-width: 440px;
             max-width: 440px;
-            min-height: 100vh;
+            height: 100vh;
+            max-height: 100vh;
             background: #ffffff;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 2.5rem 2rem;
+            padding: 2rem 2.2rem;
             box-sizing: border-box;
             position: relative;
             z-index: 2;
@@ -213,6 +217,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         .login-box {
             width: 100%;
             max-width: 380px;
+            box-sizing: border-box;
         }
 
         .side-brand {
@@ -403,13 +408,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         .alert-error {
+            width: 100%;
+            box-sizing: border-box;
             background: #fef2f2;
             border: 1px solid #fecaca;
             color: #dc2626;
-            padding: 0.75rem 1rem;
+            padding: 0.65rem 0.9rem;
             border-radius: 10px;
             font-size: 0.85rem;
-            margin-bottom: 1.25rem;
+            margin-bottom: 1rem;
             display: flex;
             align-items: center;
             gap: 8px;
@@ -438,15 +445,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             text-decoration: underline;
         }
 
-        @media (max-width: 991.98px) {
+        @media (max-width: 900px) {
+            body.login-body {
+                overflow: auto;
+                height: auto;
+            }
+            .login-split-container {
+                height: auto;
+                min-height: 100vh;
+                overflow: visible;
+            }
             .login-visual-side {
                 display: none;
             }
-
             .login-form-side {
-                flex: 1;
-                max-width: 100%;
+                flex: 1 1 100%;
                 width: 100%;
+                min-width: 100%;
+                max-width: 100%;
+                height: auto;
+                min-height: 100vh;
+                overflow-y: visible;
                 padding: 2.5rem 1.5rem;
             }
         }
@@ -458,7 +477,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <!-- Visual Side -->
         <div class="login-visual-side">
             <div class="visual-overlay-content">
-                <h1 class="visual-title">Sertai Komuniti Peniaga Bazar Ramadan MPM</h1>
+                <h1 class="visual-title">SMART BAZAR@MUAR</h1>
                 <p class="visual-subtitle">
                     Daftar akaun peniaga anda hari ini untuk memohon petak bazar ramadan secara dalam talian dengan pantas, telus dan mudah.
                 </p>
@@ -470,7 +489,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="login-box">
                 <a href="index.php" class="side-brand">
                     <img src="assets/images/logo.png" alt="MPM Logo" onerror="this.src='logo.png'">
-                    <span class="side-brand-title">BAZAR <span>MPM</span></span>
+                    <span class="side-brand-title">SMART BAZAR<span>@MUAR</span></span>
                     <span class="side-brand-sub">Majlis Perbandaran Muar</span>
                 </a>
 
@@ -492,28 +511,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <!-- Borang Pendaftaran Peniaga -->
                 <form method="POST" action="register_peniaga.php">
                     <div class="auth-form-group">
-                        <label class="auth-label" for="nama">Nama Penuh (seperti dalam MyKad) <span style="color:#ef4444;">*</span></label>
+                        <label class="auth-label" for="nama">Nama Penuh <span style="color:#ef4444;">*</span></label>
                         <div class="auth-input-wrap">
                             <input type="text" id="nama" name="nama" class="auth-input" placeholder="cth: Ahmad bin Abdullah" required value="<?= htmlspecialchars($nama) ?>">
-                        </div>
-                    </div>
-
-                    <div class="row" style="display:flex; gap:10px;">
-                        <div class="auth-form-group" style="flex:1;">
-                            <label class="auth-label" for="no_kp">No. Kad Pengenalan (MyKad) <span style="color:#ef4444;">*</span></label>
-                            <div class="auth-input-wrap">
-                                <input type="text" id="no_kp" name="no_kp" class="auth-input" placeholder="cth: 950101015555" maxlength="12" minlength="12" pattern="[0-9]{12}" inputmode="numeric" title="12 digit nombor MyKad tanpa tanda sempang (-)" required value="<?= htmlspecialchars($no_kp) ?>">
-                            </div>
-                            <span style="font-size: 11px; color: #64748b; margin-top: 4px; display: block;">
-                                12 digit tanpa tanda sempang (-)
-                            </span>
-                        </div>
-
-                        <div class="auth-form-group" style="flex:1;">
-                            <label class="auth-label" for="no_tel">No. Telefon <span style="color:#ef4444;">*</span></label>
-                            <div class="auth-input-wrap">
-                                <input type="tel" id="no_tel" name="no_tel" class="auth-input" placeholder="cth: 0123456789" required value="<?= htmlspecialchars($no_tel) ?>">
-                            </div>
                         </div>
                     </div>
 
@@ -526,10 +526,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         </div>
 
                         <div class="auth-form-group" style="flex:1;">
-                            <label class="auth-label" for="email">Alamat E-mel <span style="color:#ef4444;">*</span></label>
+                            <label class="auth-label" for="no_tel">No. Telefon <span style="color:#ef4444;">*</span></label>
                             <div class="auth-input-wrap">
-                                <input type="email" id="email" name="email" class="auth-input" placeholder="cth: ahmad@gmail.com" required value="<?= htmlspecialchars($email) ?>">
+                                <input type="tel" id="no_tel" name="no_tel" class="auth-input" placeholder="cth: 0123456789" required value="<?= htmlspecialchars($no_tel) ?>">
                             </div>
+                        </div>
+                    </div>
+
+                    <div class="auth-form-group">
+                        <label class="auth-label" for="email">Alamat E-mel <span style="color:#ef4444;">*</span></label>
+                        <div class="auth-input-wrap">
+                            <input type="email" id="email" name="email" class="auth-input" placeholder="cth: ahmad@gmail.com" required value="<?= htmlspecialchars($email) ?>">
                         </div>
                     </div>
 

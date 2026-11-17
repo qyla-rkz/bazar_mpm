@@ -62,7 +62,7 @@ $bulan = [
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <title>Maklumat &amp; Hebahan Lepas | Bazar Ramadan MPM</title>
+    <title>Maklumat &amp; Hebahan Lepas | SMART BAZAR@MUAR</title>
     <style>
         * {
             margin: 0;
@@ -379,7 +379,7 @@ $bulan = [
 
     <div class="breadcrumb-container">
         <div class="breadcrumb">
-            <span class="breadcrumb-title">Bazar Ramadan MPM</span>
+            <span class="breadcrumb-title">SMART BAZAR@MUAR</span>
             <span class="sep">/</span>
             <a href="index.php">Halaman Utama</a>
             <span class="sep">/</span>

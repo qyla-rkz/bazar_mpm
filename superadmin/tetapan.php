@@ -231,7 +231,7 @@ if ($currentRole !== 'Super Admin') {
 
     <div class="tetapan-heading">
         <h2>Tetapan Sistem &amp; Fail .env</h2>
-        <p>Konfigurasi status penyelenggaraan dan parameter persekitaran sistem bazar MPM.</p>
+        <p>Konfigurasi status penyelenggaraan dan parameter persekitaran SMART BAZAR@MUAR.</p>
     </div>
 
     <!-- 1. TETAPAN AM SISTEM -->

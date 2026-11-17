@@ -985,11 +985,11 @@ $result = mysqli_query(
         <div>
 
             <h2 class="maklumat-title">
-                Maklumat
+                Pengurusan Hebahan
             </h2>
 
             <div class="maklumat-subtitle">
-                Urus maklumat dan tempoh permohonan Bazar Ramadan.
+                Urus hebahan pengumuman dan maklumat permohonan Bazar Ramadan kepada peniaga.
             </div>
 
         </div>

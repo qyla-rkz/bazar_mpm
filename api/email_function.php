@@ -47,7 +47,7 @@ function sendPermohonanEmail(
 
         $mail->setFrom(
             $smtpUser,
-            'Majlis Perbandaran Muar'
+            'SMART BAZAR@MUAR (MPM)'
         );
 
         $mail->addAddress($gmail, $nama_penuh);

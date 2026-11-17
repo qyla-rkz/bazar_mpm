@@ -98,10 +98,10 @@ if (!$result) {
     <link rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 
-    <title>Bazar Ramadan | Majlis Perbandaran Muar</title>
+    <title>Lokasi Bazar | SMART BAZAR@MUAR</title>
 
     <meta name="description"
-        content="Sistem Permohonan Bazar Ramadan Majlis Perbandaran Muar.">
+        content="SMART BAZAR@MUAR - Senarai Lokasi Petak Bazar Ramadan Majlis Perbandaran Muar.">
 
     <style>
         * {

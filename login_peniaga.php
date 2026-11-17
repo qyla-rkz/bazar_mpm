@@ -30,8 +30,18 @@ if (isset($_SESSION['google_email']) || isset($_SESSION['user_id']) || isset($_S
 }
 
 $error = '';
+$error_detail = '';
+$info_msg = '';
+
+if (isset($_GET['msg']) && $_GET['msg'] === 'batal_cipta') {
+    $info_msg = 'Pendaftaran akaun baharu melalui akaun Google telah dibatalkan.';
+}
+
 if (isset($_GET['error']) && $_GET['error'] === 'login_failed') {
     $error = 'Log masuk Google gagal. Sila cuba lagi atau gunakan akaun Google yang sah.';
+    if (!empty($_GET['reason'])) {
+        $error_detail = $_GET['reason'];
+    }
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -42,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Sila masukkan Username / E-mel dan kata laluan.';
     } else {
         $stmt = $conn->prepare("
-            SELECT id_peniaga, username, password, nama, no_tel, email, google_picture
+            SELECT id_peniaga, username, password, nama, no_kp, no_tel, email
             FROM peniaga
             WHERE username = ? OR email = ?
             LIMIT 1
@@ -87,30 +97,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Log Masuk Peniaga - Sistem Bazar Ramadan MPM</title>
+    <title>Log Masuk Peniaga - SMART BAZAR@MUAR</title>
     <link rel="stylesheet" href="assets/css/style.css?v=2">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
         body.login-body {
             min-height: 100vh;
+            height: 100vh;
             margin: 0;
             padding: 0;
             font-family: 'Outfit', sans-serif;
             background: #ffffff !important;
-            overflow-x: hidden;
+            overflow: hidden;
         }
 
         .login-split-container {
             display: flex;
             min-height: 100vh;
+            height: 100vh;
             width: 100%;
+            overflow: hidden;
         }
 
         .login-visual-side {
-            flex: 1;
+            flex: 1 1 auto;
+            min-width: 0;
+            height: 100vh;
             position: relative;
             background: url('assets/images/login.jpg') no-repeat center center / cover;
             display: flex;
@@ -155,22 +174,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         .login-form-side {
             flex: 0 0 440px;
             width: 440px;
+            min-width: 440px;
             max-width: 440px;
-            min-height: 100vh;
+            height: 100vh;
+            max-height: 100vh;
             background: #ffffff;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 2.5rem 2.2rem;
+            padding: 2rem 2.2rem;
             box-sizing: border-box;
             position: relative;
             z-index: 10;
             box-shadow: -10px 0 30px rgba(0, 0, 0, 0.04);
+            overflow-y: auto;
         }
 
         .login-box {
             width: 100%;
             max-width: 380px;
+            box-sizing: border-box;
         }
 
         .side-brand {
@@ -410,20 +433,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         .alert-error {
+            width: 100%;
+            box-sizing: border-box;
             background: #fef2f2;
             border: 1px solid #fecaca;
             color: #dc2626;
-            padding: 0.75rem 1rem;
+            padding: 0.65rem 0.9rem;
             border-radius: 10px;
             font-size: 0.85rem;
-            margin-bottom: 1.25rem;
+            margin-bottom: 1rem;
             display: flex;
             align-items: center;
             gap: 8px;
         }
 
         .footer-links {
-            margin-top: 1.75rem;
+            margin-top: 1.5rem;
             text-align: center;
             font-size: 0.85rem;
             color: #64748b;
@@ -446,13 +471,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         @media (max-width: 900px) {
+            body.login-body {
+                overflow: auto;
+                height: auto;
+            }
+            .login-split-container {
+                height: auto;
+                min-height: 100vh;
+                overflow: visible;
+            }
             .login-visual-side {
                 display: none;
             }
             .login-form-side {
-                flex: 1;
-                max-width: 100%;
+                flex: 1 1 100%;
                 width: 100%;
+                min-width: 100%;
+                max-width: 100%;
+                height: auto;
+                min-height: 100vh;
+                overflow-y: visible;
+                padding: 2.5rem 1.5rem;
             }
         }
     </style>
@@ -463,9 +502,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <!-- Visual Side -->
         <div class="login-visual-side">
             <div class="visual-overlay-content">
-                <h1 class="visual-title">Sistem Permohonan Bazar Ramadan MPM</h1>
+                <h1 class="visual-title">SMART BAZAR@MUAR</h1>
                 <p class="visual-subtitle">
-                    Portal digital sehenti bagi peniaga membuat permohonan petak bazar ramadan di bawah pentadbiran Majlis Perbandaran Muar.
+                    Portal digital bagi peniaga membuat permohonan petak bazar ramadan di bawah pentadbiran Majlis Perbandaran Muar.
                 </p>
             </div>
         </div>
@@ -475,7 +514,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="login-box">
                 <a href="index.php" class="side-brand">
                     <img src="assets/images/logo.png" alt="MPM Logo" onerror="this.src='logo.png'">
-                    <span class="side-brand-title">BAZAR <span>MPM</span></span>
+                    <span class="side-brand-title">SMART BAZAR<span>@MUAR</span></span>
                     <span class="side-brand-sub">Majlis Perbandaran Muar</span>
                 </a>
 
@@ -487,10 +526,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <p>Sila log masuk menggunakan akaun peniaga atau akaun Google anda.</p>
                 </div>
 
+                <?php if (!empty($info_msg)): ?>
+                    <div style="width: 100%; box-sizing: border-box; background: #f0fdfa; border: 1px solid #99f6e4; color: #0f766e; padding: 0.65rem 0.9rem; border-radius: 10px; font-size: 0.85rem; margin-bottom: 1rem; display: flex; align-items: center; gap: 8px;">
+                        <i class="bi bi-info-circle-fill" style="color: #0d9488;"></i>
+                        <div><?= htmlspecialchars($info_msg) ?></div>
+                    </div>
+                <?php endif; ?>
+
                 <?php if (!empty($error)): ?>
-                    <div class="alert-error">
-                        <i class="bi bi-exclamation-triangle-fill"></i>
-                        <span><?= htmlspecialchars($error) ?></span>
+                    <div class="alert-error" style="align-items: flex-start;">
+                        <i class="bi bi-exclamation-triangle-fill" style="margin-top: 2px;"></i>
+                        <div>
+                            <div><?= htmlspecialchars($error) ?></div>
+                            <?php if (!empty($error_detail)): ?>
+                                <small style="display: block; margin-top: 4px; color: #991b1b; font-size: 0.78rem;">Ralat: <?= htmlspecialchars($error_detail) ?></small>
+                            <?php endif; ?>
+                        </div>
                     </div>
                 <?php endif; ?>
 

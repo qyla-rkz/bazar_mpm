@@ -33,10 +33,10 @@ if ($userPeranan === 'Super Admin') {
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <title>Bazar Ramadan | Majlis Perbandaran Muar</title>
+    <title>SMART BAZAR@MUAR | Majlis Perbandaran Muar</title>
 
     <meta name="description"
-        content="Sistem Permohonan Bazar Ramadan Majlis Perbandaran Muar.">
+        content="SMART BAZAR@MUAR - Sistem Permohonan Petak Bazar Ramadan Majlis Perbandaran Muar.">
 
     <style>
         * {
@@ -910,7 +910,7 @@ if ($userPeranan === 'Super Admin') {
             </div>
 
             <h1>
-                Bazar Ramadan<span><br>Muar</br></span>
+                SMART BAZAR<span><br>@MUAR</br></span>
             </h1>
 
             <p class="hero-description">

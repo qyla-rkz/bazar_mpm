@@ -1,6 +1,6 @@
 <?php
 /**
- * PENGURUSAN PENTADBIR (ADMIN) - BAZAR MPM
+ * PENGURUSAN PENTADBIR (ADMIN) - SMART BAZAR@MUAR
  * Membolehkan Super Admin menambah, mengemaskini, dan mengurus akaun Admin.
  */
 
@@ -719,6 +719,14 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
         box-shadow: 0 0 0 3px rgba(47, 129, 120, 0.12);
     }
 
+    /* Sembunyikan ikon mata bawaan pelayar (Microsoft Edge & IE) */
+    input[type="password"]::-ms-reveal,
+    input[type="password"]::-ms-clear {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+    }
+
     .password-input-group {
         position: relative;
     }
@@ -743,7 +751,7 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
     <!-- Header Box -->
     <div class="page-header-box">
         <div>
-            <h2>Urus Admin (Pentadbir Sistem)</h2>
+            <h2>Pengurusan Pentadbir (Admin Sistem)</h2>
             <p>Daftar pentadbir baharu, kemaskini maklumat staf, dan kawal status capaian admin dalam sistem.</p>
         </div>
         <div>
@@ -901,17 +909,6 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
                                             title="Edit Maklumat Admin">
                                             <i class="bi bi-pencil-square"></i> Edit
                                         </button>
-
-                                        <!-- Tukar Status -->
-                                        <form method="POST" class="d-inline m-0 p-0" 
-                                            onsubmit="return confirm('Adakah anda pasti mahu menukar status pentadbir ini?');">
-                                            <input type="hidden" name="action" value="tukar_status">
-                                            <input type="hidden" name="id_pengguna" value="<?= $adm['id_pengguna'] ?>">
-                                            <input type="hidden" name="status_baru" value="<?= $adm['status'] === 'Aktif' ? 'Tidak Aktif' : 'Aktif' ?>">
-                                            <button type="submit" class="btn-tbl btn-tbl-toggle" title="Tukar Status Akaun">
-                                                <i class="bi bi-arrow-repeat"></i> <?= $adm['status'] === 'Aktif' ? 'Nyahaktif' : 'Aktifkan' ?>
-                                            </button>
-                                        </form>
 
                                         <!-- Padam -->
                                         <form method="POST" class="d-inline m-0 p-0" 

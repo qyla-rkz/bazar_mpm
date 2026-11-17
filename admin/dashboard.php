@@ -23,6 +23,23 @@ if (!isset($_SESSION['user_id'])) {
    USER INFORMATION
 ========================================================= */
 
+if (!empty($_SESSION['user_id'])) {
+    $uStmt = $conn->prepare("SELECT nama, jawatan, emel, id_jabatan, id_staf FROM pengguna WHERE id_pengguna = ? LIMIT 1");
+    if ($uStmt) {
+        $uStmt->bind_param("i", $_SESSION['user_id']);
+        $uStmt->execute();
+        $uRes = $uStmt->get_result();
+        if ($uRes && $uRow = $uRes->fetch_assoc()) {
+            $_SESSION['user_nama'] = $uRow['nama'];
+            $_SESSION['user_jawatan'] = $uRow['jawatan'];
+            $_SESSION['user_emel'] = $uRow['emel'];
+            $_SESSION['user_jabatan'] = $uRow['id_jabatan'];
+            $_SESSION['user_staf'] = $uRow['id_staf'];
+        }
+        $uStmt->close();
+    }
+}
+
 $nama = $_SESSION['user_nama'] ?? '';
 $id_staf = $_SESSION['user_staf'] ?? '';
 $jawatan = $_SESSION['user_jawatan'] ?? '';
@@ -109,7 +126,7 @@ $diluluskan = kiraStatusPermohonan(
         content="width=device-width, initial-scale=1.0">
 
     <title>
-        Dashboard | Sistem Pengurusan Bazar Ramadan
+        Dashboard | SMART BAZAR@MUAR
     </title>
 
     <!-- =====================================================
@@ -837,7 +854,7 @@ $diluluskan = kiraStatusPermohonan(
             <div class="brand-text">
 
                 <h2>
-                    Sistem Pengurusan Bazar Ramadan
+                    SMART BAZAR@MUAR
                 </h2>
 
                 <span>
@@ -1000,8 +1017,7 @@ $diluluskan = kiraStatusPermohonan(
 
                             <p>
 
-                                Sistem Pengurusan Bazar Ramadan
-                                Majlis Perbandaran Muar.
+                                SMART BAZAR@MUAR - Majlis Perbandaran Muar.
 
                             </p>
 
