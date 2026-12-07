@@ -41,22 +41,6 @@ CREATE TABLE `audit_log` (
   `created_at` datetime NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
---
--- Dumping data for table `audit_log`
---
-
-INSERT INTO `audit_log` (`id`, `user_id`, `user_identifier`, `user_nama`, `peranan`, `tindakan`, `sasaran_id`, `keterangan`, `alamat_ip`, `user_agent`, `created_at`) VALUES
-(1, 1, 'superadmin', 'Super Admin ICT', 'Super Admin', 'LOGIN_STAF_BERJAYA', '1', 'Log masuk berjaya (Super Admin)', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-12-04 11:36:01'),
-(2, 1, 'superadmin', 'Super Admin ICT', 'Super Admin', 'KEMASKINI_ADMIN', '2', 'Kemaskini maklumat staf: Nurul Aqilah Khairuni (40016)', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-12-04 11:36:49'),
-(3, 2, '40016', 'Nurul Aqilah Khairuni', 'Admin', 'LOGIN_STAF_BERJAYA', '2', 'Log masuk berjaya (Admin)', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-12-04 11:38:54'),
-(4, NULL, 'aihara_rkz', 'aihara_rkz', 'Tetamu', 'LOGIN_PENIAGA_GAGAL', NULL, 'Akaun tidak dijumpai bagi: aihara_rkz', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-12-04 11:42:05'),
-(5, NULL, 'nurulaqilahrkz@gmail.com', 'nurulaqilahrkz@gmail.com', 'Tetamu', 'LOGIN_PENIAGA_GAGAL', NULL, 'Akaun tidak dijumpai bagi: nurulaqilahrkz@gmail.com', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-12-04 11:43:01'),
-(6, 1, 'superadmin', 'Super Admin ICT', 'Super Admin', 'LOGIN_STAF_BERJAYA', '1', 'Log masuk berjaya (Super Admin)', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-12-04 11:44:15'),
-(7, 1, 'superadmin', 'Super Admin ICT', 'Super Admin', 'LOGIN_STAF_BERJAYA', '1', 'Log masuk berjaya (Super Admin)', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-12-04 11:47:15'),
-(8, 1, 'superadmin', 'Super Admin ICT', 'Super Admin', 'KEMASKINI_ADMIN', '2', 'Kemaskini maklumat & kata laluan staf: Nurul Aqilah Khairuni (40016)', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-12-04 11:47:47'),
-(9, 2, '40016', 'Nurul Aqilah Khairuni', 'Admin', 'LOGIN_STAF_BERJAYA', '2', 'Log masuk berjaya (Admin)', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-12-04 12:13:57'),
-(10, 2, '40016', 'Nurul Aqilah Khairuni', 'Admin', 'LOGIN_STAF_BERJAYA', '2', 'Log masuk berjaya (Admin)', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-12-04 13:12:56');
-
 -- --------------------------------------------------------
 
 --
@@ -103,14 +87,6 @@ CREATE TABLE `login_attempts` (
   `portal` varchar(30) NOT NULL DEFAULT 'admin',
   `attempted_at` datetime NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
---
--- Dumping data for table `login_attempts`
---
-
-INSERT INTO `login_attempts` (`id`, `ip_address`, `identifier`, `portal`, `attempted_at`) VALUES
-(1, '::1', 'aihara_rkz', 'peniaga', '2026-12-04 11:42:05'),
-(2, '::1', 'nurulaqilahrkz@gmail.com', 'peniaga', '2026-12-04 11:43:01');
 
 -- --------------------------------------------------------
 
@@ -163,13 +139,6 @@ CREATE TABLE `maklumat` (
   `tarikh_dikemaskini` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
---
--- Dumping data for table `maklumat`
---
-
-INSERT INTO `maklumat` (`id`, `tajuk`, `gambar`, `tarikh_mula`, `masa_mula`, `tarikh_tutup`, `masa_tutup`, `keterangan`, `status`, `tarikh_dicipta`, `tarikh_dikemaskini`) VALUES
-(4, 'Permohonan Bazar Ramadan 2027', 'maklumat_20261001075234_9ec66ca4.jpg', '2026-12-01', '08:00:00', '2026-12-13', '17:00:00', 'Permohonan Bazar Ramadan bagi tahun 2027 kini dibuka. Orang awam yang berminat untuk menyertai jualan Bazar Ramadan adalah dipelawa untuk mengemukakan permohonan secara dalam talian.\r\n\r\nSila pastikan semua maklumat yang diperlukan diisi dengan lengkap dan dokumen sokongan yang berkaitan dimuat naik sebelum permohonan dihantar.\r\n\r\nPermohonan yang lengkap akan disemak oleh pihak Majlis Perbandaran Muar. Keputusan permohonan akan dimaklumkan melalui e-mel yang didaftarkan.', 'Aktif', '2026-10-01 15:52:34', '2026-12-04 11:49:10');
-
 -- --------------------------------------------------------
 
 --
@@ -183,13 +152,6 @@ CREATE TABLE `password_otp` (
   `expired_at` datetime NOT NULL,
   `status` enum('Pending','Expired','Used') NOT NULL DEFAULT 'Pending'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
---
--- Dumping data for table `password_otp`
---
-
-INSERT INTO `password_otp` (`id_otp`, `id_pengguna`, `otp`, `expired_at`, `status`) VALUES
-(12, 1, '754396', '2026-10-02 15:24:19', 'Used');
 
 -- --------------------------------------------------------
 
@@ -232,8 +194,7 @@ CREATE TABLE `pengguna` (
 --
 
 INSERT INTO `pengguna` (`id_pengguna`, `id_staf`, `nama`, `jawatan`, `emel`, `kata_laluan`, `gambar`, `id_jabatan`, `peranan`, `status`, `tarikh_dicipta`) VALUES
-(1, 'superadmin', 'Super Admin ICT', 'Pegawai Teknologi Maklumat', 'ict@mpm.gov.my', '$2y$10$ndI0mU4EIWEf1IWgmG42QuEL6xNBpYAvmeAD8Fb5UnvXkafSPjcQe', NULL, 10, 'Super Admin', 'Aktif', '2026-11-16 02:22:00'),
-(2, '40016', 'Nurul Aqilah Khairuni', 'Penolong Pegawai Pelesenan', 'aihara_rkz@gmail.com', '$2y$10$WSG2I51cgt/8.wy.ImWL6.5UVh2OW/lqalRsLG4Q8taALybdnnj/K', NULL, 16, 'Admin', 'Aktif', '2026-11-16 02:22:00');
+(1, 'superadmin', 'Super Admin ICT', 'Pegawai Teknologi Maklumat', 'ict@mpm.gov.my', '$2y$10$ndI0mU4EIWEf1IWgmG42QuEL6xNBpYAvmeAD8Fb5UnvXkafSPjcQe', NULL, 10, 'Super Admin', 'Aktif', '2026-11-16 02:22:00');
 
 -- --------------------------------------------------------
 
@@ -259,13 +220,6 @@ CREATE TABLE `peniaga` (
   `status_akaun` varchar(30) DEFAULT 'Aktif',
   `tarikh_dicipta` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
---
--- Dumping data for table `peniaga`
---
-
-INSERT INTO `peniaga` (`id_peniaga`, `username`, `password`, `nama`, `no_kp`, `no_tel`, `email`, `alamat`, `gambar_pemohon`, `google_picture`, `google_id`, `mohon_padam`, `tarikh_mohon_padam`, `sebab_padam`, `status_akaun`, `tarikh_dicipta`) VALUES
-(2, 'aihara_rkz', '$2y$10$C6Ur6/KWL.Nf6ysgmN8cY.GY.siy9kd6UM8iWJkInHtab.VDt99t.', 'Nurul Aqilah Khairuni', '031016101896', '0143180919', 'aqilahkz2003@gmail.com', 'Bukit Gambir, Johor', '../uploads/permohonan/aihara_rkz/gambar_pemohon_1796356559_ecc184ea.jpg', 'https://lh3.googleusercontent.com/a/ACg8ocII5c4XNRqN-6e04wU1wUHam03a0jvBjfOM_7l5gN5zvDnkt_5lYg=s96-c', '110599123106049882781', 0, NULL, NULL, 'Aktif', '2026-12-04 03:43:37');
 
 -- --------------------------------------------------------
 
@@ -323,15 +277,12 @@ CREATE TABLE `permohonan_bazar` (
   `no_resit_pelbagai` varchar(100) DEFAULT NULL,
   `status_kehadiran_undi` varchar(30) NOT NULL DEFAULT 'Belum Disahkan',
   `status_gantian` varchar(30) NOT NULL DEFAULT 'Tiada',
-  `tarikh_dipilih_gantian` datetime DEFAULT NULL
+  `tarikh_dipilih_gantian` datetime DEFAULT NULL,
+  `status_jual_semula` varchar(40) NOT NULL DEFAULT 'Tersedia',
+  `pembeli_jual_semula` varchar(255) DEFAULT NULL,
+  `no_resit_jual_semula` varchar(100) DEFAULT NULL,
+  `tarikh_jual_semula` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
---
--- Dumping data for table `permohonan_bazar`
---
-
-INSERT INTO `permohonan_bazar` (`id`, `no_rujukan`, `gmail`, `username`, `ssm_pdf`, `buku_suntikan_tifoid_pdf`, `sijil_pengendali_makanan_pdf`, `nama_penuh`, `no_kp`, `no_kp_pdf`, `gambar_pemohon`, `alamat`, `no_telefon`, `tifoid_status`, `tarikh_suntikan`, `sijil_pengendali_makanan_status`, `ssm_muar_status`, `lokasi_bazar`, `pilihan_petak`, `kategori_jualan`, `jenis_kategori_jualan`, `pengakuan`, `status`, `created_at`, `tarikh_kemaskini`, `tarikh_semakan`, `disemak_oleh`, `catatan_kemaskini`, `email_content`, `sebab_ditolak`, `lokasi_id`, `petak_ditolak_deduct`, `tahun_bazar`, `mohon_buka_kemaskini`, `status_buka_kemaskini`, `sebab_mohon_kemaskini`, `staf_mohon_kemaskini`, `tarikh_mohon_kemaskini`, `diluluskan_oleh_superadmin`, `tarikh_lulus_kemaskini`, `tarikh_tamat_kemaskini`, `catatan_superadmin`, `maklumat_dikunci`, `emel_pengundian_dihantar`, `no_undi`, `tarikh_no_undi`, `no_resit_pelbagai`, `status_kehadiran_undi`, `status_gantian`, `tarikh_dipilih_gantian`) VALUES
-(6, '#MPM-2027-00001', 'aqilahkz2003@gmail.com', 'Nurul Aqilah Khairuni', '../uploads/permohonan/20261204_115728_6b123a2878bfd_SIGNED_AI230165_INDUSTRIAL_TRAINING_REPORT_BIT_40112.pdf', '../uploads/permohonan/20261204_115728_6b123a2879b0f__AI230165__PSM_FULL_REPORT.pdf', '../uploads/permohonan/20261204_115728_6b123a287a3a3__AI230165__PSM_FULL_REPORT.pdf', 'Nurul Aqilah Khairuni', '031016101896', '../uploads/permohonan/20261204_115728_6b123a287815b_KPI_MYSTEP.pdf', '../uploads/permohonan/aihara_rkz/gambar_pemohon_1796356559_ecc184ea.jpg', 'Bukit Gambir, Johor', '0143180919', 'Ada', '2026-12-01', 'Ada', 'Ada', 'Pekan Baru Parit Yusof', 'Berbakar', 'Makanan Berbakar', 'Satay', 1, 'Menunggu Semakan', '2026-12-04 03:57:28', NULL, NULL, NULL, NULL, NULL, NULL, 4, 0, '2027', 0, 'Tiada', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL, 'Belum Disahkan', 'Tiada', NULL);
 
 -- --------------------------------------------------------
 
@@ -350,45 +301,6 @@ CREATE TABLE `petak_tahunan` (
   `created_at` timestamp NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
---
--- Dumping data for table `petak_tahunan`
---
-
-INSERT INTO `petak_tahunan` (`id`, `lokasi_id`, `tahun`, `jumlah_petak`, `kuota_1petak`, `kuota_2petak`, `kuota_berbakar`, `created_at`, `updated_at`) VALUES
-(36, 12, '2026', 23, 0, 0, 0, '2026-10-05 01:33:23', '2026-10-05 01:36:26'),
-(38, 1, '2026', 168, 0, 0, 0, '2026-10-05 01:33:33', '2026-10-05 01:33:33'),
-(39, 10, '2026', 20, 0, 0, 0, '2026-10-05 01:33:44', '2026-10-05 01:33:44'),
-(41, 6, '2026', 112, 0, 0, 0, '2026-10-05 01:34:06', '2026-10-05 01:34:06'),
-(42, 8, '2026', 24, 0, 0, 0, '2026-10-05 01:34:17', '2026-10-05 01:34:17'),
-(43, 5, '2026', 40, 0, 0, 0, '2026-10-05 01:34:27', '2026-10-05 01:34:27'),
-(44, 4, '2026', 63, 0, 0, 0, '2026-10-05 01:34:35', '2026-10-05 01:34:35'),
-(45, 3, '2026', 131, 0, 0, 0, '2026-10-05 01:34:43', '2026-10-05 01:34:43'),
-(46, 11, '2026', 22, 0, 0, 0, '2026-10-05 01:34:56', '2026-10-05 01:34:56'),
-(47, 13, '2026', 38, 0, 0, 0, '2026-10-05 01:35:05', '2026-10-05 01:35:05'),
-(48, 9, '2026', 24, 0, 0, 0, '2026-10-05 01:35:14', '2026-10-05 01:35:14'),
-(51, 12, '2027', 24, 20, 0, 4, '2026-10-05 02:34:20', '2026-12-04 03:50:05'),
-(53, 1, '2027', 168, 65, 45, 13, '2026-10-05 02:34:20', '2026-12-04 03:50:39'),
-(54, 10, '2027', 20, 16, 0, 4, '2026-10-05 02:34:20', '2026-12-04 03:51:02'),
-(56, 6, '2027', 112, 48, 25, 14, '2026-10-05 02:34:20', '2026-12-04 03:53:52'),
-(57, 8, '2027', 24, 20, 0, 4, '2026-10-05 02:34:20', '2026-12-04 03:54:08'),
-(58, 5, '2027', 40, 35, 0, 5, '2026-10-05 02:34:20', '2026-12-04 03:51:49'),
-(59, 4, '2027', 63, 53, 0, 10, '2026-10-05 02:34:20', '2026-12-04 03:51:34'),
-(60, 3, '2027', 131, 116, 0, 15, '2026-10-05 02:34:20', '2026-12-04 03:52:11'),
-(61, 11, '2027', 22, 18, 0, 4, '2026-10-05 02:34:20', '2026-12-04 03:52:34'),
-(62, 13, '2027', 38, 31, 0, 7, '2026-10-05 02:34:20', '2026-12-04 03:52:54'),
-(63, 9, '2027', 24, 20, 0, 4, '2026-10-05 02:34:20', '2026-12-04 03:53:13'),
-(68, 1, '2028', 168, 0, 0, 0, '2026-10-05 02:58:30', '2026-10-05 02:58:30'),
-(70, 3, '2028', 131, 0, 0, 0, '2026-10-05 02:58:30', '2026-10-05 02:58:30'),
-(71, 4, '2028', 63, 0, 0, 0, '2026-10-05 02:58:30', '2026-10-05 02:58:30'),
-(72, 5, '2028', 40, 0, 0, 0, '2026-10-05 02:58:30', '2026-10-05 02:58:30'),
-(73, 6, '2028', 112, 0, 0, 0, '2026-10-05 02:58:30', '2026-10-05 02:58:30'),
-(75, 8, '2028', 24, 0, 0, 0, '2026-10-05 02:58:30', '2026-10-05 02:58:30'),
-(76, 9, '2028', 24, 0, 0, 0, '2026-10-05 02:58:30', '2026-10-05 02:58:30'),
-(77, 10, '2028', 20, 0, 0, 0, '2026-10-05 02:58:30', '2026-10-05 02:58:30'),
-(78, 11, '2028', 22, 0, 0, 0, '2026-10-05 02:58:30', '2026-10-05 02:58:30'),
-(79, 12, '2028', 23, 0, 0, 0, '2026-10-05 02:58:30', '2026-10-05 02:58:30'),
-(80, 13, '2028', 38, 0, 0, 0, '2026-10-05 02:58:30', '2026-10-05 02:58:30');
 
 -- --------------------------------------------------------
 
@@ -447,13 +359,6 @@ CREATE TABLE `tetapan_permohonan` (
   `catatan` varchar(255) DEFAULT NULL,
   `tarikh_dikemaskini` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
---
--- Dumping data for table `tetapan_permohonan`
---
-
-INSERT INTO `tetapan_permohonan` (`id`, `tahun`, `tarikh_mula`, `masa_mula`, `tarikh_tutup`, `masa_tutup`, `status`, `catatan`, `tarikh_dikemaskini`) VALUES
-(1, '2027', '2026-12-01', '08:00:00', '2026-12-13', '17:00:00', 'Aktif', 'Permohonan Bazar Ramadan 2027', '2026-12-04 03:49:10');
 
 --
 -- Indexes for dumped tables
@@ -571,7 +476,7 @@ ALTER TABLE `tetapan_permohonan`
 -- AUTO_INCREMENT for table `audit_log`
 --
 ALTER TABLE `audit_log`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=11;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `jabatan`
@@ -583,7 +488,7 @@ ALTER TABLE `jabatan`
 -- AUTO_INCREMENT for table `login_attempts`
 --
 ALTER TABLE `login_attempts`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `lokasi_bazar`
@@ -595,13 +500,13 @@ ALTER TABLE `lokasi_bazar`
 -- AUTO_INCREMENT for table `maklumat`
 --
 ALTER TABLE `maklumat`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `password_otp`
 --
 ALTER TABLE `password_otp`
-  MODIFY `id_otp` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=13;
+  MODIFY `id_otp` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `password_resets`
@@ -613,25 +518,25 @@ ALTER TABLE `password_resets`
 -- AUTO_INCREMENT for table `pengguna`
 --
 ALTER TABLE `pengguna`
-  MODIFY `id_pengguna` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+  MODIFY `id_pengguna` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 
 --
 -- AUTO_INCREMENT for table `peniaga`
 --
 ALTER TABLE `peniaga`
-  MODIFY `id_peniaga` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+  MODIFY `id_peniaga` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `permohonan_bazar`
 --
 ALTER TABLE `permohonan_bazar`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=10;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `petak_tahunan`
 --
 ALTER TABLE `petak_tahunan`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=93;
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `tetapan_pengundian`
@@ -643,7 +548,7 @@ ALTER TABLE `tetapan_pengundian`
 -- AUTO_INCREMENT for table `tetapan_permohonan`
 --
 ALTER TABLE `tetapan_permohonan`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- Constraints for dumped tables

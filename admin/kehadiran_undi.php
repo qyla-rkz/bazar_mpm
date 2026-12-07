@@ -95,14 +95,62 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             if ($pId <= 0) {
                 $errorMsg = "ID permohonan tidak sah.";
             } else {
-                $upd = $conn->prepare("UPDATE permohonan_bazar SET no_resit_pelbagai = ? WHERE id = ?");
-                if ($upd) {
-                    $upd->bind_param("si", $noResitInput, $pId);
-                    if ($upd->execute()) {
-                        logAuditActivity($conn, 'KEMASKINI_NO_RESIT', "No. Resit Pelbagai dikemas kini kepada {$noResitInput}", $pId);
-                        $successMsg = "No. Resit Pelbagai bagi permohonan " . formatNoRujukan($pId) . " berjaya dikemas kini.";
+                $chkJ = $conn->prepare("SELECT status_kehadiran_undi, status_jual_semula FROM permohonan_bazar WHERE id = ? LIMIT 1");
+                $chkJ->bind_param("i", $pId);
+                $chkJ->execute();
+                $rowJ = $chkJ->get_result()->fetch_assoc();
+                $chkJ->close();
+
+                if (!$rowJ) {
+                    $errorMsg = "Permohonan peniaga tidak dijumpai.";
+                } elseif (($rowJ['status_jual_semula'] ?? 'Tersedia') === 'Telah Dijual Semula') {
+                    $errorMsg = "Petak bagi permohonan ini telah pun direkodkan sebagai Telah Dijual Semula. Sila batalkan rekod jualan semula terlebih dahulu jika ingin mengubah No. Resit Pelbagai peniaga asal.";
+                } else {
+                    if ($noResitInput !== '') {
+                        $upd = $conn->prepare("UPDATE permohonan_bazar SET no_resit_pelbagai = ?, status_kehadiran_undi = CASE WHEN status_kehadiran_undi = 'Belum Disahkan' THEN 'Hadir' ELSE status_kehadiran_undi END WHERE id = ?");
+                        $upd->bind_param("si", $noResitInput, $pId);
+                    } else {
+                        $upd = $conn->prepare("UPDATE permohonan_bazar SET no_resit_pelbagai = NULL WHERE id = ?");
+                        $upd->bind_param("i", $pId);
+                    }
+                    if ($upd && $upd->execute()) {
+                        logAuditActivity($conn, 'KEMASKINI_NO_RESIT', "No. Resit Pelbagai dikemas kini kepada " . ($noResitInput !== '' ? $noResitInput : '(Kosong)'), $pId);
+                        if ($noResitInput !== '') {
+                            $successMsg = "No. Resit Pelbagai bagi permohonan " . formatNoRujukan($pId) . " berjaya disimpan (" . htmlspecialchars($noResitInput) . ").";
+                        } else {
+                            $successMsg = "No. Resit Pelbagai bagi permohonan " . formatNoRujukan($pId) . " telah dikosongkan. Jika peniaga hadir tanpa resit, petak akan disenaraikan dalam bahagian Petak Dijual Semula.";
+                        }
                     } else {
                         $errorMsg = "Gagal menyimpan nombor resit pelbagai.";
+                    }
+                    if ($upd) $upd->close();
+                }
+            }
+        } elseif ($action === 'tanda_hadir') {
+            $pId = (int)($_POST['permohonan_id'] ?? 0);
+            if ($pId <= 0) {
+                $errorMsg = "ID permohonan tidak sah.";
+            } else {
+                $chk = $conn->prepare("SELECT id, nama_penuh, no_resit_pelbagai FROM permohonan_bazar WHERE id = ? LIMIT 1");
+                $chk->bind_param("i", $pId);
+                $chk->execute();
+                $cRow = $chk->get_result()->fetch_assoc();
+                $chk->close();
+
+                if (!$cRow) {
+                    $errorMsg = "Permohonan peniaga tidak dijumpai.";
+                } else {
+                    $upd = $conn->prepare("UPDATE permohonan_bazar SET status_kehadiran_undi = 'Hadir' WHERE id = ? LIMIT 1");
+                    $upd->bind_param("i", $pId);
+                    if ($upd->execute()) {
+                        logAuditActivity($conn, 'TANDA_HADIR_UNDI', "Menanda peniaga Hadir pengundian: " . ($cRow['nama_penuh'] ?? ''), $pId);
+                        if (trim((string)($cRow['no_resit_pelbagai'] ?? '')) === '') {
+                            $successMsg = "Peniaga " . htmlspecialchars($cRow['nama_penuh']) . " ditandakan Hadir. Oleh kerana No. Resit Pelbagai tidak diisi, peniaga dikira tidak berminat dan petak dimasukkan ke bahagian Petak Dijual Semula.";
+                        } else {
+                            $successMsg = "Peniaga " . htmlspecialchars($cRow['nama_penuh']) . " telah disahkan Hadir.";
+                        }
+                    } else {
+                        $errorMsg = "Gagal mengemas kini status kehadiran.";
                     }
                     $upd->close();
                 }
@@ -168,7 +216,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $upd->bind_param("i", $pId);
                     if ($upd->execute()) {
                         logAuditActivity($conn, 'TANDA_TIDAK_HADIR_UNDI', "Menanda peniaga Tidak Hadir pengundian: " . ($cRow['nama_penuh'] ?? '') . " (" . ($cRow['lokasi_bazar'] ?? '') . ")", $pId);
-                        $successMsg = "Peniaga " . htmlspecialchars($cRow['nama_penuh']) . " telah ditandakan Tidak Hadir.";
+                        $successMsg = "Peniaga " . htmlspecialchars($cRow['nama_penuh']) . " telah ditandakan Tidak Hadir dan petak telah dimasukkan ke bahagian Petak Dijual Semula.";
                     } else {
                         $errorMsg = "Gagal mengemas kini status kehadiran.";
                     }
@@ -180,7 +228,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             if ($pId <= 0) {
                 $errorMsg = "ID permohonan tidak sah.";
             } else {
-                $chk = $conn->prepare("SELECT id, nama_penuh, lokasi_id, lokasi_bazar, pilihan_petak, tahun_bazar FROM permohonan_bazar WHERE id = ? LIMIT 1");
+                $chk = $conn->prepare("SELECT id, nama_penuh, lokasi_id, lokasi_bazar, pilihan_petak, tahun_bazar, status_jual_semula FROM permohonan_bazar WHERE id = ? LIMIT 1");
                 $chk->bind_param("i", $pId);
                 $chk->execute();
                 $cRow = $chk->get_result()->fetch_assoc();
@@ -188,6 +236,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
                 if (!$cRow) {
                     $errorMsg = "Permohonan peniaga tidak dijumpai.";
+                } elseif (($cRow['status_jual_semula'] ?? 'Tersedia') === 'Telah Dijual Semula') {
+                    $errorMsg = "Tidak dapat membatalkan status Tidak Hadir kerana petak ini telah pun direkodkan sebagai Telah Dijual Semula.";
                 } else {
                     $qCheck = getQuotaEligibilityData($conn, (string)($cRow['tahun_bazar'] ?? date('Y')));
                     $lid = (int)($cRow['lokasi_id'] ?? 0);
@@ -232,24 +282,37 @@ $quotaUndianData = getQuotaEligibilityData($conn, $tahunSemasa);
 
 // Kira statistik keseluruhan tahun ini
 $statDiluluskan = 0;
-$statSudahUndi = 0;
+$statSahBayar = 0;
 $statTidakHadirTotal = 0;
+$statTidakBerminatTotal = 0;
+$statDijualSemulaTotal = 0;
+$statDijualSemulaPetak = 0;
 $statSimpananTotal = 0;
 $statSlotGantianTotal = 0;
 foreach ($quotaUndianData['location_summary'] as $lSum) {
     $statSlotGantianTotal += (int)($lSum['slot_gantian_tersedia'] ?? 0);
 }
-$sAllRes = $conn->query("SELECT id, no_undi, status_kehadiran_undi FROM permohonan_bazar WHERE status = 'Diluluskan' AND tahun_bazar = '{$tahunSemasa}' ORDER BY created_at ASC, id ASC");
+$sAllRes = $conn->query("SELECT id, pilihan_petak, no_undi, no_resit_pelbagai, status_kehadiran_undi FROM permohonan_bazar WHERE status = 'Diluluskan' AND tahun_bazar = '{$tahunSemasa}' ORDER BY created_at ASC, id ASC");
 if ($sAllRes) {
     while ($sRow = $sAllRes->fetch_assoc()) {
         $qS = $quotaUndianData['by_id'][(int)$sRow['id']] ?? null;
+        $petakRow = (strpos((string)($sRow['pilihan_petak'] ?? ''), '2') !== false) ? 2 : 1;
+        $hasResitRow = trim((string)($sRow['no_resit_pelbagai'] ?? '')) !== '';
+        $isHadirRow = !empty($sRow['no_undi']) || (($sRow['status_kehadiran_undi'] ?? '') === 'Hadir');
+
         if (!empty($qS['is_layak'])) {
             $statDiluluskan++;
-            if (!empty($sRow['no_undi']) || ($sRow['status_kehadiran_undi'] ?? '') === 'Hadir') {
-                $statSudahUndi++;
+            if ($isHadirRow && $hasResitRow) {
+                $statSahBayar++;
+            } elseif ($isHadirRow && !$hasResitRow) {
+                $statTidakBerminatTotal++;
+                $statDijualSemulaTotal++;
+                $statDijualSemulaPetak += $petakRow;
             }
         } elseif (!empty($qS['is_tidak_hadir'])) {
             $statTidakHadirTotal++;
+            $statDijualSemulaTotal++;
+            $statDijualSemulaPetak += $petakRow;
         } elseif (!empty($qS['is_simpanan'])) {
             $statSimpananTotal++;
         }
@@ -262,7 +325,7 @@ $lokasiPilihan = trim($_GET['lokasi_filter'] ?? ($_GET['lokasi'] ?? ''));
 $jenisPetakPilihan = trim($_GET['jenis_petak_filter'] ?? ($_GET['jenis_petak'] ?? ''));
 $kategoriPilihan = trim($_GET['kategori_filter'] ?? ($_GET['kategori'] ?? ''));
 $undiTab = trim($_GET['undi_tab'] ?? 'layak');
-if (!in_array($undiTab, ['layak', 'simpanan', 'tidak_hadir'], true)) {
+if (!in_array($undiTab, ['layak', 'simpanan'], true)) {
     $undiTab = 'layak';
 }
 
@@ -307,8 +370,9 @@ $whereSql = implode(" AND ", $whereClauses);
 $semuaPeniagaLayak = [];
 $semuaPeniagaSimpanan = [];
 $semuaPeniagaTidakHadir = [];
+
 $pRes = $conn->query("
-    SELECT p.id, p.no_rujukan, p.nama_penuh, p.no_kp, p.no_telefon, p.gmail, p.lokasi_id, p.lokasi_bazar, p.pilihan_petak, p.kategori_jualan, p.tahun_bazar, p.emel_pengundian_dihantar, p.no_undi, p.tarikh_no_undi, p.no_resit_pelbagai, p.status_kehadiran_undi, p.status_gantian, p.tarikh_dipilih_gantian, p.created_at, p.tarikh_semakan, p.disemak_oleh, COALESCE(pg.email, p.gmail) AS emel_rasmi
+    SELECT p.id, p.no_rujukan, p.nama_penuh, p.no_kp, p.no_telefon, p.gmail, p.lokasi_id, p.lokasi_bazar, p.pilihan_petak, p.kategori_jualan, p.tahun_bazar, p.emel_pengundian_dihantar, p.no_undi, p.tarikh_no_undi, p.no_resit_pelbagai, p.status_kehadiran_undi, p.status_gantian, p.tarikh_dipilih_gantian, p.status_jual_semula, p.created_at, p.tarikh_semakan, p.disemak_oleh, COALESCE(pg.email, p.gmail) AS emel_rasmi
     FROM permohonan_bazar p
     LEFT JOIN peniaga pg ON pg.username = p.username
     WHERE {$whereSql}
@@ -322,26 +386,24 @@ if ($pRes) {
         $locKeyRow = strtolower(trim((string)($pRow['lokasi_bazar'] ?? '')));
         $pRow['_slot_gantian_lokasi'] = (int)($quotaUndianData['location_summary'][(int)($pRow['lokasi_id'] ?? 0)]['slot_gantian_tersedia'] ?? ($quotaUndianData['location_summary_by_name'][$locKeyRow]['slot_gantian_tersedia'] ?? 0));
 
+        $hasResit = trim((string)($pRow['no_resit_pelbagai'] ?? '')) !== '';
+        $isHadir = !empty($pRow['no_undi']) || (($pRow['status_kehadiran_undi'] ?? '') === 'Hadir');
+        $pRow['_has_resit'] = $hasResit;
+        $pRow['_is_hadir'] = $isHadir;
+        $pRow['_is_tidak_berminat'] = ($isHadir && !$hasResit);
+
         if (!empty($qInfo['is_layak'])) {
             $semuaPeniagaLayak[] = $pRow;
         } elseif (!empty($qInfo['is_simpanan'])) {
             $semuaPeniagaSimpanan[] = $pRow;
-        } elseif (!empty($qInfo['is_tidak_hadir'])) {
-            $semuaPeniagaTidakHadir[] = $pRow;
         }
     }
 }
 
 $totalPeniagaLayak = count($semuaPeniagaLayak);
 $totalPeniagaSimpanan = count($semuaPeniagaSimpanan);
-$totalPeniagaTidakHadir = count($semuaPeniagaTidakHadir);
 
-$activeList = $semuaPeniagaLayak;
-if ($undiTab === 'simpanan') {
-    $activeList = $semuaPeniagaSimpanan;
-} elseif ($undiTab === 'tidak_hadir') {
-    $activeList = $semuaPeniagaTidakHadir;
-}
+$activeList = ($undiTab === 'simpanan') ? $semuaPeniagaSimpanan : $semuaPeniagaLayak;
 $totalActiveList = count($activeList);
 
 $pageNumber = isset($_GET['p']) ? max(1, (int)$_GET['p']) : 1;
@@ -592,7 +654,7 @@ $printUrl = $printPrefix . "cetak_kehadiran_taklimat.php?tahun=" . urlencode($ta
     <?php endif; ?>
 
     <!-- STATS CARDS -->
-    <div class="stat-grid">
+    <div class="stat-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));">
         <div class="stat-card-box">
             <div class="stat-card-icon" style="background:#ecfdf5; color:#059669;">
                 <i class="bi bi-check2-circle"></i>
@@ -605,11 +667,11 @@ $printUrl = $printPrefix . "cetak_kehadiran_taklimat.php?tahun=" . urlencode($ta
 
         <div class="stat-card-box">
             <div class="stat-card-icon" style="background:#eff6ff; color:#2563eb;">
-                <i class="bi bi-ticket-perforated"></i>
+                <i class="bi bi-receipt-cutoff"></i>
             </div>
             <div class="stat-card-info">
-                <h4><?= $statSudahUndi ?> / <?= $statDiluluskan ?></h4>
-                <span>Hadir &amp; Direkod No. Undi</span>
+                <h4><?= $statSahBayar ?> / <?= $statDiluluskan ?></h4>
+                <span>Hadir &amp; Ada No. Resit (Sah)</span>
             </div>
         </div>
 
@@ -629,7 +691,7 @@ $printUrl = $printPrefix . "cetak_kehadiran_taklimat.php?tahun=" . urlencode($ta
             </div>
             <div class="stat-card-info">
                 <h4><?= $statSimpananTotal ?></h4>
-                <span>Senarai Simpanan (Slot Kosong: <?= $statSlotGantianTotal ?>)</span>
+                <span>Senarai Simpanan</span>
             </div>
         </div>
     </div>
@@ -744,7 +806,7 @@ $printUrl = $printPrefix . "cetak_kehadiran_taklimat.php?tahun=" . urlencode($ta
             </form>
         </div>
 
-        <!-- SUB-TABS: LAYAK UNDI | SENARAI SIMPANAN | TIDAK HADIR -->
+        <!-- SUB-TABS: LAYAK UNDI | SENARAI SIMPANAN -->
         <div class="px-3 pt-3 pb-2 bg-white border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <a href="dashboard.php?page=kehadiran_undi<?= $filterQueryBase ?>&undi_tab=layak" class="btn btn-sm fw-bold <?= $undiTab === 'layak' ? 'btn-success' : 'btn-outline-secondary' ?>" style="border-radius: 999px; padding: 6px 14px;">
@@ -754,10 +816,6 @@ $printUrl = $printPrefix . "cetak_kehadiran_taklimat.php?tahun=" . urlencode($ta
                 <a href="dashboard.php?page=kehadiran_undi<?= $filterQueryBase ?>&undi_tab=simpanan" class="btn btn-sm fw-bold <?= $undiTab === 'simpanan' ? 'btn-warning text-dark' : 'btn-outline-secondary' ?>" style="border-radius: 999px; padding: 6px 14px;">
                     <i class="bi bi-person-plus-fill me-1"></i> Senarai Simpanan (Lulus - Luar Kuota)
                     <span class="badge <?= $undiTab === 'simpanan' ? 'bg-dark text-white' : 'bg-light text-dark border' ?> ms-1"><?= $totalPeniagaSimpanan ?></span>
-                </a>
-                <a href="dashboard.php?page=kehadiran_undi<?= $filterQueryBase ?>&undi_tab=tidak_hadir" class="btn btn-sm fw-bold <?= $undiTab === 'tidak_hadir' ? 'btn-danger' : 'btn-outline-secondary' ?>" style="border-radius: 999px; padding: 6px 14px;">
-                    <i class="bi bi-person-x-fill me-1"></i> Tidak Hadir
-                    <span class="badge <?= $undiTab === 'tidak_hadir' ? 'bg-white text-danger' : 'bg-light text-dark border' ?> ms-1"><?= $totalPeniagaTidakHadir ?></span>
                 </a>
             </div>
         </div>
@@ -777,20 +835,6 @@ $printUrl = $printPrefix . "cetak_kehadiran_taklimat.php?tahun=" . urlencode($ta
                                 <th>Kategori Jualan</th>
                                 <th>Tarikh &amp; Masa Permohonan (24J)</th>
                             </tr>
-                        <?php elseif ($undiTab === 'tidak_hadir'): ?>
-                            <tr>
-                                <th style="width: 50px;">Bil</th>
-                                <th>No. Rujukan</th>
-                                <th>Nama Peniaga</th>
-                                <th>No. Tel &amp; Kad Pengenalan</th>
-                                <th>E-mel</th>
-                                <th>Lokasi Bazar</th>
-                                <th>Jenis Petak</th>
-                                <th>Kategori Jualan</th>
-                                <th>Tarikh &amp; Masa Permohonan (24J)</th>
-                                <th class="text-center">Status Kehadiran</th>
-                                <th class="text-center" style="min-width: 150px;">Tindakan</th>
-                            </tr>
                         <?php else: ?>
                             <tr>
                                 <th style="width: 50px;">Bil</th>
@@ -806,18 +850,16 @@ $printUrl = $printPrefix . "cetak_kehadiran_taklimat.php?tahun=" . urlencode($ta
                                 <th class="text-center">Status Notifikasi</th>
                                 <th class="text-center" style="min-width: 145px;">No. Resit Pelbagai</th>
                                 <th class="text-center" style="min-width: 155px;">No. Undi Petak</th>
-                                <th class="text-center" style="min-width: 115px;">Kehadiran</th>
+                                <th class="text-center" style="min-width: 165px;">Kehadiran</th>
                             </tr>
                         <?php endif; ?>
                     </thead>
                     <tbody>
                         <?php if (empty($peniagaPaparan)): ?>
                             <tr>
-                                <td colspan="<?= $undiTab === 'layak' ? 14 : ($undiTab === 'tidak_hadir' ? 11 : 8) ?>" class="text-center py-4 text-muted">
+                                <td colspan="<?= $undiTab === 'layak' ? 14 : 8 ?>" class="text-center py-4 text-muted">
                                     <?php if ($undiTab === 'simpanan'): ?>
                                         Tiada peniaga dalam Senarai Simpanan (Lulus - Luar Kuota) bagi tapisan ini.
-                                    <?php elseif ($undiTab === 'tidak_hadir'): ?>
-                                        Tiada rekod peniaga Tidak Hadir bagi tapisan ini.
                                     <?php else: ?>
                                         Tiada peniaga yang layak bagi tapisan ini (Tahun <?= htmlspecialchars($tahunSemasa) ?><?= !empty($lokasiPilihan) ? ' | Tempat: ' . htmlspecialchars($lokasiPilihan) : '' ?><?= !empty($jenisPetakPilihan) ? ' | Petak: ' . htmlspecialchars($jenisPetakPilihan) : '' ?><?= !empty($kategoriPilihan) ? ' | Kategori: ' . htmlspecialchars($kategoriPilihan) : '' ?>).
                                     <?php endif; ?>
@@ -869,56 +911,6 @@ $printUrl = $printPrefix . "cetak_kehadiran_taklimat.php?tahun=" . urlencode($ta
                                         <?php else: ?>
                                             <span class="text-muted">-</span>
                                         <?php endif; ?>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        <?php elseif ($undiTab === 'tidak_hadir'): ?>
-                            <?php foreach ($peniagaPaparan as $idx => $p): ?>
-                                <?php $refFormatted = formatNoRujukan($p); ?>
-                                <tr style="background: #fffafb;">
-                                    <td><?= $offset + $idx + 1 ?></td>
-                                    <td class="fw-bold text-danger font-monospace"><?= $refFormatted ?></td>
-                                    <td class="fw-bold text-dark">
-                                        <?= htmlspecialchars($p['nama_penuh']) ?>
-                                        <?php if (!empty($p['_quota']['is_gantian'])): ?>
-                                            <div><span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 10px;">Gantian</span></div>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td>
-                                        <div><i class="bi bi-telephone"></i> <?= htmlspecialchars($p['no_telefon'] ?: '-') ?></div>
-                                        <small class="text-muted"><?= htmlspecialchars($p['no_kp'] ?: '-') ?></small>
-                                    </td>
-                                    <td><?= htmlspecialchars($p['emel_rasmi']) ?></td>
-                                    <td><?= htmlspecialchars($p['lokasi_bazar']) ?></td>
-                                    <td>
-                                        <span class="badge bg-light text-dark border fw-bold px-2 py-1" style="font-size: 11px;">
-                                            <?= htmlspecialchars($p['pilihan_petak'] ?: '1 Petak') ?>
-                                        </span>
-                                    </td>
-                                    <td><?= htmlspecialchars($p['kategori_jualan']) ?></td>
-                                    <td>
-                                        <?php if (!empty($p['created_at']) && $p['created_at'] !== '0000-00-00 00:00:00'): ?>
-                                            <?php $tMohon = strtotime($p['created_at']); ?>
-                                            <div class="fw-bold text-dark font-monospace" style="font-size: 11.5px;"><?= date('d/m/Y', $tMohon) ?></div>
-                                            <div class="small text-muted font-monospace" style="font-size: 11px;"><i class="bi bi-clock me-1 text-primary"></i><?= date('H:i:s', $tMohon) ?></div>
-                                        <?php else: ?>
-                                            <span class="text-muted">-</span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td class="text-center">
-                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 fw-bold" style="font-size: 11px;">
-                                            <i class="bi bi-person-x-fill me-1"></i> Tidak Hadir
-                                        </span>
-                                    </td>
-                                    <td class="text-center">
-                                        <form method="POST" action="dashboard.php?page=kehadiran_undi<?= $filterQuery ?>&p=<?= $pageNumber ?>" class="d-inline m-0" onsubmit="return confirm('Batalkan status Tidak Hadir bagi <?= addslashes(htmlspecialchars($p['nama_penuh'])) ?> dan pulihkan semula ke Senarai Layak Undi?');">
-                                            <?= csrfField() ?>
-                                            <input type="hidden" name="action" value="batal_tidak_hadir">
-                                            <input type="hidden" name="permohonan_id" value="<?= (int)$p['id'] ?>">
-                                            <button type="submit" class="btn btn-sm btn-outline-secondary fw-semibold px-2 py-1" style="font-size: 11.5px;">
-                                                <i class="bi bi-arrow-counterclockwise me-1"></i> Batal Tidak Hadir
-                                            </button>
-                                        </form>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -998,7 +990,7 @@ $printUrl = $printPrefix . "cetak_kehadiran_taklimat.php?tahun=" . urlencode($ta
                                                 <?= csrfField() ?>
                                                 <input type="hidden" name="action" value="tetap_no_resit">
                                                 <input type="hidden" name="permohonan_id" value="<?= (int)$p['id'] ?>">
-                                                <input type="text" name="no_resit_pelbagai" value="<?= htmlspecialchars($p['no_resit_pelbagai']) ?>" class="form-control form-control-sm text-center fw-bold font-monospace" placeholder="Cth: R-01" required style="width: 80px; font-size: 11px; padding: 3px 5px;">
+                                                <input type="text" name="no_resit_pelbagai" value="<?= htmlspecialchars($p['no_resit_pelbagai']) ?>" class="form-control form-control-sm text-center fw-bold font-monospace" placeholder="Cth: R-01" style="width: 80px; font-size: 11px; padding: 3px 5px;">
                                                 <button type="submit" class="btn btn-sm btn-primary px-2 py-1" title="Simpan" style="font-size: 11px;">
                                                     <i class="bi bi-check2"></i>
                                                 </button>
@@ -1041,19 +1033,43 @@ $printUrl = $printPrefix . "cetak_kehadiran_taklimat.php?tahun=" . urlencode($ta
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-center">
-                                        <?php if (!empty($p['no_undi'])): ?>
+                                        <?php
+                                        $isHadirRowLayak = !empty($p['_is_hadir']);
+                                        $hasResitRowLayak = !empty($p['_has_resit']);
+                                        $isSoldRowLayak = (($p['status_jual_semula'] ?? 'Tersedia') === 'Telah Dijual Semula');
+                                        ?>
+                                        <?php if ($isHadirRowLayak && $hasResitRowLayak): ?>
                                             <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fw-bold" style="font-size: 11px;">
-                                                <i class="bi bi-check-circle-fill me-1"></i> Hadir
+                                                <i class="bi bi-check-circle-fill me-1"></i> Hadir (Sah)
                                             </span>
+                                        <?php elseif ($isHadirRowLayak && !$hasResitRowLayak): ?>
+                                            <div class="d-inline-flex flex-column align-items-center gap-1">
+                                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 fw-bold" style="font-size: 11px;">
+                                                    <i class="bi bi-exclamation-triangle-fill me-1"></i> Hadir - Tidak Berminat
+                                                </span>
+                                                <div style="font-size: 10px; color: #7c3aed; font-weight: 600;">
+                                                    <?= $isSoldRowLayak ? 'Telah Dijual Semula' : 'Petak Dijual Semula (Tiada Resit)' ?>
+                                                </div>
+                                            </div>
                                         <?php else: ?>
-                                            <form method="POST" action="dashboard.php?page=kehadiran_undi<?= $filterQuery ?>&p=<?= $pageNumber ?>" class="d-inline m-0" onsubmit="return confirm('Tandakan <?= addslashes(htmlspecialchars($p['nama_penuh'])) ?> sebagai TIDAK HADIR?');">
-                                                <?= csrfField() ?>
-                                                <input type="hidden" name="action" value="tanda_tidak_hadir">
-                                                <input type="hidden" name="permohonan_id" value="<?= (int)$p['id'] ?>">
-                                                <button type="submit" class="btn btn-sm btn-outline-danger fw-semibold px-2 py-1" style="font-size: 11.5px; white-space: nowrap;" title="Tandakan Tidak Hadir">
-                                                    <i class="bi bi-person-x me-1"></i> Tidak Hadir
-                                                </button>
-                                            </form>
+                                            <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-center">
+                                                <form method="POST" action="dashboard.php?page=kehadiran_undi<?= $filterQuery ?>&p=<?= $pageNumber ?>" class="d-inline m-0">
+                                                    <?= csrfField() ?>
+                                                    <input type="hidden" name="action" value="tanda_hadir">
+                                                    <input type="hidden" name="permohonan_id" value="<?= (int)$p['id'] ?>">
+                                                    <button type="submit" class="btn btn-sm btn-outline-success fw-semibold px-2 py-1" style="font-size: 11.5px; white-space: nowrap;" title="Tandakan Hadir (jika tiada No. Resit Pelbagai, dikira tidak berminat & petak dijual semula)">
+                                                        <i class="bi bi-person-check me-1"></i> Hadir
+                                                    </button>
+                                                </form>
+                                                <form method="POST" action="dashboard.php?page=kehadiran_undi<?= $filterQuery ?>&p=<?= $pageNumber ?>" class="d-inline m-0" onsubmit="return confirm('Tandakan <?= addslashes(htmlspecialchars($p['nama_penuh'])) ?> sebagai TIDAK HADIR?\n\nPetak ini akan dimasukkan ke bahagian Petak Dijual Semula.');">
+                                                    <?= csrfField() ?>
+                                                    <input type="hidden" name="action" value="tanda_tidak_hadir">
+                                                    <input type="hidden" name="permohonan_id" value="<?= (int)$p['id'] ?>">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger fw-semibold px-2 py-1" style="font-size: 11.5px; white-space: nowrap;" title="Tandakan Tidak Hadir (petak dijual semula)">
+                                                        <i class="bi bi-person-x me-1"></i> Tidak Hadir
+                                                    </button>
+                                                </form>
+                                            </div>
                                         <?php endif; ?>
                                     </td>
                                 </tr>

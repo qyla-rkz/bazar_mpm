@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 /**
  * MODUL LAPORAN BERPUSAT (Rekod Permohonan & Lokasi/Kekosongan)
  * Sistem Bazar Ramadan MPM
@@ -148,12 +148,14 @@ if ($tab === 'overall') {
         $kuotaTapakOverall = (int)array_sum($quotaDataOverall['location_quotas']);
     }
 
-    // Dapatkan semua pemohon (untuk kiraan statistik tepat Layak vs Tidak Layak)
+    // Dapatkan semua pemohon (untuk kiraan statistik tepat Layak vs Tidak Layak + data Kehadiran & Undi Petak)
     $ovAllSql = "
         SELECT 
-            id, nama_penuh, no_kp, no_telefon, gmail, 
+            id, no_rujukan, nama_penuh, no_kp, no_telefon, gmail, 
             lokasi_id, lokasi_bazar, pilihan_petak, kategori_jualan, jenis_kategori_jualan, 
-            status, created_at, tarikh_semakan, disemak_oleh, sebab_ditolak
+            status, created_at, tarikh_semakan, disemak_oleh, sebab_ditolak,
+            no_resit_pelbagai, no_undi, tarikh_no_undi, status_kehadiran_undi,
+            status_jual_semula, pembeli_jual_semula, no_resit_jual_semula
         FROM permohonan_bazar
         WHERE tahun_bazar = ?
     ";
@@ -2133,7 +2135,7 @@ try {
     <div class="report-nav-wrapper" style="flex-wrap: wrap;">
         <a href="dashboard.php?page=laporan&tab=overall" class="report-nav-link <?= $tab === 'overall' ? 'active' : '' ?>">
             <i class="bi bi-card-checklist"></i>
-            <span>Senarai Keseluruhan (Overall)</span>
+            <span>Senarai Keseluruhan</span>
         </a>
         <a href="dashboard.php?page=laporan&tab=lokasi" class="report-nav-link <?= $tab === 'lokasi' ? 'active' : '' ?>">
             <i class="bi bi-geo-alt"></i>
@@ -2381,6 +2383,11 @@ try {
                                 <th>Tarikh &amp; Masa Pengesahan Staff</th>
                                 <th style="text-align: center;">Status Semakan</th>
                                 <th style="text-align: center;">Kelayakan Tapak</th>
+                                <?php if (!$isSimpananView): ?>
+                                    <th style="text-align: center;">Kehadiran</th>
+                                    <th style="text-align: center;">No. Resit Pelbagai</th>
+                                    <th style="text-align: center;">No. Undi Petak</th>
+                                <?php endif; ?>
                                 <th style="width: 90px; text-align: center;">Tindakan</th>
                             </tr>
                         </thead>
@@ -2422,6 +2429,7 @@ try {
                                     </td>
                                     <td>
                                         <div class="applicant-name"><?= htmlspecialchars($row['nama_penuh'] ?? '-') ?></div>
+                                        <div class="small fw-bold font-monospace" style="color:#0f766e; font-size:11px;"><?= htmlspecialchars(formatNoRujukan($row)) ?></div>
                                         <?php if (!$isSimpananView): ?>
                                             <div class="applicant-email"><i class="bi bi-envelope me-1"></i><?= htmlspecialchars($row['gmail'] ?? '-') ?></div>
                                         <?php endif; ?>
@@ -2500,6 +2508,68 @@ try {
                                             </div>
                                         <?php endif; ?>
                                     </td>
+                                    <?php if (!$isSimpananView): ?>
+                                        <?php
+                                        $kStatusRow = trim((string)($row['status_kehadiran_undi'] ?? 'Belum Disahkan'));
+                                        $noResitRow = trim((string)($row['no_resit_pelbagai'] ?? ''));
+                                        $noUndiRow = trim((string)($row['no_undi'] ?? ''));
+                                        $isHadirRow = ($kStatusRow === 'Hadir' || $noUndiRow !== '');
+                                        $isSoldRow = (($row['status_jual_semula'] ?? 'Tersedia') === 'Telah Dijual Semula');
+                                        ?>
+                                        <td style="text-align: center;">
+                                            <?php if ($kStatusRow === 'Tidak Hadir'): ?>
+                                                <span class="overall-status-pill status-tolak">
+                                                    <i class="bi bi-person-x-fill me-1"></i>Tidak Hadir
+                                                </span>
+                                                <div style="font-size: 10px; color: #7c3aed; margin-top: 2px; font-weight: 600;">
+                                                    <?= $isSoldRow ? 'Dijual Semula: ' . htmlspecialchars($row['pembeli_jual_semula'] ?? '-') : 'Petak Dijual Semula' ?>
+                                                </div>
+                                            <?php elseif ($isHadirRow && $noResitRow !== ''): ?>
+                                                <span class="overall-status-pill status-lulus">
+                                                    <i class="bi bi-check-circle-fill me-1"></i>Hadir (Sah)
+                                                </span>
+                                            <?php elseif ($isHadirRow && $noResitRow === ''): ?>
+                                                <span class="overall-status-pill" style="background:#fef3c7; color:#b45309; border:1px solid #fde68a;">
+                                                    <i class="bi bi-exclamation-triangle-fill me-1"></i>Hadir - Tidak Berminat
+                                                </span>
+                                                <div style="font-size: 10px; color: #7c3aed; margin-top: 2px; font-weight: 600;">
+                                                    <?= $isSoldRow ? 'Dijual Semula: ' . htmlspecialchars($row['pembeli_jual_semula'] ?? '-') : 'Tiada Resit / Dijual Semula' ?>
+                                                </div>
+                                            <?php elseif ($st === 'Diluluskan' && !empty($qInfoO['is_layak'])): ?>
+                                                <span class="text-muted small">Belum Disahkan</span>
+                                            <?php else: ?>
+                                                <span class="text-muted">-</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td style="text-align: center;">
+                                            <?php if ($noResitRow !== ''): ?>
+                                                <span class="badge font-monospace fw-bold px-2 py-1" style="background:#f0fdfa; color:#0d9488; border:1px solid #99f6e4; font-size: 11.5px;">
+                                                    <i class="bi bi-receipt me-1"></i><?= htmlspecialchars($noResitRow) ?>
+                                                </span>
+                                            <?php elseif ($isSoldRow && !empty($row['no_resit_jual_semula'])): ?>
+                                                <span class="badge font-monospace fw-bold px-2 py-1" style="background:#ede9fe; color:#6d28d9; border:1px solid #ddd6fe; font-size: 11px;">
+                                                    <?= htmlspecialchars($row['no_resit_jual_semula']) ?>
+                                                </span>
+                                                <div class="text-muted" style="font-size: 9.5px; margin-top: 2px;">Resit Jualan Semula</div>
+                                            <?php else: ?>
+                                                <span class="text-muted">-</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td style="text-align: center;">
+                                            <?php if ($noUndiRow !== ''): ?>
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle font-monospace fw-bold px-2 py-1" style="font-size: 11.5px;">
+                                                    Petak <?= htmlspecialchars($noUndiRow) ?>
+                                                </span>
+                                                <?php if (!empty($row['tarikh_no_undi']) && $row['tarikh_no_undi'] !== '0000-00-00 00:00:00'): ?>
+                                                    <div class="text-muted" style="font-size: 10px; margin-top: 2px;">
+                                                        <?= date('d/m/Y', strtotime($row['tarikh_no_undi'])) ?>
+                                                    </div>
+                                                <?php endif; ?>
+                                            <?php else: ?>
+                                                <span class="text-muted">-</span>
+                                            <?php endif; ?>
+                                        </td>
+                                    <?php endif; ?>
                                     <td style="text-align: center;">
                                         <a href="laporan_permohonan_detail.php?id=<?= (int)$row['id'] ?>" target="_blank" class="btn-view-app" title="Lihat Butiran Permohonan">
                                             <i class="bi bi-eye"></i> Lihat
@@ -2679,7 +2749,7 @@ try {
 
                 <h3>
                     Butiran Mengikut Lokasi
-                    â€” <?= laporanLokasiEscape($tahunDipilih) ?>
+                    &mdash; <?= laporanLokasiEscape($tahunDipilih) ?>
                 </h3>
 
                 <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">

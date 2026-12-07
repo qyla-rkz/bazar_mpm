@@ -1245,13 +1245,6 @@ $chartTolak = array_values(array_column($yearlyStats, 'tolak'));
                     <?php endif; ?>
                 </a>
 
-                <!-- Laporan -->
-                <a href="dashboard.php?page=laporan"
-                    class="sidebar-link <?= in_array($page, ['laporan', 'laporan_permohonan', 'laporan_lokasi']) ? 'active' : '' ?>">
-                    <i class="bi bi-bar-chart"></i>
-                    <span>Laporan</span>
-                </a>
-
                 <!-- Tetapan Pengundian & Taklimat -->
                 <a href="dashboard.php?page=pengundian"
                     class="sidebar-link <?= $page == 'pengundian' ? 'active' : '' ?>">
@@ -1264,6 +1257,20 @@ $chartTolak = array_values(array_column($yearlyStats, 'tolak'));
                     class="sidebar-link <?= $page == 'kehadiran_undi' ? 'active' : '' ?>">
                     <i class="bi bi-clipboard2-check"></i>
                     <span>Kehadiran &amp; Undi Petak</span>
+                </a>
+
+                <!-- Petak Dijual Semula -->
+                <a href="dashboard.php?page=petak_dijual_semula"
+                    class="sidebar-link <?= $page == 'petak_dijual_semula' ? 'active' : '' ?>">
+                    <i class="bi bi-shop-window"></i>
+                    <span>Petak Dijual Semula</span>
+                </a>
+
+                <!-- Laporan -->
+                <a href="dashboard.php?page=laporan"
+                    class="sidebar-link <?= in_array($page, ['laporan', 'laporan_permohonan', 'laporan_lokasi']) ? 'active' : '' ?>">
+                    <i class="bi bi-bar-chart"></i>
+                    <span>Laporan</span>
                 </a>
 
 
@@ -1325,6 +1332,9 @@ $chartTolak = array_values(array_column($yearlyStats, 'tolak'));
                 } elseif ($page == 'kehadiran_undi') {
 
                     include 'kehadiran_undi.php';
+                } elseif ($page == 'petak_dijual_semula') {
+
+                    include 'petak_dijual_semula.php';
                 } elseif ($page == 'profil') {
 
                     include 'profil.php';

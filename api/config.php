@@ -165,6 +165,23 @@ try {
     if ($chkColRef && $chkColRef->num_rows === 0) {
         $conn->query("ALTER TABLE permohonan_bazar ADD COLUMN no_rujukan VARCHAR(30) NULL AFTER id");
     }
+    // Pastikan lajur jualan semula petak wujud dalam permohonan_bazar
+    $chkColJual = $conn->query("SHOW COLUMNS FROM permohonan_bazar LIKE 'status_jual_semula'");
+    if ($chkColJual && $chkColJual->num_rows === 0) {
+        $conn->query("ALTER TABLE permohonan_bazar ADD COLUMN status_jual_semula VARCHAR(40) NOT NULL DEFAULT 'Tersedia'");
+    }
+    $chkColPembeli = $conn->query("SHOW COLUMNS FROM permohonan_bazar LIKE 'pembeli_jual_semula'");
+    if ($chkColPembeli && $chkColPembeli->num_rows === 0) {
+        $conn->query("ALTER TABLE permohonan_bazar ADD COLUMN pembeli_jual_semula VARCHAR(255) NULL");
+    }
+    $chkColResitJual = $conn->query("SHOW COLUMNS FROM permohonan_bazar LIKE 'no_resit_jual_semula'");
+    if ($chkColResitJual && $chkColResitJual->num_rows === 0) {
+        $conn->query("ALTER TABLE permohonan_bazar ADD COLUMN no_resit_jual_semula VARCHAR(100) NULL");
+    }
+    $chkColTarikhJual = $conn->query("SHOW COLUMNS FROM permohonan_bazar LIKE 'tarikh_jual_semula'");
+    if ($chkColTarikhJual && $chkColTarikhJual->num_rows === 0) {
+        $conn->query("ALTER TABLE permohonan_bazar ADD COLUMN tarikh_jual_semula DATETIME NULL");
+    }
     // Backfill rekod lama yang belum mempunyai no_rujukan (mula 00001 bagi setiap tahun)
     $chkEmptyRef = $conn->query("SELECT id, COALESCE(NULLIF(tahun_bazar, ''), YEAR(created_at), YEAR(CURDATE())) AS thn FROM permohonan_bazar WHERE no_rujukan IS NULL OR no_rujukan = '' ORDER BY thn ASC, created_at ASC, id ASC");
     if ($chkEmptyRef && $chkEmptyRef->num_rows > 0) {

@@ -48,6 +48,7 @@ $isOverallMode = (strtolower($statusParam) === 'overall' || strtolower($statusPa
 $sql = "
     SELECT
         id,
+        no_rujukan,
         nama_penuh,
         no_kp,
         no_telefon,
@@ -61,7 +62,14 @@ $sql = "
         status,
         created_at,
         tarikh_semakan,
-        disemak_oleh
+        disemak_oleh,
+        no_resit_pelbagai,
+        no_undi,
+        tarikh_no_undi,
+        status_kehadiran_undi,
+        status_jual_semula,
+        pembeli_jual_semula,
+        no_resit_jual_semula
     FROM permohonan_bazar
     WHERE 1=1
 ";
@@ -573,6 +581,11 @@ $stmt->close();
                     <th>Tarikh &amp; Masa Pengesahan Staff</th>
                     <th style="width: 90px; text-align: center;">Status</th>
                     <th style="width: 110px; text-align: center;">Kelayakan Tapak</th>
+                    <?php if ($stLower !== 'simpanan'): ?>
+                        <th style="width: 95px; text-align: center;">Kehadiran</th>
+                        <th style="width: 85px; text-align: center;">No. Resit Pelbagai</th>
+                        <th style="width: 80px; text-align: center;">No. Undi Petak</th>
+                    <?php endif; ?>
                 </tr>
             </thead>
             <tbody>
@@ -587,6 +600,7 @@ $stmt->close();
                             <td class="col-bil"><?= $stLower === 'simpanan' ? '#' . (int)($qInfoP['simpanan_rank'] ?? ($idx + 1)) : ($idx + 1) ?></td>
                             <td>
                                 <strong><?= htmlspecialchars($row['nama_penuh'] ?? '-') ?></strong>
+                                <div style="font-size: 9.5px; font-family: monospace; color: #0f766e; font-weight: 600;"><?= htmlspecialchars(formatNoRujukan($row)) ?></div>
                             </td>
                             <td class="col-ic"><?= htmlspecialchars($row['no_kp'] ?? '-') ?></td>
                             <td>
@@ -663,11 +677,46 @@ $stmt->close();
                                     <div style="font-size: 9px; color: #64748b;"><?= htmlspecialchars($qInfoP['sebab'] ?? '') ?></div>
                                 <?php endif; ?>
                             </td>
+                            <?php if ($stLower !== 'simpanan'): ?>
+                                <?php
+                                $kStatusP = trim((string)($row['status_kehadiran_undi'] ?? 'Belum Disahkan'));
+                                $noResitP = trim((string)($row['no_resit_pelbagai'] ?? ''));
+                                $noUndiP = trim((string)($row['no_undi'] ?? ''));
+                                $isHadirP = ($kStatusP === 'Hadir' || $noUndiP !== '');
+                                $isSoldP = (($row['status_jual_semula'] ?? 'Tersedia') === 'Telah Dijual Semula');
+                                ?>
+                                <td style="text-align: center;">
+                                    <?php if ($kStatusP === 'Tidak Hadir'): ?>
+                                        <div style="font-weight:700; color:#b91c1c; font-size:10px;">Tidak Hadir</div>
+                                        <div style="font-size:8.5px; color:#6d28d9;"><?= $isSoldP ? 'Dijual Semula: ' . htmlspecialchars($row['pembeli_jual_semula'] ?? '-') : 'Dijual Semula' ?></div>
+                                    <?php elseif ($isHadirP && $noResitP !== ''): ?>
+                                        <div style="font-weight:700; color:#15803d; font-size:10px;">Hadir (Sah)</div>
+                                    <?php elseif ($isHadirP && $noResitP === ''): ?>
+                                        <div style="font-weight:700; color:#b45309; font-size:10px;">Hadir - Tidak Berminat</div>
+                                        <div style="font-size:8.5px; color:#6d28d9;"><?= $isSoldP ? 'Dijual Semula: ' . htmlspecialchars($row['pembeli_jual_semula'] ?? '-') : 'Tiada Resit / Dijual Semula' ?></div>
+                                    <?php else: ?>
+                                        <span style="color:#64748b;">-</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td style="text-align: center; font-family: monospace; font-weight: 600;">
+                                    <?php if ($noResitP !== ''): ?>
+                                        <?= htmlspecialchars($noResitP) ?>
+                                    <?php elseif ($isSoldP && !empty($row['no_resit_jual_semula'])): ?>
+                                        <div><?= htmlspecialchars($row['no_resit_jual_semula']) ?></div>
+                                        <div style="font-size:8px; color:#6d28d9;">(Jualan Semula)</div>
+                                    <?php else: ?>
+                                        -
+                                    <?php endif; ?>
+                                </td>
+                                <td style="text-align: center; font-family: monospace; font-weight: 700; color: #0f766e;">
+                                    <?= $noUndiP !== '' ? ('Petak ' . htmlspecialchars($noUndiP)) : '-' ?>
+                                </td>
+                            <?php endif; ?>
                         </tr>
                     <?php endforeach; ?>
                 <?php else: ?>
                     <tr>
-                        <td colspan="11" style="text-align: center; padding: 30px; color: #64748b;">
+                        <td colspan="<?= $stLower === 'simpanan' ? 11 : 14 ?>" style="text-align: center; padding: 30px; color: #64748b;">
                             <i class="bi bi-info-circle" style="font-size: 18px; display: block; margin-bottom: 6px;"></i>
                             Tiada rekod permohonan yang sepadan dengan tapisan yang dipilih.
                         </td>
