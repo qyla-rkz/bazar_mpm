@@ -55,11 +55,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         'maintenance_mode' => $dbSettings['maintenance_mode'] ?? '0'
     ];
 
+    try {
+        $stmtT = $pdo->query("SELECT * FROM tetapan_permohonan ORDER BY tahun DESC LIMIT 1");
+        $tarikhPermohonan = $stmtT ? $stmtT->fetch(PDO::FETCH_ASSOC) : null;
+    } catch (Exception $e) {
+        $tarikhPermohonan = null;
+    }
+
     echo json_encode([
         'status' => 'success',
         'message' => 'Berjaya mengambil tetapan sistem.',
         'data' => [
             'settings' => $settings,
+            'tarikh_permohonan' => $tarikhPermohonan,
             'env_vars' => $envVars,
             'raw_env'  => $rawEnv
         ]
@@ -96,7 +104,57 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    // 2. Simpan Terus fail .env
+    // 2. Simpan Kawalan Tarikh & Masa Tutup Permohonan / Kemas Kini
+    if ($action === 'save_tarikh_permohonan') {
+        $tahun = (int)($data['tahun'] ?? date('Y'));
+        $tarikhMula = trim($data['tarikh_mula'] ?? '');
+        $masaMula = trim($data['masa_mula'] ?? '08:00');
+        $tarikhTutup = trim($data['tarikh_tutup'] ?? '');
+        $masaTutup = trim($data['masa_tutup'] ?? '17:00');
+        $status = trim($data['status'] ?? 'Aktif');
+        $catatan = trim($data['catatan'] ?? '');
+
+        if ($tarikhMula === '' || $tarikhTutup === '') {
+            echo json_encode(['status' => 'error', 'message' => 'Sila lengkapkan tarikh buka dan tarikh tutup.']);
+            exit;
+        }
+
+        if (strlen($masaMula) === 5) $masaMula .= ':00';
+        if (strlen($masaTutup) === 5) $masaTutup .= ':00';
+
+        try {
+            $stmt = $pdo->prepare("
+                INSERT INTO tetapan_permohonan 
+                    (tahun, tarikh_mula, masa_mula, tarikh_tutup, masa_tutup, status, catatan)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                    tarikh_mula = VALUES(tarikh_mula),
+                    masa_mula = VALUES(masa_mula),
+                    tarikh_tutup = VALUES(tarikh_tutup),
+                    masa_tutup = VALUES(masa_tutup),
+                    status = VALUES(status),
+                    catatan = VALUES(catatan)
+            ");
+            $stmt->execute([$tahun, $tarikhMula, $masaMula, $tarikhTutup, $masaTutup, $status, $catatan]);
+
+            // Selaraskan juga ke jadual maklumat jika ada
+            try {
+                $stmtM = $pdo->prepare("UPDATE maklumat SET tarikh_mula = ?, masa_mula = ?, tarikh_tutup = ?, masa_tutup = ?, status = ? WHERE tajuk LIKE ? OR YEAR(tarikh_mula) = ?");
+                $likeT = "%" . $tahun . "%";
+                $stmtM->execute([$tarikhMula, $masaMula, $tarikhTutup, $masaTutup, $status, $likeT, $tahun]);
+            } catch (Exception $em) {}
+
+            echo json_encode([
+                'status' => 'success',
+                'message' => 'Tarikh & masa tutup kemas kini/permohonan tahun ' . $tahun . ' berjaya dikemaskini!'
+            ]);
+        } catch (Exception $e) {
+            echo json_encode(['status' => 'error', 'message' => 'Ralat pangkalan data: ' . $e->getMessage()]);
+        }
+        exit;
+    }
+
+    // 3. Simpan Terus fail .env
     if ($action === 'save_raw_env') {
         if (!isset($data['raw_env'])) {
             echo json_encode(['status' => 'error', 'message' => 'Kandungan .env tidak disediakan.']);

@@ -46,8 +46,28 @@ $profileNoKp = trim($peniagaData['no_kp'] ?? ($_SESSION['peniaga_no_kp'] ?? ($_S
 $profileCleanNoKp = preg_replace('/\D/', '', $profileNoKp);
 $profileNoTel = trim($peniagaData['no_tel'] ?? ($_SESSION['peniaga_tel'] ?? ''));
 $profileAlamat = trim($peniagaData['alamat'] ?? ($_SESSION['peniaga_alamat'] ?? ''));
+$profileGambar = trim($peniagaData['gambar_pemohon'] ?? ($_SESSION['peniaga_gambar_pemohon'] ?? ''));
 
-$isProfileIncomplete = (empty($profileNama) || empty($profileNoKp) || strlen($profileCleanNoKp) !== 12 || empty($profileNoTel) || empty($profileAlamat));
+$isProfileIncomplete = (
+    empty($profileNama) ||
+    empty($profileNoKp) ||
+    strlen($profileCleanNoKp) !== 12 ||
+    empty($profileNoTel) ||
+    empty($profileAlamat) ||
+    empty($profileGambar)
+);
+
+if (!function_exists('resolveDocUrl')) {
+    function resolveDocUrl($docPath) {
+        if (empty($docPath)) return '';
+        if (strpos($docPath, 'http://') === 0 || strpos($docPath, 'https://') === 0) return $docPath;
+        $clean = ltrim($docPath, '/');
+        if (strpos($clean, '../') === 0) {
+            $clean = substr($clean, 3);
+        }
+        return '../' . $clean;
+    }
+}
 
 
 /* =========================================================
@@ -82,7 +102,11 @@ $tetapanQuery = $conn->query("
         masa_tutup,
         status
     FROM tetapan_permohonan
-    ORDER BY tahun DESC
+    ORDER BY 
+        CASE WHEN status = 'Aktif' AND NOW() BETWEEN CONCAT(tarikh_mula, ' ', masa_mula) AND CONCAT(tarikh_tutup, ' ', masa_tutup) THEN 1
+             WHEN status = 'Aktif' AND NOW() < CONCAT(tarikh_mula, ' ', masa_mula) THEN 2
+             ELSE 3 END ASC,
+        tahun DESC
     LIMIT 1
 ");
 
@@ -203,7 +227,7 @@ $lokasiStmt = $conn->prepare("
         ON pt.lokasi_id = l.id 
         AND pt.tahun = ?
     LEFT JOIN (
-        SELECT lokasi_id, COUNT(*) AS jumlah_diluluskan
+        SELECT lokasi_id, COALESCE(SUM(CASE WHEN pilihan_petak LIKE '%2%' THEN 2 ELSE 1 END), 0) AS jumlah_diluluskan
         FROM permohonan_bazar
         WHERE status = 'Diluluskan' 
           AND tahun_bazar = ?
@@ -229,6 +253,23 @@ if ($lokasiStmt) {
     $lokasiStmt->close();
 }
 
+$pilihan_petak = '1 Petak';
+// Auto-select lokasi jika dihantar melalui URL (?lokasi_id=X atau ?lokasi=Nama)
+if (isset($_GET['lokasi_id']) && (int)$_GET['lokasi_id'] > 0) {
+    $lokasi_id = (int)$_GET['lokasi_id'];
+} elseif (isset($_GET['lokasi'])) {
+    $paramLokasi = trim($_GET['lokasi']);
+    foreach ($lokasiList as $lokItem) {
+        if (strcasecmp($lokItem['nama_lokasi'], $paramLokasi) === 0 || (string)$lokItem['id'] === $paramLokasi) {
+            $lokasi_id = (int)$lokItem['id'];
+            break;
+        }
+    }
+}
+
+// Laraskan nilai awal pilihan petak dan id lokasi untuk paparan dropdown
+$selectedLokasiId = (int)$lokasi_id;
+
 /* =========================================================
    SUBMIT FORM
 ========================================================= */
@@ -250,8 +291,8 @@ if (
     $opt_tifoid = trim($_POST['opt_tifoid'] ?? '');
     $opt_makanan = trim($_POST['opt_makanan'] ?? '');
 
-    $lokasi_id =
-        (int)($_POST['lokasi_id'] ?? 0);
+    $lokasi_id = (int)($_POST['lokasi_id'] ?? 0);
+    $pilihan_petak = trim($_POST['pilihan_petak'] ?? '1 Petak');
 
     $lokasi_bazar = '';
 
@@ -290,9 +331,13 @@ if (
        REQUIRED FIELD
     ===================================================== */
 
-    if ($isProfileIncomplete) {
+    $senaraiKategoriSah = ['Makanan Berbakar', 'Makanan Tidak Berbakar', 'Minuman'];
+
+    if (!verifyCsrfToken()) {
+        $errorMessage = 'Sesi borang tidak sah atau telah tamat tempoh. Sila muat semula halaman dan cuba lagi.';
+    } elseif ($isProfileIncomplete) {
         $errorMessage =
-            'Maklumat profil anda (Nama Penuh, No. Kad Pengenalan 12 digit, atau No. Telefon) belum lengkap. Sila lengkapkan maklumat anda di <a href="profil.php" style="text-decoration: underline; font-weight: bold; color: inherit;">Profil Saya</a> terlebih dahulu sebelum membuat permohonan.';
+            'Maklumat profil anda (Nama Penuh, No. Kad Pengenalan 12 digit, No. Telefon, Alamat, atau Gambar Pemohon) belum lengkap. Sila muat naik gambar dan lengkapkan maklumat anda di <a href="profil.php" style="text-decoration: underline; font-weight: bold; color: inherit;">Profil Saya</a> terlebih dahulu sebelum membuat permohonan.';
     } elseif (
         $nama_penuh === '' ||
         $no_kp === '' ||
@@ -307,13 +352,16 @@ if (
     ) {
         $errorMessage =
             'Sila lengkapkan semua maklumat yang diperlukan (termasuk pilihan dokumen sokongan Ya/Tidak).';
+    } elseif (!in_array($kategori_jualan, $senaraiKategoriSah, true)) {
+        $errorMessage =
+            'Kategori jualan yang dipilih tidak sah. Sila pilih antara Makanan Berbakar, Makanan Tidak Berbakar atau Minuman.';
     } elseif (strlen($clean_no_kp) !== 12) {
         $errorMessage =
             'No. Kad Pengenalan profil anda mestilah mengandungi 12 digit nombor tanpa tanda sempang (-). Sila kemaskini di <a href="profil.php" style="text-decoration: underline; font-weight: bold; color: inherit;">Profil Saya</a>.';
     } elseif ($opt_tifoid === 'Ya' && $tarikh_suntikan === '') {
 
         $errorMessage =
-            'Sila nyatakan Tarikh Suntikan Tifoid jika anda mempunyai suntikan tifoid.';
+            'Sila nyatakan Tarikh Suntikan Anti-Tifoid jika anda mempunyai suntikan anti-tifoid.';
     } elseif (!$pengakuan) {
 
         $errorMessage =
@@ -328,12 +376,17 @@ if (
             'no_kp_pdf' => 'Salinan MyKad'
         ];
 
+        // Gambar pemohon diambil terus daripada profil akaun peniaga
+        if (empty($profileGambar)) {
+            $fileError = 'Gambar Pemohon belum dimuat naik di profil anda. Sila muat naik gambar di <a href="profil.php" style="text-decoration: underline; font-weight: bold; color: inherit;">Profil Saya</a> terlebih dahulu.';
+        }
+
         if ($opt_ssm === 'Ya') {
             $requiredFiles['ssm_pdf'] = 'Salinan SSM Lengkap (Hanya didaftarkan di Muar)';
         }
 
         if ($opt_tifoid === 'Ya') {
-            $requiredFiles['buku_suntikan_tifoid_pdf'] = 'Buku Suntikan Tifoid';
+            $requiredFiles['buku_suntikan_tifoid_pdf'] = 'Buku Suntikan Anti-Tifoid';
         }
 
         if ($opt_makanan === 'Ya') {
@@ -403,8 +456,9 @@ if (
                     $_FILES[$field];
 
                 /* FILE SIZE */
-                $currentMax = ($field === 'no_kp_pdf') ? (5 * 1024 * 1024) : (10 * 1024 * 1024);
-                $limitText = ($field === 'no_kp_pdf') ? '5MB' : '10MB';
+                $isImage = ($field === 'gambar_pemohon');
+                $currentMax = ($isImage || $field === 'no_kp_pdf') ? (5 * 1024 * 1024) : (10 * 1024 * 1024);
+                $limitText = ($isImage || $field === 'no_kp_pdf') ? '5MB' : '10MB';
 
                 if ($file['size'] > $currentMax) {
 
@@ -416,7 +470,7 @@ if (
                 }
 
 
-                /* FILE EXTENSION */
+                /* FILE EXTENSION & MIME TYPE */
 
                 $extension =
                     strtolower(
@@ -426,40 +480,28 @@ if (
                         )
                     );
 
-
-                if ($extension !== 'pdf') {
-
-                    $errorMessage =
-                        $label .
-                        ' mestilah dalam format PDF.';
-
-                    break;
-                }
-
-
-                /* MIME TYPE */
-
-                $finfo =
-                    finfo_open(
-                        FILEINFO_MIME_TYPE
-                    );
-
-                $mime =
-                    finfo_file(
-                        $finfo,
-                        $file['tmp_name']
-                    );
-
+                $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                $mime = finfo_file($finfo, $file['tmp_name']);
                 finfo_close($finfo);
 
-
-                if ($mime !== 'application/pdf') {
-
-                    $errorMessage =
-                        $label .
-                        ' mestilah fail PDF yang sah.';
-
-                    break;
+                if ($isImage) {
+                    if (!in_array($extension, ['jpg', 'jpeg', 'png'], true)) {
+                        $errorMessage = $label . ' mestilah dalam format JPG, JPEG atau PNG.';
+                        break;
+                    }
+                    if (!in_array($mime, ['image/jpeg', 'image/png'], true)) {
+                        $errorMessage = $label . ' mestilah fail imej yang sah (JPG atau PNG).';
+                        break;
+                    }
+                } else {
+                    if ($extension !== 'pdf') {
+                        $errorMessage = $label . ' mestilah dalam format PDF.';
+                        break;
+                    }
+                    if ($mime !== 'application/pdf') {
+                        $errorMessage = $label . ' mestilah fail PDF yang sah.';
+                        break;
+                    }
                 }
             }
 
@@ -475,6 +517,7 @@ if (
                     $file =
                         $_FILES[$field];
 
+                    $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
 
                     $safeFileName =
                         preg_replace(
@@ -493,7 +536,7 @@ if (
                         uniqid() .
                         '_' .
                         $safeFileName .
-                        '.pdf';
+                        '.' . $extension;
 
 
                     $targetPath =
@@ -529,13 +572,17 @@ if (
 
             if ($errorMessage === '') {
 
+                $generatedNoRujukan = generateNoRujukanPermohonan($conn, $tahunBazar);
+
                 $sql = "
 
         INSERT INTO permohonan_bazar (
 
+            no_rujukan,
             gmail,
             username,
 
+            gambar_pemohon,
             no_kp_pdf,
             ssm_pdf,
             buku_suntikan_tifoid_pdf,
@@ -552,6 +599,7 @@ if (
             ssm_muar_status,
 
             lokasi_bazar,
+            pilihan_petak,
             kategori_jualan,
             jenis_kategori_jualan,
 
@@ -566,10 +614,6 @@ if (
 
             ?,
             ?,
-
-            ?,
-            ?,
-            ?,
             ?,
 
             ?,
@@ -581,7 +625,14 @@ if (
             ?,
             ?,
             ?,
+            ?,
+            ?,
 
+            ?,
+            ?,
+            ?,
+
+            ?,
             ?,
             ?,
             ?,
@@ -603,6 +654,9 @@ if (
                         $conn->error;
                 } else {
 
+                    $gambarPemohon =
+                        !empty($profileGambar) ? $profileGambar : ($uploadedFiles['gambar_pemohon'] ?? null);
+
                     $noKpPdf =
                         $uploadedFiles['no_kp_pdf'] ?? null;
 
@@ -623,11 +677,13 @@ if (
                     $pengakuanValue = 1;
 
                     $stmt->bind_param(
-                        "sssssssssssssssssiii",
+                        "ssssssssssssssssssssiii",
 
+                        $generatedNoRujukan,
                         $gmail,
                         $username,
 
+                        $gambarPemohon,
                         $noKpPdf,
                         $ssmPdf,
                         $tifoidPdf,
@@ -644,6 +700,7 @@ if (
                         $ssmMuarStatus,
 
                         $lokasi_bazar,
+                        $pilihan_petak,
                         $kategori_jualan,
                         $jenis_kategori_jualan,
 
@@ -654,12 +711,25 @@ if (
 
                     if ($stmt->execute()) {
 
+                        $newAppId = (int)$stmt->insert_id;
+
                         require_once __DIR__ . '/../api/email_function.php';
 
                         sendPermohonanEmail(
                             $gmail,
                             $nama_penuh,
-                            'Dihantar'
+                            'Dihantar',
+                            '',
+                            '',
+                            [
+                                'id' => $newAppId,
+                                'no_rujukan' => $generatedNoRujukan,
+                                'lokasi_bazar' => $lokasi_bazar,
+                                'kategori_jualan' => $kategori_jualan,
+                                'jenis_kategori_jualan' => $jenis_kategori_jualan,
+                                'pilihan_petak' => $pilihan_petak,
+                                'tahun_bazar' => $tahunBazar
+                            ]
                         );
 
                         $stmt->close();
@@ -705,14 +775,9 @@ if (
     }
 }
 
-/* =========================================================
-   HEADER
-========================================================= */
-
-include 'header.php';
-
 ?>
-
+<!DOCTYPE html>
+<html lang="ms">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -735,7 +800,7 @@ include 'header.php';
         }
 
         body {
-            font-family: Arial, Helvetica, sans-serif;
+            font-family: 'Outfit', sans-serif;
             color: #263238;
             background: #ffffff;
             line-height: 1.6;
@@ -748,59 +813,45 @@ include 'header.php';
 
         img {
             max-width: 100%;
-            display: block;
+            vertical-align: middle;
         }
 
 
 
         .permohonan-page {
-
-            padding: 140px 6% 80px;
-
-            background: #f1f5f4;
-
+            padding: 30px 4% 80px;
+            background: #f8fafc;
             min-height: 100vh;
         }
 
 
         .permohonan-container {
-
             max-width: 1100px;
-
             margin: auto;
         }
 
 
 
         .permohonan-header {
-
             text-align: center;
-
-            margin-bottom: 45px;
+            margin-bottom: 35px;
         }
 
 
         .permohonan-header h1 {
-
-            margin: 0 0 12px;
-
-            color: #263746;
-
-            font-size: 40px;
-
+            margin: 0 0 10px;
+            color: #0f172a;
+            font-size: 2.1rem;
+            font-weight: 800;
             line-height: 1.2;
         }
 
 
         .permohonan-header p {
-
             margin: 0;
-
-            color: #687477;
-
-            font-size: 15px;
-
-            line-height: 1.7;
+            color: #64748b;
+            font-size: 0.95rem;
+            line-height: 1.6;
         }
 
 
@@ -1256,65 +1307,15 @@ include 'header.php';
 
 
             .form-group.full {
-
                 grid-column: auto;
             }
         }
-
-        .breadcrumb-container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 30px 20px 20px;
-        }
-
-        .breadcrumb {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            font-size: 17px;
-            flex-wrap: wrap;
-        }
-
-        .breadcrumb-title {
-            font-size: 18px;
-            font-weight: 600;
-            color: #263238;
-        }
-
-        .breadcrumb a {
-            color: #168c7a;
-            text-decoration: none;
-            font-weight: 500;
-        }
-
-        .breadcrumb a:hover {
-            text-decoration: underline;
-        }
-
-        .breadcrumb>span:not(.breadcrumb-title):not(.current) {
-            color: #999;
-        }
-
-        .breadcrumb .current {
-            color: #555;
-            font-weight: 500;
-        }
     </style>
-
+</head>
+<body>
+    <?php include 'header.php'; ?>
 
     <main class="permohonan-page">
-
-        <div class="breadcrumb-container">
-            <div class="breadcrumb">
-                <span class="breadcrumb-title">Anda berada di sini:</span>
-
-                <a href="index.php">Utama</a>
-                <span>/</span>
-
-
-                <span class="current">Permohonan</span>
-            </div>
-        </div>
 
         <div class="permohonan-container">
 
@@ -1326,13 +1327,13 @@ include 'header.php';
             <div class="permohonan-header">
 
                 <h1>
-                    Permohonan Bazar Ramadan
+                    Permohonan Bazar Ramadan <?= !empty($tahunBazar) ? htmlspecialchars($tahunBazar) : date('Y') ?>
                 </h1>
 
                 <p>
                     Sila lengkapkan maklumat dan muat naik dokumen
                     yang diperlukan untuk membuat permohonan petak
-                    Bazar Ramadan.
+                    Bazar Ramadan <?= !empty($tahunBazar) ? htmlspecialchars($tahunBazar) : date('Y') ?>.
                 </p>
 
             </div>
@@ -1417,7 +1418,7 @@ include 'header.php';
             max-width: 620px;
             margin: 0 auto 15px auto;
         ">
-                        Maaf, permohonan Bazar Ramadan tidak dibuka buat masa ini, sila tunggu permohonan pada <?php if (!empty($tarikhMulaFormatted)): ?><strong style="color: #0f766e; white-space: nowrap;"><?= htmlspecialchars($tarikhMulaFormatted) ?></strong><?php else: ?><strong>tarikh yang akan ditetapkan oleh pentadbir</strong><?php endif; ?>.
+                        Maaf, permohonan Bazar Ramadan tidak dibuka buat masa ini, sila tunggu permohonan pada <?php if (!empty($tarikhMulaFormatted)): ?><strong style="color: #0f766e; white-space: nowrap;"><?= htmlspecialchars($tarikhMulaFormatted) ?></strong><?php else: ?><strong>tarikh yang akan ditetapkan oleh staf MPM</strong><?php endif; ?>.
                     </p>
 
                     <?php if ($tarikhTutupPermohonan && $masaTutupPermohonan): ?>
@@ -1459,6 +1460,7 @@ include 'header.php';
                     method="POST"
                     enctype="multipart/form-data"
                     autocomplete="off">
+                    <?= csrfField() ?>
 
 
 
@@ -1476,12 +1478,12 @@ include 'header.php';
                                 <div>
                                     <strong style="color: #92400e; font-size: 15px; display: block; margin-bottom: 4px;">Profil Anda Belum Lengkap!</strong>
                                     <span style="color: #b45309; font-size: 13.5px; line-height: 1.5;">
-                                        Maklumat <b>Nama, No. Kad Pengenalan (12 digit), No. Telefon, dan Alamat</b> adalah wajib dan dikunci daripada profil akaun anda. Sila lengkapkan maklumat tersebut di <b>Profil Saya</b> terlebih dahulu sebelum membuat permohonan petak.
+                                        Maklumat <b>Nama, No. Kad Pengenalan (12 digit), No. Telefon, Alamat, dan Gambar Pemohon</b> adalah wajib dan diambil terus daripada profil akaun anda. Sila muat naik gambar serta lengkapkan profil di <b>Profil Saya</b> terlebih dahulu sebelum membuat permohonan petak (wajib bagi akaun Username &amp; Google).
                                     </span>
                                 </div>
                             </div>
                             <a href="profil.php" style="background: #f59e0b; color: #ffffff; font-weight: 700; font-size: 13.5px; padding: 10px 20px; border-radius: 8px; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 2px 6px rgba(245, 158, 11, 0.3); transition: all 0.2s;">
-                                <i class="bi bi-person-gear"></i> Lengkapkan Profil
+                                <i class="bi bi-person-gear"></i> Lengkapkan Profil &amp; Gambar
                             </a>
                         </div>
                     <?php endif; ?>
@@ -1502,12 +1504,57 @@ include 'header.php';
                         <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
                             <div style="display: flex; align-items: center; gap: 10px; font-size: 13px; color: #475569;">
                                 <i class="bi bi-lock-fill" style="font-size: 17px; color: #0f766e;"></i>
-                                <span>Maklumat nama, No. Kad Pengenalan, No. telefon, dan Alamat diambil secara automatik daripada profil akaun anda dan dikunci. Sekiranya terdapat kesilapan, sila kemaskini di <b>Profil Saya</b>.</span>
+                                <span>Maklumat nama, No. Kad Pengenalan, No. telefon, Alamat, dan Gambar Pemohon diambil secara automatik daripada profil akaun anda dan dikunci. Sekiranya terdapat kesilapan, sila kemaskini di <b>Profil Saya</b>.</span>
                             </div>
                             <a href="profil.php" style="font-size: 12.5px; font-weight: 700; color: #0f766e; text-decoration: underline; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;">
                                 <i class="bi bi-pencil-square"></i> Kemaskini di Profil
                             </a>
                         </div>
+
+                        <!-- Gambar Pemohon dari Profil -->
+                        <?php $isPicLocked = !empty($profileGambar); ?>
+                        <div style="background: <?= $isPicLocked ? '#f1f5f9' : '#ffffff' ?>; border: 1.5px solid <?= $isPicLocked ? '#cbd5e1' : '#e2e8f0' ?>; border-radius: 10px; padding: 14px 18px; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; <?= $isPicLocked ? 'cursor: not-allowed;' : '' ?>">
+                            <div style="display: flex; align-items: center; gap: 14px;">
+                                <?php if (!empty($profileGambar)): ?>
+                                    <img src="<?= htmlspecialchars(resolveDocUrl($profileGambar)) ?>" alt="Gambar Pemohon" style="width: 58px; height: 58px; border-radius: 10px; object-fit: cover; border: 2px solid <?= $isPicLocked ? '#cbd5e1' : '#0f766e' ?>;">
+                                <?php else: ?>
+                                    <div style="width: 58px; height: 58px; border-radius: 10px; background: #fee2e2; color: #dc2626; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; border: 1.5px dashed #f87171;">
+                                        <i class="bi bi-camera-slash"></i>
+                                    </div>
+                                <?php endif; ?>
+                                <div>
+                                    <div class="d-flex align-items-center gap-2 mb-1">
+                                        <span class="fw-bold text-dark" style="font-size: 14px;">Gambar Pemohon</span>
+                                        <?php if (!empty($profileGambar)): ?>
+                                            <span class="badge" style="font-size: 11px; font-weight: 600; color: #64748b; background: #e2e8f0; padding: 3px 8px; border-radius: 4px; border: 1px solid #cbd5e1;">
+                                                <i class="bi bi-lock-fill me-1"></i> Terkunci dari Profil
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-0.5 rounded-pill" style="font-size: 11px;">
+                                                <i class="bi bi-exclamation-circle-fill me-1"></i> Belum Dimuat Naik
+                                            </span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="text-muted" style="font-size: 12.5px;">
+                                        <?php if (!empty($profileGambar)): ?>
+                                            Gambar wajah pemohon diambil secara automatik daripada profil akaun anda dan dikunci.
+                                        <?php else: ?>
+                                            <span class="text-danger fw-semibold">Wajib memuat naik gambar wajah pemohon di profil sebelum menghantar borang.</span>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                            </div>
+                            <?php if ($isPicLocked): ?>
+                                <button type="button" class="btn btn-sm fw-semibold" disabled style="font-size: 12px; border-radius: 7px; background-color: #e2e8f0; color: #64748b; border: 1px solid #cbd5e1; cursor: not-allowed; pointer-events: none;" title="Gambar pemohon dikunci">
+                                    <i class="bi bi-lock-fill me-1"></i> Terkunci
+                                </button>
+                            <?php else: ?>
+                                <a href="profil.php" class="btn btn-sm btn-outline-danger fw-semibold" style="font-size: 12px; border-radius: 7px;">
+                                    <i class="bi bi-camera me-1"></i> Muat Naik Gambar
+                                </a>
+                            <?php endif; ?>
+                        </div>
+                        <input type="hidden" name="profile_gambar_pemohon" value="<?= htmlspecialchars($profileGambar) ?>">
 
 
                         <div class="form-grid">
@@ -1707,12 +1754,12 @@ include 'header.php';
                             <div class="file-group">
 
                                 <label>
-                                    Buku Suntikan Tifoid
+                                    Buku Suntikan Anti-Tifoid
                                     <span class="required">*</span>
                                 </label>
 
                                 <div style="margin-bottom: 12px; display: flex; gap: 16px; align-items: center; background: #ffffff; padding: 10px 14px; border-radius: 8px; border: 1px solid #dce6e4;">
-                                    <span style="font-size: 13px; font-weight: 700; color: #263746;">Ada Suntikan Tifoid? <span class="required">*</span></span>
+                                    <span style="font-size: 13px; font-weight: 700; color: #263746;">Ada Suntikan Anti-Tifoid? <span class="required">*</span></span>
                                     <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin: 0; cursor: pointer; color: #0f172a; font-weight: 600;">
                                         <input type="radio" name="opt_tifoid" value="Ya" <?= $opt_tifoid === 'Ya' ? 'checked' : '' ?> required onchange="toggleDocUpload('tifoid', this.value)">
                                         Ya
@@ -1737,7 +1784,7 @@ include 'header.php';
 
                                     <div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed #cbd5e1;">
                                         <label for="tarikh_suntikan" style="display: block; font-size: 13px; font-weight: 700; color: #263746; margin-bottom: 6px;">
-                                            Tarikh Suntikan Tifoid
+                                            Tarikh Suntikan Anti-Tifoid
                                             <span class="required">*</span>
                                         </label>
                                         <input
@@ -1748,7 +1795,7 @@ include 'header.php';
                                             <?= $opt_tifoid === 'Ya' ? 'required' : '' ?>
                                             style="width: 100%; padding: 8px 12px; border: 1px solid #dce6e4; border-radius: 8px; font-size: 13px; box-sizing: border-box; background: #fff;">
                                         <div style="font-size: 11px; color: #64748b; margin-top: 4px;">
-                                            Sila nyatakan tarikh suntikan tifoid yang tercatat dalam buku suntikan.
+                                            Sila nyatakan tarikh suntikan anti-tifoid yang tercatat dalam buku suntikan anti-tifoid.
                                         </div>
                                     </div>
                                 </div>
@@ -1813,39 +1860,41 @@ include 'header.php';
                         <div class="form-grid">
 
 
-                            <div class="form-group full">
+                            <div class="form-group">
 
-                                <label>
+                                <label for="lokasi_id">
                                     Lokasi Bazar
                                     <span class="required">*</span>
+                                    <?php if (!empty($lokasi_id) && isset($_GET['lokasi_id'])): ?>
+                                        <span class="badge bg-success-subtle text-success border border-success ms-2" style="font-size:0.75rem; font-weight:600; padding:2px 8px; border-radius:6px;">
+                                            <i class="bi bi-check-circle-fill me-1"></i> Tapak Dipilih
+                                        </span>
+                                    <?php endif; ?>
                                 </label>
 
-                                <select name="lokasi_id" required>
+                                <select name="lokasi_id" id="lokasi_id" required onchange="updatePilihanPetak()">
 
                                     <option value="">
                                         -- Sila Pilih Lokasi Bazar --
                                     </option>
 
-                                    <?php foreach ($lokasiList as $lokasi): 
-                                        $kekosongan = (int)($lokasi['kekosongan'] ?? $lokasi['bil_petak_mpm']);
-                                        $total = (int)($lokasi['total_petak'] ?? $lokasi['bil_petak_mpm']);
+                                    <?php 
+                                    foreach ($lokasiList as $lokasi): 
+                                        $cleanName = $lokasi['nama_lokasi'];
+                                        $isDewan = (stripos($cleanName, 'Dewan Jubli Intan') !== false);
+                                        $isPagoh = (stripos($cleanName, 'Pagoh Jaya') !== false);
+                                        $has2Petak = ($isDewan || $isPagoh) ? '1' : '0';
+                                        $valId = (int)$lokasi['id'];
+                                        $isSelected = ($selectedLokasiId === $valId);
                                     ?>
 
                                         <option
-                                            value="<?php echo (int)$lokasi['id']; ?>"
-                                            <?php
-                                            echo ((int)$lokasi_id === (int)$lokasi['id'])
-                                                ? 'selected'
-                                                : '';
-                                            ?>>
+                                            value="<?php echo $valId; ?>"
+                                            data-has-2petak="<?php echo $has2Petak; ?>"
+                                            data-nama="<?php echo htmlspecialchars($cleanName); ?>"
+                                            <?php echo $isSelected ? 'selected' : ''; ?>>
 
-                                            <?php
-                                            echo htmlspecialchars(
-                                                $lokasi['nama_lokasi']
-                                            );
-                                            ?>
-
-                                            - <?php echo $kekosongan . '/' . $total; ?> petak<?php echo ($kekosongan <= 0 && $total > 0) ? ' (Penuh)' : ''; ?>
+                                            <?php echo htmlspecialchars($cleanName); ?>
 
                                         </option>
 
@@ -1862,6 +1911,25 @@ include 'header.php';
 
                             <div class="form-group">
 
+                                <label for="pilihan_petak">
+                                    Pilihan Petak
+                                    <span class="required">*</span>
+                                    <span id="petakBadge" class="badge bg-primary-subtle text-primary border border-primary ms-1" style="font-size:0.75rem; font-weight:600; padding:2px 8px; border-radius:6px; display:none;"></span>
+                                </label>
+
+                                <select name="pilihan_petak" id="pilihan_petak" required onchange="handlePetakSelectionChange()">
+                                    <option value="">-- Sila Pilih Lokasi Terlebih Dahulu --</option>
+                                </select>
+
+                                <div class="form-help" id="helpPilihanPetak">
+                                    Pilih saiz atau jenis petak jualan.
+                                </div>
+
+                            </div>
+
+
+                            <div class="form-group">
+
                                 <label>
                                     Kategori Jualan
                                     <span class="required">*</span>
@@ -1869,6 +1937,7 @@ include 'header.php';
 
                                 <select
                                     name="kategori_jualan"
+                                    id="kategori_jualan"
                                     required>
 
                                     <option value="">
@@ -1929,86 +1998,55 @@ include 'header.php';
 
                             </div>
 
-                        </div>
-
-                    </div>
-
-
-                    <!-- =================================================
-                 06 DECLARATION
-            ================================================== -->
-
-                    <div class="form-card">
-
-                        <div class="form-section-title">
-
-                            <span>04</span>
-
-                            <h2>
-                                Pengakuan
-                            </h2>
-
-                        </div>
-
-
-                        <div class="declaration">
-
-                            <label>
-
-                                <input
-                                    type="checkbox"
-                                    name="pengakuan"
-                                    value="1"
-                                    <?php
-                                    echo $pengakuan
-                                        ? 'checked'
-                                        : '';
-                                    ?>
-                                    required>
-
-                                <span>
-                                    Saya mengaku bahawa semua maklumat yang
-                                    diberikan adalah benar dan dokumen yang
-                                    dimuat naik adalah sah. Saya bersetuju
-                                    dengan syarat-syarat permohonan Bazar
-                                    Ramadan yang telah ditetapkan oleh
-                                    Majlis Perbandaran Muar.
-                                </span>
-
-                            </label>
+                            <!-- Pengakuan Pemohon (Dimasukkan kemas di bawah Maklumat Bazar) -->
+                            <div class="form-group full" style="margin-top: 15px; padding-top: 15px; border-top: 1px dashed #e2e8f0;">
+                                <label class="form-label fw-bold mb-2" style="font-size: 13.5px; color: #1e293b;">
+                                    Pengakuan Pemohon <span class="required">*</span>
+                                </label>
+                                <div style="background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 8px; padding: 12px 14px;">
+                                    <label style="display: flex; align-items: flex-start; gap: 10px; margin: 0; cursor: pointer; font-size: 13px; line-height: 1.55; color: #334155;">
+                                        <input
+                                            type="checkbox"
+                                            name="pengakuan"
+                                            value="1"
+                                            style="width: 17px; height: 17px; margin-top: 2px; accent-color: #00897b; flex-shrink: 0;"
+                                            <?php
+                                            echo $pengakuan
+                                                ? 'checked'
+                                                : '';
+                                            ?>
+                                            required>
+                                        <span>
+                                            Saya mengaku bahawa semua maklumat yang diberikan adalah benar dan dokumen yang dimuat naik adalah sah. Saya bersetuju dengan syarat-syarat permohonan Bazar Ramadan yang telah ditetapkan oleh Majlis Perbandaran Muar.
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
 
                         </div>
 
-
-                        <div class="submit-area">
+                        <div class="submit-area" style="margin-top: 22px; text-align: center;">
 
                             <?php if ($isProfileIncomplete): ?>
                                 <a href="profil.php"
                                    class="submit-button"
-                                   style="background: #d97706; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 14px rgba(217, 119, 6, 0.3);">
+                                   style="background: #d97706; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 14px rgba(217, 119, 6, 0.3); padding: 10px 22px; font-size: 13.5px;">
                                     <i class="bi bi-person-fill-gear"></i>
-                                    Sila Lengkapkan Profil Dahulu
+                                    Sila Lengkapkan Profil &amp; Gambar Dahulu
                                 </a>
-                                <div class="submit-note" style="color: #dc2626; font-weight: 600;">
+                                <div class="submit-note" style="color: #dc2626; font-weight: 600; margin-top: 8px; font-size: 12px;">
                                     <i class="bi bi-lock-fill me-1"></i>
-                                    Permohonan tidak dapat dihantar kerana maklumat profil anda (No. KP / No. Tel) belum lengkap. Sila klik butang di atas untuk melengkapkan profil.
+                                    Permohonan tidak dapat dihantar kerana profil anda belum lengkap (No. KP / No. Tel / Alamat / Gambar Pemohon). Sila klik butang di atas untuk melengkapkan profil di Profil Saya.
                                 </div>
                             <?php else: ?>
                                 <button
                                     type="submit"
-                                    class="submit-button">
-
-                                    <i class="bi bi-send"></i>
-
-                                    Hantar Permohonan
-
+                                    class="submit-button"
+                                    style="padding: 11px 28px; font-size: 14px; border-radius: 8px;">
+                                    <i class="bi bi-send me-1"></i> Hantar Permohonan
                                 </button>
-
-                                <div class="submit-note">
-
-                                    Sila semak semua maklumat sebelum menghantar
-                                    permohonan.
-
+                                <div class="submit-note" style="margin-top: 8px; font-size: 12px; color: #64748b;">
+                                    Sila semak semua maklumat sebelum menghantar permohonan.
                                 </div>
                             <?php endif; ?>
 
@@ -2053,7 +2091,117 @@ include 'header.php';
         }
     }
 
+    window.__INITIAL_PILIHAN_PETAK__ = '<?php echo htmlspecialchars($pilihan_petak); ?>';
+
+    function updatePilihanPetak() {
+        const selLokasi = document.getElementById('lokasi_id');
+        const selPetak = document.getElementById('pilihan_petak');
+        const badge = document.getElementById('petakBadge');
+        if (!selLokasi || !selPetak) return;
+
+        const selectedOption = selLokasi.options[selLokasi.selectedIndex];
+        const has2Petak = selectedOption ? (selectedOption.getAttribute('data-has-2petak') === '1') : false;
+        const currentPetakVal = selPetak.value;
+
+        selPetak.innerHTML = '';
+
+        if (!selLokasi.value) {
+            selPetak.innerHTML = '<option value="">-- Sila Pilih Lokasi Terlebih Dahulu --</option>';
+            if (badge) badge.style.display = 'none';
+            return;
+        }
+
+        // 1 Petak
+        const opt1 = document.createElement('option');
+        opt1.value = '1 Petak';
+        opt1.textContent = '1 Petak';
+        selPetak.appendChild(opt1);
+
+        // 2 Petak (untuk Dewan Jubli Intan & Pagoh Jaya sahaja)
+        if (has2Petak) {
+            const opt2 = document.createElement('option');
+            opt2.value = '2 Petak';
+            opt2.textContent = '2 Petak';
+            selPetak.appendChild(opt2);
+        }
+
+        // Berbakar
+        const optBakar = document.createElement('option');
+        optBakar.value = 'Berbakar';
+        optBakar.textContent = 'Berbakar';
+        selPetak.appendChild(optBakar);
+
+        // Kekalkan pilihan jika sah, atau semak initial value
+        if (currentPetakVal === '2 Petak' && has2Petak) {
+            selPetak.value = '2 Petak';
+        } else if (currentPetakVal === 'Berbakar') {
+            selPetak.value = 'Berbakar';
+        } else if (currentPetakVal === '1 Petak') {
+            selPetak.value = '1 Petak';
+        } else if (window.__INITIAL_PILIHAN_PETAK__) {
+            if (window.__INITIAL_PILIHAN_PETAK__ === '2 Petak' && !has2Petak) {
+                selPetak.value = '1 Petak';
+            } else {
+                selPetak.value = window.__INITIAL_PILIHAN_PETAK__;
+            }
+        } else {
+            selPetak.value = '1 Petak';
+        }
+
+        handlePetakSelectionChange();
+    }
+
+    function handlePetakSelectionChange() {
+        const selPetak = document.getElementById('pilihan_petak');
+        const badge = document.getElementById('petakBadge');
+        const selKategori = document.getElementById('kategori_jualan');
+
+        if (!selPetak) return;
+        const val = selPetak.value;
+
+        if (badge) {
+            if (val === '2 Petak') {
+                badge.textContent = '2 Petak';
+                badge.className = 'badge bg-info-subtle text-info border border-info ms-1';
+                badge.style.display = 'inline-block';
+            } else if (val === 'Berbakar') {
+                badge.textContent = 'Berbakar';
+                badge.className = 'badge bg-warning-subtle text-warning border border-warning ms-1';
+                badge.style.display = 'inline-block';
+            } else if (val === '1 Petak') {
+                badge.textContent = '1 Petak';
+                badge.className = 'badge bg-success-subtle text-success border border-success ms-1';
+                badge.style.display = 'inline-block';
+            } else {
+                badge.style.display = 'none';
+            }
+        }
+
+        // Jika pilih Berbakar, autoselect Kategori Jualan kepada 'Makanan Berbakar'
+        if (val === 'Berbakar' && selKategori) {
+            selKategori.value = 'Makanan Berbakar';
+        }
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
+        updatePilihanPetak();
+        // Auto scroll & highlight lokasi jika dipilih daripada seksyen lokasi dashboard
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.has('lokasi_id')) {
+            const selLokasi = document.getElementById('lokasi_id');
+            if (selLokasi) {
+                setTimeout(function() {
+                    selLokasi.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    selLokasi.style.transition = 'all 0.3s ease';
+                    selLokasi.style.borderColor = '#00897b';
+                    selLokasi.style.boxShadow = '0 0 0 4px rgba(0, 137, 123, 0.25)';
+                    setTimeout(function() {
+                        selLokasi.style.boxShadow = '';
+                    }, 3500);
+                }, 300);
+            }
+        }
+
         const mykadFileInput = document.querySelector('input[name="no_kp_pdf"]');
         if (mykadFileInput) {
             mykadFileInput.addEventListener('change', function() {
@@ -2131,8 +2279,8 @@ include 'header.php';
                     Swal.fire({
                         icon: 'warning',
                         title: 'Profil Belum Lengkap!',
-                        html: 'Sila lengkapkan maklumat <b>No. Kad Pengenalan (12 digit)</b> dan <b>No. Telefon</b> anda di <b>Profil Saya</b> terlebih dahulu sebelum membuat permohonan.',
-                        confirmButtonText: '<i class="bi bi-person-gear"></i> Lengkapkan Profil Sekarang',
+                        html: 'Sila lengkapkan maklumat <b>No. Kad Pengenalan (12 digit)</b>, <b>No. Telefon</b>, <b>Alamat Kediaman</b>, serta <b>Muat Naik Gambar Pemohon</b> di <b>Profil Saya</b> terlebih dahulu sebelum membuat permohonan.',
+                        confirmButtonText: '<i class="bi bi-person-gear"></i> Lengkapkan Profil & Gambar',
                         confirmButtonColor: '#f59e0b',
                         showCancelButton: true,
                         cancelButtonText: 'Batal'
@@ -2142,7 +2290,7 @@ include 'header.php';
                         }
                     });
                 } else {
-                    alert('Profil anda belum lengkap. Sila kemaskini No. Kad Pengenalan dan No. Telefon di Profil Saya terlebih dahulu.');
+                    alert('Profil anda belum lengkap. Sila muat naik Gambar Pemohon dan lengkapkan profil di Profil Saya terlebih dahulu.');
                     window.location.href = 'profil.php';
                 }
                 return false;

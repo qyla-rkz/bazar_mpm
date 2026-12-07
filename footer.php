@@ -362,10 +362,13 @@
                         class="footer-logo">
 
                     <div class="footer-info">
-                        <div class="footer-title">Majlis Perbandaran Muar </div>
-                        <div class="footer-text">Jalan Pintasan Muar,
-                            <br>84000 Muar,
-                            <br>Johor Darul Ta'zim
+                        <div class="footer-title">
+                            <a href="https://maps.app.goo.gl/LKwyMUFgF84gsLAr7" target="_blank" style="color: inherit; text-decoration: none;" title="Buka Google Maps">Majlis Perbandaran Muar</a>
+                        </div>
+                        <div class="footer-text">
+                            <a href="https://maps.app.goo.gl/LKwyMUFgF84gsLAr7" target="_blank" style="color: inherit; text-decoration: none;" title="Buka Google Maps">
+                                Jalan Pintasan Muar,<br>84000 Muar,<br>Johor Darul Ta'zim
+                            </a>
                         </div>
                     </div>
                 </div>
@@ -383,8 +386,9 @@
                 <div class="footer-text">
                     Hotline: 06-9597100<br>
                     Email:
-                    <a href="mailto:mpmbazarramadan@gmail.com">
-                        mpmbazarramadan@gmail.com
+                    <?php $footerEmail = $_ENV['SMTP_USER'] ?? (getenv('SMTP_USER') ?: 'smartbazar.mpmuar@gmail.com'); ?>
+                    <a href="mailto:<?= htmlspecialchars($footerEmail, ENT_QUOTES, 'UTF-8') ?>">
+                        <?= htmlspecialchars($footerEmail, ENT_QUOTES, 'UTF-8') ?>
                     </a>
                 </div>
             </div>

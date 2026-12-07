@@ -1,5 +1,5 @@
 <?php
-// login_peniaga.php - Log Masuk Peniaga Sistem Bazar Ramadan MPM
+// login_peniaga.php - Log Masuk Peniaga & Onboarding Sistem SMART BAZAR@MUAR
 header('Cache-Control: no-cache, no-store, must-revalidate, max-age=0');
 header('Pragma: no-cache');
 header('Expires: 0');
@@ -10,7 +10,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Redirect if already logged in
+// Alihkan jika pengguna sudah log masuk
 if (isset($_SESSION['user_peranan'])) {
     if ($_SESSION['user_peranan'] === 'Super Admin') {
         header('Location: superadmin/dashboard.php');
@@ -36,6 +36,12 @@ $info_msg = '';
 if (isset($_GET['msg']) && $_GET['msg'] === 'batal_cipta') {
     $info_msg = 'Pendaftaran akaun baharu melalui akaun Google telah dibatalkan.';
 }
+if (isset($_GET['logout']) && $_GET['logout'] === 'success') {
+    $info_msg = 'Anda telah berjaya log keluar daripada sistem.';
+}
+if (isset($_GET['timeout']) && $_GET['timeout'] === '1') {
+    $info_msg = 'Sesi anda telah tamat tempoh atas faktor keselamatan. Sila log masuk semula.';
+}
 
 if (isset($_GET['error']) && $_GET['error'] === 'login_failed') {
     $error = 'Log masuk Google gagal. Sila cuba lagi atau gunakan akaun Google yang sah.';
@@ -44,51 +50,156 @@ if (isset($_GET['error']) && $_GET['error'] === 'login_failed') {
     }
 }
 
+// 1. Dapatkan maklumat aktif (tetapan permohonan tahunan)
+$activeInfo = null;
+$chkTetapan = $conn->query("
+    SELECT tahun, tarikh_mula, masa_mula, tarikh_tutup, masa_tutup, catatan, status
+    FROM tetapan_permohonan
+    ORDER BY 
+        CASE WHEN status = 'Aktif' AND NOW() BETWEEN CONCAT(tarikh_mula, ' ', masa_mula) AND CONCAT(tarikh_tutup, ' ', masa_tutup) THEN 1
+             WHEN status = 'Aktif' AND NOW() < CONCAT(tarikh_mula, ' ', masa_mula) THEN 2
+             ELSE 3 END ASC,
+        tahun DESC
+    LIMIT 1
+");
+if ($chkTetapan && $chkTetapan->num_rows > 0) {
+    $tData = $chkTetapan->fetch_assoc();
+    $activeInfo = [
+        'id' => 0,
+        'tahun' => $tData['tahun'],
+        'tajuk' => !empty($tData['catatan']) ? $tData['catatan'] : ('Permohonan Bazar Ramadan ' . $tData['tahun']),
+        'tarikh_mula' => $tData['tarikh_mula'],
+        'masa_mula' => $tData['masa_mula'],
+        'tarikh_tutup' => $tData['tarikh_tutup'],
+        'masa_tutup' => $tData['masa_tutup'],
+        'keterangan' => '',
+        'status' => $tData['status']
+    ];
+} else {
+    $infoRes = $conn->query("
+        SELECT id, tajuk, gambar, tarikh_mula, masa_mula, tarikh_tutup, masa_tutup, keterangan, status
+        FROM maklumat
+        WHERE status = 'Aktif'
+        ORDER BY tarikh_dicipta DESC
+        LIMIT 1
+    ");
+    if ($infoRes && $infoRes->num_rows > 0) {
+        $mRow = $infoRes->fetch_assoc();
+        $activeInfo = [
+            'id' => $mRow['id'],
+            'tahun' => date('Y'),
+            'tajuk' => $mRow['tajuk'],
+            'tarikh_mula' => $mRow['tarikh_mula'],
+            'masa_mula' => $mRow['masa_mula'],
+            'tarikh_tutup' => $mRow['tarikh_tutup'],
+            'masa_tutup' => $mRow['masa_tutup'],
+            'keterangan' => $mRow['keterangan'],
+            'status' => $mRow['status']
+        ];
+    }
+}
+
+// 2. Dapatkan senarai hebahan terkini
+$pengumumanList = [];
+$resPeng = $conn->query("
+    SELECT id, tajuk, keterangan, gambar, tarikh_mula, tarikh_tutup, status, tarikh_dicipta
+    FROM maklumat
+    WHERE status = 'Aktif'
+    ORDER BY tarikh_dicipta DESC
+    LIMIT 3
+");
+if ($resPeng) {
+    while ($pRow = $resPeng->fetch_assoc()) {
+        $pengumumanList[] = $pRow;
+    }
+}
+
+// 3. Proses Log Masuk Borang POST
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $identifier = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
 
-    if (empty($identifier) || empty($password)) {
+    if (!verifyCsrfToken()) {
+        $error = 'Sesi borang tidak sah atau telah tamat tempoh. Sila cuba lagi.';
+    } elseif (empty($identifier) || empty($password)) {
         $error = 'Sila masukkan Username / E-mel dan kata laluan.';
     } else {
-        $stmt = $conn->prepare("
-            SELECT id_peniaga, username, password, nama, no_kp, no_tel, email
-            FROM peniaga
-            WHERE username = ? OR email = ?
-            LIMIT 1
-        ");
-        $stmt->bind_param("ss", $identifier, $identifier);
-        $stmt->execute();
-        $res = $stmt->get_result();
-
-        if ($res && $res->num_rows === 1) {
-            $peniaga = $res->fetch_assoc();
-            if (password_verify($password, $peniaga['password'])) {
-                session_regenerate_id(true);
-                $_SESSION['peniaga_id']       = $peniaga['id_peniaga'];
-                $_SESSION['peniaga_username'] = $peniaga['username'];
-                $_SESSION['peniaga_nama']     = $peniaga['nama'];
-                $_SESSION['peniaga_no_kp']    = $peniaga['no_kp'] ?? '';
-                $_SESSION['user_no_kp']       = $peniaga['no_kp'] ?? '';
-                $_SESSION['peniaga_tel']      = $peniaga['no_tel'];
-                $_SESSION['google_email']     = $peniaga['email'];
-                $_SESSION['google_name']      = $peniaga['nama'];
-                $_SESSION['google_picture']   = $peniaga['google_picture'] ?? '';
-                $_SESSION['user_id']          = $peniaga['id_peniaga'];
-                $_SESSION['user_nama']        = $peniaga['nama'];
-                $_SESSION['user_emel']        = $peniaga['email'];
-                $_SESSION['peranan']          = 'Peniaga';
-                $_SESSION['user_peranan']     = 'Peniaga';
-                header('Location: peniaga/dashboard.php');
-                exit;
-            } else {
-                $error = 'Kata laluan yang dimasukkan tidak tepat.';
-            }
+        $rate = checkLoginRateLimit($conn, $identifier, 'peniaga', 5, 15);
+        if ($rate['blocked']) {
+            $error = 'Terlalu banyak percubaan log masuk yang gagal. Sila cuba lagi selepas ' . $rate['remaining_minutes'] . ' minit.';
+            logAuditActivity($conn, 'LOGIN_PENIAGA_DISEKAT', 'Had percubaan log masuk peniaga dicapai untuk: ' . $identifier, null, [
+                'user_identifier' => $identifier,
+                'user_nama' => $identifier,
+                'peranan' => 'Tetamu'
+            ]);
         } else {
-            $error = 'Akaun peniaga tidak dijumpai.';
+            $stmt = $conn->prepare("
+                SELECT id_peniaga, username, password, nama, no_kp, no_tel, email, google_picture, google_id
+                FROM peniaga
+                WHERE username = ? OR email = ?
+                LIMIT 1
+            ");
+            $stmt->bind_param("ss", $identifier, $identifier);
+            $stmt->execute();
+            $res = $stmt->get_result();
+
+            if ($res && $res->num_rows === 1) {
+                $peniaga = $res->fetch_assoc();
+                if (password_verify($password, $peniaga['password'])) {
+                    clearFailedLogins($conn, $identifier, 'peniaga');
+                    session_regenerate_id(true);
+                    $_SESSION['last_activity']    = time();
+                    $_SESSION['peniaga_id']       = $peniaga['id_peniaga'];
+                    $_SESSION['peniaga_username'] = $peniaga['username'];
+                    $_SESSION['peniaga_nama']     = $peniaga['nama'];
+                    $_SESSION['peniaga_no_kp']    = $peniaga['no_kp'] ?? '';
+                    $_SESSION['user_no_kp']       = $peniaga['no_kp'] ?? '';
+                    $_SESSION['peniaga_tel']      = $peniaga['no_tel'];
+                    $_SESSION['google_email']     = $peniaga['email'];
+                    $_SESSION['google_name']      = $peniaga['nama'];
+                    $_SESSION['google_picture']   = $peniaga['google_picture'] ?? '';
+                    $_SESSION['user_id']          = $peniaga['id_peniaga'];
+                    $_SESSION['user_nama']        = $peniaga['nama'];
+                    $_SESSION['user_emel']        = $peniaga['email'];
+                    $_SESSION['peranan']          = 'Peniaga';
+                    $_SESSION['user_peranan']     = 'Peniaga';
+
+                    logAuditActivity($conn, 'LOGIN_PENIAGA_BERJAYA', 'Log masuk peniaga berjaya', $peniaga['id_peniaga']);
+
+                    header('Location: peniaga/dashboard.php');
+                    exit;
+                } else {
+                    recordFailedLogin($conn, $identifier, 'peniaga');
+                    logAuditActivity($conn, 'LOGIN_PENIAGA_GAGAL', 'Kata laluan tidak tepat bagi: ' . $identifier, $peniaga['id_peniaga'], [
+                        'user_id' => $peniaga['id_peniaga'],
+                        'user_identifier' => $peniaga['username'],
+                        'user_nama' => $peniaga['nama'],
+                        'peranan' => 'Peniaga'
+                    ]);
+                    if (!empty($peniaga['google_id'])) {
+                        $error = 'Akaun anda (' . htmlspecialchars($peniaga['email']) . ') didaftarkan menggunakan Log Masuk Google. Sila klik butang "Log Masuk dengan Google", atau cipta kata laluan manual melalui "Lupa Kata Laluan?".';
+                    } else {
+                        $error = 'Username / E-mel atau kata laluan tidak tepat.';
+                    }
+                }
+            } else {
+                recordFailedLogin($conn, $identifier, 'peniaga');
+                logAuditActivity($conn, 'LOGIN_PENIAGA_GAGAL', 'Akaun tidak dijumpai bagi: ' . $identifier, null, [
+                    'user_identifier' => $identifier,
+                    'user_nama' => $identifier,
+                    'peranan' => 'Tetamu'
+                ]);
+                $error = 'Username / E-mel atau kata laluan tidak tepat.';
+            }
+            $stmt->close();
         }
-        $stmt->close();
     }
+}
+
+// Tentukan tab awal: jika ada ralat atau info atau parameter URL, mulakan di langkah 3 (Log Masuk)
+$initialStep = 1;
+if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'] === 'login') || $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $initialStep = 3;
 }
 ?>
 <!DOCTYPE html>
@@ -98,7 +209,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Log Masuk Peniaga - SMART BAZAR@MUAR</title>
-    <link rel="stylesheet" href="assets/css/style.css?v=2">
+    <link rel="stylesheet" href="assets/css/style.css?v=3">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -126,6 +237,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             overflow: hidden;
         }
 
+        /* BAHAGIAN KIRI (VISUAL GAMBAR & BRANDING) */
         .login-visual-side {
             flex: 1 1 auto;
             min-width: 0;
@@ -134,7 +246,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             background: url('assets/images/login.jpg') no-repeat center center / cover;
             display: flex;
             flex-direction: column;
-            justify-content: flex-end;
+            justify-content: space-between;
             padding: 3rem;
             box-sizing: border-box;
             overflow: hidden;
@@ -147,52 +259,153 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             left: 0;
             right: 0;
             bottom: 0;
-            background: linear-gradient(to top, rgba(15, 23, 42, 0.85) 0%, rgba(15, 23, 42, 0.2) 60%, rgba(15, 23, 42, 0.4) 100%);
+            background: linear-gradient(135deg, rgba(6, 78, 59, 0.88) 0%, rgba(15, 23, 42, 0.85) 60%, rgba(15, 23, 42, 0.95) 100%);
             z-index: 1;
+        }
+
+        .visual-top-brand {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .visual-top-brand img {
+            height: 52px;
+            width: auto;
+            filter: drop-shadow(0 4px 10px rgba(0,0,0,0.3));
+        }
+
+        .visual-brand-text h3 {
+            margin: 0;
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 1.35rem;
+            letter-spacing: 0.5px;
+        }
+
+        .visual-brand-text p {
+            margin: 0;
+            color: #a7f3d0;
+            font-size: 0.82rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: 600;
         }
 
         .visual-overlay-content {
             position: relative;
             z-index: 2;
             color: #ffffff;
-            max-width: 540px;
+            max-width: 580px;
+        }
+
+        .visual-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(16, 185, 129, 0.2);
+            border: 1px solid rgba(52, 211, 153, 0.4);
+            color: #6ee7b7;
+            padding: 6px 14px;
+            border-radius: 9999px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            margin-bottom: 1.2rem;
+            backdrop-filter: blur(8px);
         }
 
         .visual-title {
-            font-size: 2.2rem;
+            font-size: 2.4rem;
             font-weight: 800;
             line-height: 1.2;
-            margin-bottom: 0.8rem;
+            margin-bottom: 1rem;
+            color: #ffffff;
+        }
+
+        .visual-title span {
+            color: #34d399;
         }
 
         .visual-subtitle {
-            font-size: 1rem;
+            font-size: 1.05rem;
             color: #cbd5e1;
-            line-height: 1.6;
+            line-height: 1.65;
+            margin-bottom: 1.8rem;
         }
 
+        .visual-features-list {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 1.5rem;
+        }
+
+        .visual-feature-item {
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-size: 0.85rem;
+            color: #e2e8f0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .visual-feature-item i {
+            color: #34d399;
+            font-size: 1.1rem;
+        }
+
+        .visual-footer-info {
+            position: relative;
+            z-index: 2;
+            color: #94a3b8;
+            font-size: 0.82rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.15);
+            padding-top: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        /* BAHAGIAN KANAN (SPLIT ONBOARDING & LOGIN FORM) */
         .login-form-side {
-            flex: 0 0 440px;
-            width: 440px;
-            min-width: 440px;
-            max-width: 440px;
+            flex: 0 0 540px;
+            width: 540px;
+            min-width: 540px;
+            max-width: 540px;
             height: 100vh;
             max-height: 100vh;
             background: #ffffff;
             display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 2rem 2.2rem;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 2.2rem 2.6rem;
             box-sizing: border-box;
             position: relative;
             z-index: 10;
-            box-shadow: -10px 0 30px rgba(0, 0, 0, 0.04);
+            box-shadow: -10px 0 35px rgba(0, 0, 0, 0.05);
             overflow-y: auto;
+        }
+
+        .login-form-side::-webkit-scrollbar {
+            width: 6px;
+        }
+        .login-form-side::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        .login-form-side::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
         }
 
         .login-box {
             width: 100%;
-            max-width: 380px;
+            margin: auto 0;
             box-sizing: border-box;
         }
 
@@ -206,15 +419,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         .side-brand img {
-            height: 60px;
+            height: 52px;
             width: auto;
-            margin-bottom: 0.5rem;
+            margin-bottom: 0.4rem;
         }
 
         .side-brand-title {
-            font-size: 1.25rem;
+            font-size: 1.3rem;
             font-weight: 800;
             color: #0f172a;
+            letter-spacing: -0.3px;
         }
 
         .side-brand-title span {
@@ -222,61 +436,376 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         .side-brand-sub {
-            font-size: 0.75rem;
+            font-size: 0.74rem;
             font-weight: 700;
             color: #64748b;
             text-transform: uppercase;
             letter-spacing: 0.08em;
         }
 
-        .badge-portal {
+        /* STEPPER INDICATOR */
+        .onboarding-stepper {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: relative;
+            margin: 1.2rem 0 1.6rem 0;
+            padding: 0 0.5rem;
+        }
+
+        .onboarding-stepper::before {
+            content: '';
+            position: absolute;
+            top: 18px;
+            left: 2.5rem;
+            right: 2.5rem;
+            height: 2px;
+            background: #e2e8f0;
+            z-index: 1;
+        }
+
+        .stepper-step {
+            position: relative;
+            z-index: 2;
+            background: #ffffff;
+            border: none;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            padding: 0 4px;
+            outline: none;
+            transition: all 0.2s ease;
+        }
+
+        .stepper-circle {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: #f8fafc;
+            border: 2px solid #cbd5e1;
+            color: #64748b;
+            font-weight: 700;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.25s ease;
+        }
+
+        .stepper-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: #64748b;
+            white-space: nowrap;
+            transition: color 0.2s;
+        }
+
+        .stepper-step.active .stepper-circle {
+            background: #00897b;
+            border-color: #00897b;
+            color: #ffffff;
+            box-shadow: 0 0 0 4px rgba(0, 137, 123, 0.18);
+        }
+
+        .stepper-step.active .stepper-label {
+            color: #00897b;
+        }
+
+        .stepper-step.completed .stepper-circle {
+            background: #10b981;
+            border-color: #10b981;
+            color: #ffffff;
+        }
+
+        .stepper-step.step-blocked {
+            cursor: not-allowed !important;
+            opacity: 0.55;
+        }
+
+        .stepper-step.step-blocked .stepper-circle {
+            background: #f8fafc;
+            border-color: #e2e8f0;
+            color: #94a3b8;
+        }
+
+        .stepper-step.step-blocked .stepper-label {
+            color: #94a3b8;
+        }
+
+        .stepper-step.step-blocked:hover {
+            transform: none !important;
+        }
+
+        .stepper-step.step-blocked:hover .stepper-circle {
+            box-shadow: none !important;
+        }
+
+        /* SLIDE PANES */
+        .step-pane {
+            display: none;
+            animation: fadeInSlide 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .step-pane.active {
+            display: block;
+        }
+
+        @keyframes fadeInSlide {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .pane-badge {
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            padding: 5px 14px;
+            padding: 4px 12px;
             background: #e6f4f2;
             color: #00897b;
-            font-size: 0.78rem;
+            font-size: 0.75rem;
             font-weight: 700;
             border-radius: 20px;
-            margin-bottom: 0.8rem;
+            margin-bottom: 0.6rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
         }
 
-        .page-heading {
-            text-align: center;
-            margin-bottom: 1.5rem;
-        }
-
-        .page-heading h2 {
-            font-size: 1.5rem;
+        .pane-title {
+            font-size: 1.4rem;
             font-weight: 800;
             color: #0f172a;
             margin: 0 0 0.4rem 0;
+            line-height: 1.3;
         }
 
-        .page-heading p {
-            font-size: 0.88rem;
+        .pane-desc {
+            font-size: 0.86rem;
             color: #64748b;
-            margin: 0;
+            margin: 0 0 1.2rem 0;
             line-height: 1.5;
         }
 
+        /* CARD GAYA MAKLUMAT & PANDUAN */
+        .info-highlight-card {
+            background: #f8fafc;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 1.15rem;
+            margin-bottom: 1.1rem;
+        }
+
+        .countdown-strip {
+            background: linear-gradient(135deg, #064e3b 0%, #00897b 100%);
+            border-radius: 12px;
+            padding: 1rem 1.2rem;
+            color: #ffffff;
+            margin-bottom: 1.1rem;
+            box-shadow: 0 4px 14px rgba(0, 137, 123, 0.2);
+        }
+
+        .countdown-strip-title {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #a7f3d0;
+            font-weight: 700;
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .countdown-strip-dates {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: #ffffff;
+            line-height: 1.4;
+        }
+
+        .announcement-box {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 0.9rem;
+            margin-bottom: 0.75rem;
+            transition: all 0.2s;
+        }
+
+        .announcement-box:hover {
+            border-color: #00897b;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.04);
+        }
+
+        .announcement-box h5 {
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: #0f172a;
+            margin: 0 0 4px 0;
+        }
+
+        .announcement-box p {
+            font-size: 0.78rem;
+            color: #64748b;
+            margin: 0;
+            line-height: 1.45;
+        }
+
+        /* WORKFLOW STEPS LIST */
+        .guide-step-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            padding: 10px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            margin-bottom: 8px;
+            transition: background 0.2s;
+        }
+
+        .guide-step-row:hover {
+            background: #f1f5f9;
+        }
+
+        .guide-num {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: #00897b;
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 0.78rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+
+        .guide-content h6 {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #0f172a;
+            margin: 0 0 2px 0;
+        }
+
+        .guide-content p {
+            font-size: 0.76rem;
+            color: #64748b;
+            margin: 0;
+            line-height: 1.4;
+        }
+
+        .rules-badge-box {
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            border-left: 4px solid #f59e0b;
+            padding: 10px 12px;
+            border-radius: 8px;
+            font-size: 0.78rem;
+            color: #92400e;
+            line-height: 1.45;
+            margin-bottom: 1.1rem;
+        }
+
+        /* BUTANG NAVIGASI ONBOARDING */
+        .step-actions {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-top: 1.3rem;
+            padding-top: 1rem;
+            border-top: 1px solid #f1f5f9;
+        }
+
+        .btn-step-next {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            flex: 1;
+            padding: 0.75rem 1.2rem;
+            background: #00897b;
+            color: #ffffff;
+            border: none;
+            border-radius: 10px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 12px rgba(0, 137, 123, 0.25);
+        }
+
+        .btn-step-next:hover {
+            background: #00796b;
+            transform: translateY(-1px);
+        }
+
+        .btn-step-prev {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 0.75rem 1.1rem;
+            background: #ffffff;
+            color: #475569;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 10px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-step-prev:hover {
+            background: #f8fafc;
+            border-color: #94a3b8;
+            color: #1e293b;
+        }
+
+        .btn-skip-direct {
+            background: none;
+            border: none;
+            color: #64748b;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: underline;
+            padding: 6px 10px;
+            border-radius: 6px;
+            transition: color 0.2s;
+        }
+
+        .btn-skip-direct:hover {
+            color: #00897b;
+        }
+
+        /* FORM LOG MASUK (LANGKAH 3) */
         .google-btn-primary {
             display: flex;
             align-items: center;
             justify-content: center;
             gap: 12px;
             width: 100%;
-            padding: 0.95rem 1.25rem;
+            padding: 0.85rem 1.25rem;
             background: #ffffff;
             border: 2px solid #e2e8f0;
             border-radius: 12px;
-            font-size: 0.98rem;
+            font-size: 0.92rem;
             font-weight: 700;
             color: #1e293b;
             text-decoration: none;
             transition: all 0.25s ease;
-            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.04);
             box-sizing: border-box;
         }
 
@@ -285,16 +814,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             border-color: #00897b;
             color: #00897b;
             transform: translateY(-2px);
-            box-shadow: 0 8px 20px rgba(0, 137, 123, 0.15);
+            box-shadow: 0 6px 18px rgba(0, 137, 123, 0.15);
         }
 
         .auth-form-group {
-            margin-bottom: 0.95rem;
+            margin-bottom: 0.9rem;
         }
 
         .auth-label {
             display: block;
-            font-size: 0.82rem;
+            font-size: 0.8rem;
             font-weight: 600;
             color: #334155;
             margin-bottom: 0.35rem;
@@ -307,7 +836,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         .auth-input {
             width: 100%;
             padding: 0.72rem 1rem;
-            font-size: 0.9rem;
+            font-size: 0.88rem;
             border: 1.5px solid #e2e8f0;
             border-radius: 10px;
             background: #f8fafc;
@@ -364,7 +893,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             display: flex;
             align-items: center;
             text-align: center;
-            margin: 1.1rem 0;
+            margin: 1rem 0;
             color: #94a3b8;
             font-size: 0.75rem;
             font-weight: 700;
@@ -382,56 +911,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             padding: 0 10px;
         }
 
-        .info-card {
-            background: #f8fafc;
-            border: 1px solid #e2e8f0;
-            border-radius: 12px;
-            padding: 1.1rem;
-            margin-top: 1.5rem;
-        }
-
-        .info-card-title {
-            font-size: 0.82rem;
-            font-weight: 700;
-            color: #334155;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            margin-bottom: 0.75rem;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .info-card-title i {
-            color: #00897b;
-            font-size: 1rem;
-        }
-
-        .info-list {
-            margin: 0;
-            padding: 0;
-            list-style: none;
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-
-        .info-list li {
-            font-size: 0.82rem;
-            color: #64748b;
-            line-height: 1.45;
-            display: flex;
-            align-items: flex-start;
-            gap: 8px;
-        }
-
-        .info-list li i {
-            color: #10b981;
-            font-size: 0.9rem;
-            margin-top: 2px;
-            flex-shrink: 0;
-        }
-
         .alert-error {
             width: 100%;
             box-sizing: border-box;
@@ -447,16 +926,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             gap: 8px;
         }
 
+        /* Modal Lupa Kata Laluan */
+        .forgot-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            box-sizing: border-box;
+        }
+
+        .forgot-modal-backdrop {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(4px);
+        }
+
+        .forgot-modal-dialog {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            max-width: 440px;
+            background: #ffffff;
+            border-radius: 18px;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.18);
+            padding: 1.8rem;
+            box-sizing: border-box;
+            border: 1px solid #e2e8f0;
+            animation: modalFadeIn 0.22s ease-out;
+        }
+
+        @keyframes modalFadeIn {
+            from { opacity: 0; transform: scale(0.96); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .forgot-modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1.2rem;
+            padding-bottom: 0.85rem;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
         .footer-links {
-            margin-top: 1.5rem;
+            margin-top: 1.2rem;
             text-align: center;
-            font-size: 0.85rem;
+            font-size: 0.82rem;
             color: #64748b;
         }
 
         .footer-links p {
-            margin: 0 0 0.5rem 0;
-            font-size: 0.85rem;
+            margin: 0 0 0.4rem 0;
+            font-size: 0.82rem;
             line-height: 1.5;
         }
 
@@ -470,7 +1002,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             text-decoration: underline;
         }
 
-        @media (max-width: 900px) {
+        @media (max-width: 992px) {
             body.login-body {
                 overflow: auto;
                 height: auto;
@@ -491,7 +1023,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 height: auto;
                 min-height: 100vh;
                 overflow-y: visible;
-                padding: 2.5rem 1.5rem;
+                padding: 2rem 1.5rem;
             }
         }
     </style>
@@ -499,116 +1031,418 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <body class="login-body">
     <div class="login-split-container">
-        <!-- Visual Side -->
+        <!-- Visual Side (Belah Kiri) -->
         <div class="login-visual-side">
+            <div class="visual-top-brand">
+                <img src="assets/images/logo.png" alt="Logo MPM" onerror="this.src='logo.png'">
+                <div class="visual-brand-text">
+                    <h3>MAJLIS PERBANDARAN MUAR</h3>
+                    <p>Sistem Permohonan Bazar Ramadan</p>
+                </div>
+            </div>
+
             <div class="visual-overlay-content">
-                <h1 class="visual-title">SMART BAZAR@MUAR</h1>
+                <div class="visual-badge">
+                    <i class="bi bi-patch-check-fill"></i> Portal Rasmi Peniaga
+                </div>
+                <h1 class="visual-title">
+                    SMART BAZAR<span>@MUAR</span>
+                </h1>
                 <p class="visual-subtitle">
-                    Portal digital bagi peniaga membuat permohonan petak bazar ramadan di bawah pentadbiran Majlis Perbandaran Muar.
+                    Sistem Permohonan & Pendaftaran Peniaga Bazar Ramadan anjuran Majlis Perbandaran Muar.
                 </p>
+
+                <div class="visual-features-list">
+                    <div class="visual-feature-item">
+                        <i class="bi bi-lightning-charge-fill"></i>
+                        <span>Permohonan Pantas Atas Talian</span>
+                    </div>
+                    <div class="visual-feature-item">
+                        <i class="bi bi-envelope-check-fill"></i>
+                        <span>Notifikasi E-mel Automatik</span>
+                    </div>
+                    <div class="visual-feature-item">
+                        <i class="bi bi-shield-check"></i>
+                        <span>Log Masuk Google Selamat</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="visual-footer-info">
+                <span>
+                    <a href="https://maps.app.goo.gl/LKwyMUFgF84gsLAr7" target="_blank" style="color: inherit; text-decoration: none;" title="Buka Google Maps">
+                        <i class="bi bi-geo-alt-fill me-1"></i> Majlis Perbandaran Muar, Jalan Pintasan Muar, 84000 Muar, Johor Darul Ta'zim
+                    </a>
+                </span>
+                <span>&copy; <?= date('Y') ?> Majlis Perbandaran Muar</span>
             </div>
         </div>
 
-        <!-- Form Side -->
+        <!-- Form & Onboarding Side (Belah Kanan) -->
         <div class="login-form-side">
             <div class="login-box">
-                <a href="index.php" class="side-brand">
+                <!-- Brand Header -->
+                <a href="login_peniaga.php" class="side-brand">
                     <img src="assets/images/logo.png" alt="MPM Logo" onerror="this.src='logo.png'">
                     <span class="side-brand-title">SMART BAZAR<span>@MUAR</span></span>
                     <span class="side-brand-sub">Majlis Perbandaran Muar</span>
                 </a>
 
-                <div class="page-heading">
-                    <div class="badge-portal">
-                        <i class="bi bi-shop"></i> Portal Peniaga
-                    </div>
-                    <h2>Log Masuk Peniaga</h2>
-                    <p>Sila log masuk menggunakan akaun peniaga atau akaun Google anda.</p>
-                </div>
-
-                <?php if (!empty($info_msg)): ?>
-                    <div style="width: 100%; box-sizing: border-box; background: #f0fdfa; border: 1px solid #99f6e4; color: #0f766e; padding: 0.65rem 0.9rem; border-radius: 10px; font-size: 0.85rem; margin-bottom: 1rem; display: flex; align-items: center; gap: 8px;">
-                        <i class="bi bi-info-circle-fill" style="color: #0d9488;"></i>
-                        <div><?= htmlspecialchars($info_msg) ?></div>
-                    </div>
-                <?php endif; ?>
-
-                <?php if (!empty($error)): ?>
-                    <div class="alert-error" style="align-items: flex-start;">
-                        <i class="bi bi-exclamation-triangle-fill" style="margin-top: 2px;"></i>
-                        <div>
-                            <div><?= htmlspecialchars($error) ?></div>
-                            <?php if (!empty($error_detail)): ?>
-                                <small style="display: block; margin-top: 4px; color: #991b1b; font-size: 0.78rem;">Ralat: <?= htmlspecialchars($error_detail) ?></small>
-                            <?php endif; ?>
-                        </div>
-                    </div>
-                <?php endif; ?>
-
-                <!-- Form Log Masuk Peniaga (Username / Email & Password) -->
-                <form method="POST" action="login_peniaga.php" style="margin-bottom: 0.5rem;">
-                    <div class="auth-form-group">
-                        <label class="auth-label" for="username">Username atau E-mel Peniaga</label>
-                        <div class="auth-input-wrap">
-                            <input type="text" id="username" name="username" class="auth-input" placeholder="cth: peniaga1 atau peniaga@gmail.com" required autocomplete="username" value="<?= htmlspecialchars($_POST['username'] ?? '') ?>">
-                        </div>
-                    </div>
-
-                    <div class="auth-form-group">
-                        <label class="auth-label" for="password">Kata Laluan</label>
-                        <div class="auth-input-wrap">
-                            <input type="password" id="password" name="password" class="auth-input" placeholder="Masukkan kata laluan" required autocomplete="current-password">
-                            <button type="button" class="toggle-pw" onclick="togglePasswordVisibility('password', this)" aria-label="Tunjuk/Sembunyi Kata Laluan">
-                                <i class="bi bi-eye"></i>
-                            </button>
-                        </div>
-                    </div>
-
-                    <button type="submit" class="login-btn">
-                        <i class="bi bi-box-arrow-in-right"></i> Log Masuk Peniaga
+                <!-- Stepper Progress Header -->
+                <div class="onboarding-stepper" id="onboardingStepper">
+                    <button type="button" class="stepper-step active" id="stepBtn-1" onclick="clickStep(1)">
+                        <div class="stepper-circle"><i class="bi bi-megaphone"></i></div>
+                        <span class="stepper-label">1. Maklumat</span>
                     </button>
-                </form>
-
-                <div class="divider-text">
-                    <span>ATAU</span>
+                    <button type="button" class="stepper-step step-blocked" id="stepBtn-2" onclick="clickStep(2)">
+                        <div class="stepper-circle"><i class="bi bi-journal-check"></i></div>
+                        <span class="stepper-label">2. Panduan</span>
+                    </button>
+                    <button type="button" class="stepper-step step-blocked" id="stepBtn-3" onclick="clickStep(3)">
+                        <div class="stepper-circle"><i class="bi bi-box-arrow-in-right"></i></div>
+                        <span class="stepper-label">3. Log Masuk</span>
+                    </button>
                 </div>
 
-                <!-- Google OAuth Button -->
-                <a href="api/google_login.php" class="google-btn-primary">
-                    <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="22" height="22" alt="Google">
-                    <span>Log Masuk dengan Google</span>
-                </a>
+                <!-- Notis Sekatan Melangkau Langkah -->
+                <div id="stepperBlockedNotice" style="display:none; background:#fffbeb; border:1px solid #fde68a; border-left:4px solid #f59e0b; color:#92400e; padding:8px 12px; border-radius:8px; font-size:0.78rem; margin-bottom:12px; animation:fadeInSlide 0.2s ease-out;">
+                    <i class="bi bi-exclamation-triangle-fill me-1 text-warning"></i>
+                    <span id="stepperBlockedNoticeText"></span>
+                </div>
 
-                <!-- Panduan Peniaga -->
-                <div class="info-card">
-                    <div class="info-card-title">
-                        <i class="bi bi-info-circle-fill"></i> Panduan Permohonan
+                <!-- ========================================================
+                     LANGKAH 1: MAKLUMAT & HEBAHAN TERKINI
+                ========================================================= -->
+                <div class="step-pane active" id="pane-1">
+                    <div class="pane-badge">
+                        <i class="bi bi-bell-fill"></i> Pengumuman &amp; Sesi Terkini
                     </div>
-                    <ul class="info-list">
-                        <li>
-                            <i class="bi bi-check-circle-fill"></i>
-                            <span>Log masuk pantas dan selamat menggunakan akaun Google anda.</span>
-                        </li>
-                        <li>
-                            <i class="bi bi-check-circle-fill"></i>
-                            <span>Pilih lokasi bazar dan lengkapkan butiran perniagaan.</span>
-                        </li>
-                        <li>
-                            <i class="bi bi-check-circle-fill"></i>
-                            <span>Semak keputusan dan muat turun borang secara dalam talian.</span>
-                        </li>
-                    </ul>
+                    <h2 class="pane-title">Maklumat Terkini</h2>
+                    <p class="pane-desc">
+                        Sila semak maklumat dan status sesi permohonan tapak Bazar Ramadan Majlis Perbandaran Muar terkini.
+                    </p>
+
+                    <!-- Status Pembukaan & Tarikh Sesi -->
+                    <?php if ($activeInfo): ?>
+                        <?php
+                        $startDtStr = $activeInfo['tarikh_mula'] . ' ' . $activeInfo['masa_mula'];
+                        $closeDtStr = $activeInfo['tarikh_tutup'] . ' ' . $activeInfo['masa_tutup'];
+                        $startFormatted = date('d/m/Y h:i A', strtotime($startDtStr));
+                        $closeFormatted = date('d/m/Y h:i A', strtotime($closeDtStr));
+                        ?>
+                        <div class="countdown-strip">
+                            <div class="countdown-strip-title">
+                                <i class="bi bi-calendar-check"></i>
+                                <?= htmlspecialchars($activeInfo['tajuk']) ?>
+                            </div>
+                            <div class="countdown-strip-dates">
+                                <?= $startFormatted ?> &mdash; <?= $closeFormatted ?>
+                            </div>
+                            <div style="font-size:0.76rem; color:#a7f3d0; margin-top:4px;">
+                                <i class="bi bi-info-circle me-1"></i> Permohonan dibuka secara dalam talian sepanjang tempoh di atas.
+                            </div>
+                        </div>
+                    <?php else: ?>
+                        <div class="countdown-strip" style="background: linear-gradient(135deg, #1e293b 0%, #334155 100%);">
+                            <div class="countdown-strip-title">
+                                <i class="bi bi-clock-history"></i> Makluman Sesi Permohonan
+                            </div>
+                            <div class="countdown-strip-dates">
+                                Sesi Baharu Akan Ditetapkan Tidak Lama Lagi
+                            </div>
+                            <div style="font-size:0.76rem; color:#cbd5e1; margin-top:4px;">
+                                Sila rujuk pengumuman rasmi MPM atau log masuk untuk persediaan dokumen.
+                            </div>
+                        </div>
+                    <?php endif; ?>
+
+                    <!-- Senarai Hebahan Terkini -->
+                    <div style="margin-bottom: 1rem;">
+                        <div style="font-size: 0.78rem; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;">
+                            <i class="bi bi-megaphone me-1 text-teal"></i> Hebahan Rasmi Peniaga:
+                        </div>
+
+                        <?php if (!empty($pengumumanList)): ?>
+                            <?php foreach ($pengumumanList as $peng): ?>
+                                <div class="announcement-box">
+                                    <h5><?= htmlspecialchars($peng['tajuk']) ?></h5>
+                                    <p><?= htmlspecialchars(mb_strimwidth($peng['keterangan'] ?? 'Tiada butiran tambahan.', 0, 110, '...')) ?></p>
+                                    <small style="color: #00897b; font-weight: 600; font-size: 0.72rem; margin-top: 4px; display: inline-block;">
+                                        <i class="bi bi-calendar-event me-1"></i> Tarikh: <?= date('d M Y', strtotime($peng['tarikh_dicipta'])) ?>
+                                    </small>
+                                </div>
+                            <?php endforeach; ?>
+                        <?php else: ?>
+                            <div class="announcement-box">
+                                <h5>Permohonan Petak Bazar Ramadan Muar</h5>
+                                <p>Pastikan anda menyemak syarat kelayakan dan menyediakan dokumen sokongan yang sah sebelum tarikh tutup permohonan.</p>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+
+                    <!-- Navigation Action Buttons (Step 1) -->
+                    <div class="step-actions">
+                        <a href="login_administrator.php" class="btn-skip-direct" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px; color:#00897b; font-weight:700; font-size:0.8rem;">
+                            <i class="bi bi-person-badge-fill"></i> Log Masuk Staf
+                        </a>
+                        <button type="button" class="btn-step-next" onclick="proceedFromStep1()">
+                            <span>Seterusnya: Panduan &amp; Syarat</span>
+                            <i class="bi bi-arrow-right"></i>
+                        </button>
+                    </div>
                 </div>
 
-                <div class="footer-links">
-                    <p>Belum ada akaun peniaga? <a href="register_peniaga.php">Daftar Peniaga Baharu</a></p>
-                    <p>Pegawai pentadbir MPM? <a href="login_administrator.php">Log Masuk Administrator</a></p>
-                    <p style="margin-top:0.6rem;"><a href="index.php"><i class="bi bi-arrow-left"></i> Kembali ke Halaman Utama</a></p>
+                <!-- ========================================================
+                     LANGKAH 2: PANDUAN & SYARAT KELAYAKAN
+                ========================================================= -->
+                <div class="step-pane" id="pane-2">
+                    <div class="pane-badge" style="background: #e0f2fe; color: #0284c7;">
+                        <i class="bi bi-file-earmark-ruled-fill"></i> Garis Panduan Permohonan
+                    </div>
+                    <h2 class="pane-title">Panduan &amp; Syarat</h2>
+                    <p class="pane-desc">
+                        Ikuti aliran mudah permohonan dan pastikan anda memenuhi syarat kelayakan penjaja MPM.
+                    </p>
+
+                    <!-- 4 Langkah Mudah -->
+                    <div style="margin-bottom: 1rem;">
+                        <div class="guide-step-row">
+                            <div class="guide-num">1</div>
+                            <div class="guide-content">
+                                <h6>Log Masuk &amp; Lengkapkan Profil</h6>
+                                <p>Log masuk menggunakan akaun Google atau akaun peniaga anda. Lengkapkan No. Kad Pengenalan 12 digit, no telefon dan alamat kediaman.</p>
+                            </div>
+                        </div>
+
+                        <div class="guide-step-row">
+                            <div class="guide-num">2</div>
+                            <div class="guide-content">
+                                <h6>Sediakan Dokumen PDF Sokongan</h6>
+                                <p>Sediakan salinan fail PDF: Kad Pengenalan, Sijil SSM (jika ada), Buku/Kad Suntikan Anti-Tifoid dan Sijil Pengendali Makanan.</p>
+                            </div>
+                        </div>
+
+                        <div class="guide-step-row">
+                            <div class="guide-num">3</div>
+                            <div class="guide-content">
+                                <h6>Pilih Lokasi Bazar &amp; Hantar</h6>
+                                <p>Pilih tapak lokasi bazar pilihan anda sekitar Muar dan kategori jualan sebelum menghantar permohonan.</p>
+                            </div>
+                        </div>
+
+                        <div class="guide-step-row">
+                            <div class="guide-num">4</div>
+                            <div class="guide-content">
+                                <h6>Semakan &amp; Notifikasi E-mel</h6>
+                                <p>Status semakan dan notis jemputan sesi cabutan undi petak akan dihantar terus ke alamat e-mel berdaftar anda.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Syarat Kelayakan Utama -->
+                    <div class="rules-badge-box">
+                        <strong><i class="bi bi-exclamation-triangle-fill me-1"></i> Syarat Penting:</strong>
+                        Pemohon wajib warganegara Malaysia (18 tahun ke atas). Suntikan Anti-Tifoid wajib sah bagi penjaja makanan &amp; minuman. Pemohon dilarang sama sekali menyewakan petak kepada pihak lain.
+                    </div>
+
+                    <!-- Kotak Persetujuan Syarat (Tick Box) -->
+                    <div id="agreementContainer" style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 12px 14px; margin-bottom: 1.2rem; transition: all 0.2s ease;">
+                        <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; margin: 0; user-select: none;">
+                            <input type="checkbox" id="agreeSyaratCheck" onchange="toggleAgreeSyarat(this)" style="width: 18px; height: 18px; margin-top: 2px; accent-color: #00897b; cursor: pointer; flex-shrink: 0;">
+                            <span style="font-size: 0.82rem; color: #1e293b; line-height: 1.45; font-weight: 500;">
+                                Saya telah membaca, memahami dan <strong>bersetuju dengan segala syarat kelayakan &amp; peraturan permohonan</strong> yang ditetapkan oleh Majlis Perbandaran Muar.
+                            </span>
+                        </label>
+                    </div>
+
+                    <!-- Navigation Action Buttons (Step 2) -->
+                    <div class="step-actions">
+                        <button type="button" class="btn-step-prev" onclick="goToStep(1)">
+                            <i class="bi bi-arrow-left"></i>
+                            <span>Kembali</span>
+                        </button>
+                        <button type="button" class="btn-step-next" id="btnStep2Next" onclick="proceedFromStep2()">
+                            <span>Seterusnya: Log Masuk</span>
+                            <i class="bi bi-arrow-right"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ========================================================
+                     LANGKAH 3: BORANG LOG MASUK PENIAGA
+                ========================================================= -->
+                <div class="step-pane" id="pane-3">
+                    <div class="pane-badge">
+                        <i class="bi bi-shield-lock-fill"></i> Log Masuk Portal
+                    </div>
+                    <h2 class="pane-title">Selamat Datang Peniaga</h2>
+                    <p class="pane-desc">
+                        Sila log masuk untuk membuat atau menyemak status permohonan petak Bazar Ramadan anda.
+                    </p>
+
+                    <!-- Mesej Maklumat / Info -->
+                    <?php if (!empty($info_msg)): ?>
+                        <div style="width: 100%; box-sizing: border-box; background: #f0fdfa; border: 1px solid #99f6e4; color: #0f766e; padding: 0.65rem 0.9rem; border-radius: 10px; font-size: 0.85rem; margin-bottom: 1rem; display: flex; align-items: center; gap: 8px;">
+                            <i class="bi bi-info-circle-fill" style="color: #0d9488; font-size: 1.1rem; flex-shrink: 0;"></i>
+                            <div><?= htmlspecialchars($info_msg) ?></div>
+                        </div>
+                    <?php endif; ?>
+
+                    <!-- Mesej Ralat -->
+                    <?php if (!empty($error)): ?>
+                        <div class="alert-error" style="align-items: flex-start;">
+                            <i class="bi bi-exclamation-triangle-fill" style="margin-top: 2px; font-size: 1.1rem; flex-shrink: 0;"></i>
+                            <div>
+                                <div><?= htmlspecialchars($error) ?></div>
+                                <?php if (!empty($error_detail)): ?>
+                                    <small style="display: block; margin-top: 4px; color: #991b1b; font-size: 0.78rem;">Ralat: <?= htmlspecialchars($error_detail) ?></small>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+
+                    <!-- Form Log Masuk Peniaga (Username / Email & Password) -->
+                    <form method="POST" action="login_peniaga.php" style="margin-bottom: 0.5rem;">
+                        <?= csrfField() ?>
+                        <div class="auth-form-group">
+                            <label class="auth-label" for="username">Username atau E-mel Peniaga</label>
+                            <div class="auth-input-wrap">
+                                <input type="text" id="username" name="username" class="auth-input" placeholder="cth: peniaga1 atau peniaga@gmail.com" required autocomplete="username" value="<?= htmlspecialchars($_POST['username'] ?? '') ?>">
+                            </div>
+                        </div>
+
+                        <div class="auth-form-group">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.35rem;">
+                                <label class="auth-label" for="password" style="margin-bottom:0;">Kata Laluan</label>
+                                <a href="reset_password.php" onclick="openForgotModal(event)" style="font-size:0.76rem; color:#00897b; text-decoration:none; font-weight:600;">Lupa Kata Laluan?</a>
+                            </div>
+                            <div class="auth-input-wrap">
+                                <input type="password" id="password" name="password" class="auth-input" placeholder="Masukkan kata laluan" required autocomplete="current-password">
+                                <button type="button" class="toggle-pw" onclick="togglePasswordVisibility('password', this)" aria-label="Tunjuk/Sembunyi Kata Laluan">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="login-btn">
+                            <i class="bi bi-box-arrow-in-right"></i> Log Masuk ke Portal
+                        </button>
+                    </form>
+
+                    <div class="divider-text">
+                        <span>ATAU LOG MASUK PANTAS</span>
+                    </div>
+
+                    <!-- Google OAuth Button -->
+                    <a href="api/google_login.php" class="google-btn-primary">
+                        <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="20" height="20" alt="Google">
+                        <span>Log Masuk dengan Google</span>
+                    </a>
+
+                    <!-- Pautan Footer -->
+                    <div class="footer-links">
+                        <p>Belum ada akaun peniaga? <a href="register_peniaga.php">Daftar Peniaga Baharu</a></p>
+                        <p>Staf MPM? <a href="login_administrator.php">Log Masuk Staf</a></p>
+                        <p style="margin-top:0.6rem;">
+                            <button type="button" onclick="goToStep(1)" style="background:none; border:none; color:#64748b; font-size:0.8rem; cursor:pointer; text-decoration:underline;">
+                                <i class="bi bi-arrow-left me-1"></i> Kembali ke Maklumat &amp; Panduan
+                            </button>
+                        </p>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
+
     <script>
+        // ONBOARDING STEPPER LOGIC (Next, Next, Next -> Login)
+        let currentStep = <?= $initialStep ?>;
+        let noticeTimer = null;
+
+        function showStepNotice(msg) {
+            const box = document.getElementById('stepperBlockedNotice');
+            const text = document.getElementById('stepperBlockedNoticeText');
+            if (!box || !text) return;
+
+            text.innerText = msg;
+            box.style.display = 'block';
+
+            if (noticeTimer) clearTimeout(noticeTimer);
+            noticeTimer = setTimeout(() => {
+                box.style.display = 'none';
+            }, 4000);
+        }
+
+        function clickStep(step) {
+            if (step > currentStep) {
+                // Block melangkau ke hadapan
+                if (currentStep === 1) {
+                    showStepNotice('Langkah ke hadapan disekat: Sila semak maklumat dan klik butang "Seterusnya: Panduan & Syarat" di bawah untuk meneruskan.');
+                } else if (currentStep === 2) {
+                    showStepNotice('Langkah ke hadapan disekat: Sila baca, tandakan kotak persetujuan syarat kelayakan dan klik butang "Seterusnya: Log Masuk" di bawah.');
+                }
+                return false;
+            }
+            goToStep(step, true);
+        }
+
+        function proceedFromStep1() {
+            goToStep(2, true);
+        }
+
+        function goToStep(step, force = false) {
+            if (step < 1 || step > 3) return;
+
+            // Block jika cuba melangkau ke hadapan
+            if (!force && step > currentStep) {
+                clickStep(step);
+                return;
+            }
+
+            // Sembunyikan notis amaran
+            const box = document.getElementById('stepperBlockedNotice');
+            if (box) box.style.display = 'none';
+
+            currentStep = step;
+
+            // Kemaskini pane paparan
+            for (let i = 1; i <= 3; i++) {
+                const pane = document.getElementById('pane-' + i);
+                const btn = document.getElementById('stepBtn-' + i);
+
+                if (pane) {
+                    if (i === step) {
+                        pane.classList.add('active');
+                    } else {
+                        pane.classList.remove('active');
+                    }
+                }
+
+                if (btn) {
+                    btn.classList.remove('active', 'completed', 'step-blocked');
+
+                    if (i === step) {
+                        btn.classList.add('active');
+                        btn.style.cursor = 'default';
+                    } else if (i < step) {
+                        btn.classList.add('completed');
+                        btn.style.cursor = 'pointer';
+                    } else {
+                        // i > step: Sekat langkah kehadapan
+                        btn.classList.add('step-blocked');
+                        btn.style.cursor = 'not-allowed';
+                    }
+                }
+            }
+
+            // Scroll ke bahagian atas form
+            const formSide = document.querySelector('.login-form-side');
+            if (formSide) {
+                formSide.scrollTop = 0;
+            }
+        }
+
+        // Tunjuk/Sembunyi Kata Laluan
         function togglePasswordVisibility(fieldId, btn) {
             const input = document.getElementById(fieldId);
             const icon = btn.querySelector('i');
@@ -622,7 +1456,161 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 icon.classList.add('bi-eye');
             }
         }
+
+        // ─── Pengesahan Persetujuan Syarat (Langkah 2) ───
+        function toggleAgreeSyarat(chk) {
+            const container = document.getElementById('agreementContainer');
+            if (!container) return;
+            if (chk.checked) {
+                container.style.borderColor = '#00897b';
+                container.style.backgroundColor = '#f0fdf4';
+            } else {
+                container.style.borderColor = '#cbd5e1';
+                container.style.backgroundColor = '#f8fafc';
+            }
+        }
+
+        function proceedFromStep2() {
+            const chk = document.getElementById('agreeSyaratCheck');
+            const container = document.getElementById('agreementContainer');
+
+            if (!chk || !chk.checked) {
+                if (container) {
+                    container.style.borderColor = '#ef4444';
+                    container.style.backgroundColor = '#fef2f2';
+                    container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+                alert('Sila tandakan kotak persetujuan syarat terlebih dahulu sebelum meneruskan ke log masuk.');
+                if (chk) chk.focus();
+                return;
+            }
+
+            // Simpan status persetujuan dalam tab sesi (sessionStorage)
+            sessionStorage.setItem('peniaga_onboarding_agreed', '1');
+            goToStep(3, true);
+        }
+
+        // Mulakan mengikut langkah awal
+        document.addEventListener('DOMContentLoaded', function() {
+            const hasAgreed = sessionStorage.getItem('peniaga_onboarding_agreed');
+            const urlParams = new URLSearchParams(window.location.search);
+            const stepParam = urlParams.get('step');
+
+            // Jika dalam tab ini pengguna pernah setuju, atau dipanggil dengan ?step=login, atau ralat POST
+            if (hasAgreed === '1' || stepParam === 'login' || <?= $initialStep ?> === 3) {
+                const chk = document.getElementById('agreeSyaratCheck');
+                if (chk) {
+                    chk.checked = true;
+                    toggleAgreeSyarat(chk);
+                }
+                sessionStorage.setItem('peniaga_onboarding_agreed', '1');
+                goToStep(3, true);
+            } else {
+                // Tab baharu: Mula dari Maklumat Terkini
+                goToStep(1, true);
+            }
+        });
+
+        // ─── Modal Lupa Kata Laluan ───
+        function openForgotModal(e) {
+            if (e) e.preventDefault();
+            document.getElementById('forgotPasswordModal').style.display = 'flex';
+            document.getElementById('modalForgotAlert').style.display = 'none';
+            const input = document.getElementById('modalForgotInput');
+            input.value = document.getElementById('username') ? document.getElementById('username').value.trim() : '';
+            setTimeout(() => input.focus(), 150);
+        }
+
+        function closeForgotModal() {
+            document.getElementById('forgotPasswordModal').style.display = 'none';
+        }
+
+        async function submitForgotPassword() {
+            const input = document.getElementById('modalForgotInput');
+            const val = input.value.trim();
+            const alertBox = document.getElementById('modalForgotAlert');
+            const btn = document.getElementById('modalForgotSubmitBtn');
+
+            if (!val) {
+                alertBox.style.cssText = 'display:block; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #ef4444; color:#dc2626; padding:10px 12px; border-radius:8px; font-size:0.82rem; margin-bottom:12px;';
+                alertBox.innerHTML = '<i class="bi bi-exclamation-circle-fill me-1"></i> Sila masukkan alamat e-mel atau username akaun anda.';
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Menghantar pautan...';
+            alertBox.style.display = 'none';
+
+            const fd = new FormData();
+            fd.append('email', val);
+
+            try {
+                const res = await fetch('api/forgot_password.php', { method: 'POST', body: fd });
+                const data = await res.json();
+
+                if (data.status === 'success') {
+                    alertBox.style.cssText = 'display:block; background:#f0fdf4; border:1px solid #bbf7d0; border-left:4px solid #16a34a; color:#15803d; padding:12px 14px; border-radius:10px; font-size:0.82rem; margin-bottom:14px; line-height:1.45;';
+                    let htmlMsg = '<i class="bi bi-check-circle-fill me-1"></i> ' + data.message;
+                    if (data.reset_link) {
+                        htmlMsg += '<div style="margin-top:10px;"><a href="' + data.reset_link + '" class="btn-step-next" style="text-decoration:none; display:inline-flex; width:100%; justify-content:center; padding:9px 12px; font-size:0.84rem;"><i class="bi bi-key-fill me-1"></i> Klik Di Sini Untuk Terus Tukar Kata Laluan &raquo;</a></div>';
+                    }
+                    alertBox.innerHTML = htmlMsg;
+                    input.value = '';
+                    btn.innerHTML = '<i class="bi bi-check2"></i> Pautan Dijana';
+                    setTimeout(() => { btn.disabled = false; btn.innerHTML = '<i class="bi bi-send-fill"></i> Hantar Semula'; }, 4000);
+                } else {
+                    alertBox.style.cssText = 'display:block; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #ef4444; color:#dc2626; padding:10px 12px; border-radius:8px; font-size:0.82rem; margin-bottom:12px;';
+                    alertBox.innerHTML = '<i class="bi bi-exclamation-circle-fill me-1"></i> ' + (data.message || 'Gagal memproses permohonan.');
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="bi bi-send-fill"></i> Hantar Pautan Tetapan Semula';
+                }
+            } catch (err) {
+                alertBox.style.cssText = 'display:block; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #ef4444; color:#dc2626; padding:10px 12px; border-radius:8px; font-size:0.82rem; margin-bottom:12px;';
+                alertBox.innerHTML = '<i class="bi bi-exclamation-circle-fill me-1"></i> Ralat sambungan ke pelayan. Sila cuba lagi.';
+                btn.disabled = false;
+                btn.innerHTML = '<i class="bi bi-send-fill"></i> Hantar Pautan Tetapan Semula';
+            }
+        }
     </script>
+
+    <!-- Modal Lupa Kata Laluan -->
+    <div id="forgotPasswordModal" class="forgot-modal" style="display:none;">
+        <div class="forgot-modal-backdrop" onclick="closeForgotModal()"></div>
+        <div class="forgot-modal-dialog">
+            <div class="forgot-modal-header">
+                <div style="display:flex; align-items:center; gap:12px;">
+                    <div style="width:40px; height:40px; border-radius:50%; background:#e6f4f2; color:#00897b; display:flex; align-items:center; justify-content:center; font-size:1.2rem;">
+                        <i class="bi bi-shield-lock-fill"></i>
+                    </div>
+                    <div>
+                        <h5 style="margin:0; font-size:1.15rem; font-weight:800; color:#0f172a;">Lupa Kata Laluan?</h5>
+                        <p style="margin:0; font-size:0.75rem; color:#64748b; font-weight:600;">SMART BAZAR@MUAR</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeForgotModal()" style="background:none; border:none; font-size:1.35rem; color:#94a3b8; cursor:pointer; line-height:1;">&times;</button>
+            </div>
+            <div class="forgot-modal-body">
+                <div id="modalForgotAlert" style="display:none;"></div>
+                <p style="font-size:0.85rem; color:#475569; margin:0 0 14px 0; line-height:1.5;">
+                    Masukkan alamat e-mel atau nama pengguna akaun anda. Kami akan menghantar pautan tetapan semula ke peti masuk e-mel anda.
+                </p>
+                <div class="auth-form-group" style="margin-bottom:16px;">
+                    <label class="auth-label" for="modalForgotInput">E-mel atau Username Peniaga</label>
+                    <div class="auth-input-wrap">
+                        <input type="text" id="modalForgotInput" class="auth-input" placeholder="cth: peniaga@gmail.com atau peniaga1">
+                    </div>
+                </div>
+                <div style="display:flex; gap:10px;">
+                    <button type="button" onclick="closeForgotModal()" class="btn-step-prev" style="padding:0.75rem 1rem;">
+                        Batal
+                    </button>
+                    <button type="button" id="modalForgotSubmitBtn" onclick="submitForgotPassword()" class="btn-step-next" style="margin:0;">
+                        <i class="bi bi-send-fill"></i> Hantar Pautan
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 </body>
 
 </html>

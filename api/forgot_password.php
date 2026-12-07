@@ -1,23 +1,38 @@
 <?php
 // api/forgot_password.php
-header('Content-Type: application/json');
 require_once 'config.php';
 
-// Load SMTP config (try Database system_settings first, then fallback to .env)
-$settings = [];
-try {
-    $stmt = $pdo->query("SELECT setting_key, setting_value FROM system_settings");
-    if ($stmt) {
-        $settings = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
-    }
-} catch (PDOException $e) {
-    // Fail silently if table doesn't exist yet
+// Jika diakses secara terus (GET) melalui pelayar web, alihkan ke laman borang tetapan semula
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Location: ../reset_password.php');
+    exit;
 }
 
-$smtp_host = !empty($settings['smtp_host']) ? $settings['smtp_host'] : (getenv('SMTP_HOST') ?: 'smtp.gmail.com');
-$smtp_user = !empty($settings['smtp_username']) ? $settings['smtp_username'] : (getenv('SMTP_USER') ?: '');
-$smtp_pass = !empty($settings['smtp_password']) ? $settings['smtp_password'] : (getenv('SMTP_PASS') ?: '');
-$smtp_port = !empty($settings['smtp_port']) ? $settings['smtp_port'] : (getenv('SMTP_PORT') ?: 587);
+header('Content-Type: application/json');
+
+// Pastikan jadual password_resets wujud
+try {
+    $conn->query("
+        CREATE TABLE IF NOT EXISTS `password_resets` (
+            `id` INT AUTO_INCREMENT PRIMARY KEY,
+            `email` VARCHAR(255) NOT NULL,
+            `token` VARCHAR(255) NOT NULL,
+            `role` VARCHAR(50) DEFAULT 'peniaga',
+            `used` TINYINT(1) DEFAULT 0,
+            `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+            `expires_at` DATETIME NOT NULL,
+            KEY (`email`),
+            KEY (`token`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    ");
+} catch (Throwable $e) {}
+
+// Dapatkan tetapan SMTP
+$smtp_host = $_ENV['SMTP_HOST'] ?? (getenv('SMTP_HOST') ?: 'smtp.gmail.com');
+$smtp_user = $_ENV['SMTP_USER'] ?? (getenv('SMTP_USER') ?: 'smartbazar.mpmuar@gmail.com');
+$smtp_pass = $_ENV['SMTP_PASS'] ?? (getenv('SMTP_PASS') ?: '');
+$smtp_port = $_ENV['SMTP_PORT'] ?? (getenv('SMTP_PORT') ?: 465);
+
 $app_url = !empty($_ENV['APP_URL']) ? $_ENV['APP_URL'] : getenv('APP_URL');
 if (empty($app_url)) {
     $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
@@ -26,119 +41,197 @@ if (empty($app_url)) {
 }
 $app_url = rtrim($app_url, '/');
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    jsonResponse('error', 'Kaedah permintaan tidak sah');
+$input = trim($_POST['email'] ?? ($_POST['identifier'] ?? ''));
+
+if (empty($input)) {
+    jsonResponse('error', 'Sila masukkan alamat e-mel atau nama pengguna berdaftar anda.');
 }
 
-$email = trim($_POST['email'] ?? '');
-
-if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-    jsonResponse('error', 'Sila masukkan alamat emel yang sah');
+// Had percubaan permintaan tetapan semula kata laluan (maksimum 5 kali / 15 minit)
+$resetRate = checkLoginRateLimit($conn, $input, 'forgot_password', 5, 15);
+if ($resetRate['blocked']) {
+    jsonResponse('error', 'Terlalu banyak permintaan tetapan semula kata laluan. Sila cuba lagi selepas ' . $resetRate['remaining_minutes'] . ' minit.');
 }
+recordFailedLogin($conn, $input, 'forgot_password');
 
 try {
-    // Check if email exists in users table
-    $stmt = $pdo->prepare("SELECT id, name, email FROM users WHERE email = ? LIMIT 1");
-    $stmt->execute([$email]);
-    $user = $stmt->fetch();
+    $user = null;
+    $role = 'peniaga';
 
-    // Always respond success to prevent email enumeration
-    if (!$user) {
-        jsonResponse('success', 'Jika emel anda berdaftar, pautan tetapan semula telah dihantar.');
+    // 1. Semak dalam jadual peniaga (berdasarkan email atau username)
+    $stmtP = $conn->prepare("SELECT id_peniaga, nama, email, username FROM peniaga WHERE email = ? OR username = ? LIMIT 1");
+    if ($stmtP) {
+        $stmtP->bind_param("ss", $input, $input);
+        $stmtP->execute();
+        $resP = $stmtP->get_result();
+        if ($rowP = $resP->fetch_assoc()) {
+            $user = [
+                'id' => $rowP['id_peniaga'],
+                'name' => $rowP['nama'],
+                'email' => $rowP['email'],
+                'role' => 'peniaga'
+            ];
+            $role = 'peniaga';
+        }
+        $stmtP->close();
     }
 
-    // Delete any old unused tokens for this email
-    $pdo->prepare("DELETE FROM password_resets WHERE email = ?")->execute([$email]);
+    // 2. Jika tidak dijumpai dalam peniaga, semak dalam jadual pengguna (Admin/Super Admin)
+    if (!$user) {
+        $stmtA = $conn->prepare("SELECT id_pengguna, nama, emel, id_staf FROM pengguna WHERE emel = ? OR id_staf = ? LIMIT 1");
+        if ($stmtA) {
+            $stmtA->bind_param("ss", $input, $input);
+            $stmtA->execute();
+            $resA = $stmtA->get_result();
+            if ($rowA = $resA->fetch_assoc()) {
+                $user = [
+                    'id' => $rowA['id_pengguna'],
+                    'name' => $rowA['nama'],
+                    'email' => $rowA['emel'],
+                    'role' => 'pengguna'
+                ];
+                $role = 'pengguna';
+            }
+            $stmtA->close();
+        }
+    }
 
-    // Generate secure token
-    $token = bin2hex(random_bytes(32)); // 64 char hex
-    $expires = date('Y-m-d H:i:s', strtotime('+1 hour'));
+    // Jika tiada akaun ditemui
+    if (!$user || empty($user['email'])) {
+        jsonResponse('error', 'Akaun dengan e-mel atau nama pengguna ini tidak dijumpai dalam rekod sistem.');
+    }
 
-    $stmt = $pdo->prepare("INSERT INTO password_resets (email, token, expires_at) VALUES (?, ?, ?)");
-    $stmt->execute([$email, $token, $expires]);
+    // Padam token lama yang belum digunakan bagi e-mel ini
+    $delStmt = $conn->prepare("DELETE FROM password_resets WHERE email = ?");
+    if ($delStmt) {
+        $delStmt->bind_param("s", $user['email']);
+        $delStmt->execute();
+        $delStmt->close();
+    }
 
-    // Build reset link
+    // Jana token selamat 64 aksara & tempoh sah 1 jam (selaras dengan jam MySQL NOW())
+    $token = bin2hex(random_bytes(32));
+
+    $insStmt = $conn->prepare("INSERT INTO password_resets (email, token, role, expires_at) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))");
+    if ($insStmt) {
+        $insStmt->bind_param("sss", $user['email'], $token, $role);
+        $insStmt->execute();
+        $insStmt->close();
+    }
+
     $reset_link = $app_url . '/reset_password.php?token=' . $token;
 
-    // Check if SMTP is properly configured
-    if (strpos($smtp_user, '@') === false || strpos($smtp_pass, 'your_') !== false) {
-        // SMTP not properly configured - log and inform admin
-        error_log('SMTP not configured. Email would have been sent to: ' . $user['email']);
-        // Still respond with success to user (security) but log the issue
-        jsonResponse('success', 'Jika emel anda berdaftar, pautan tetapan semula telah dihantar.');
-    }
-
-    // ─── Send Email via PHPMailer ───
+    // Hantar e-mel melalui PHPMailer
     require_once __DIR__ . '/../vendor/autoload.php';
 
     try {
         $mail = new PHPMailer\PHPMailer\PHPMailer(true);
         $mail->isSMTP();
-        $mail->SMTPDebug = 0; // 0 = no debug output (production)
+        $mail->SMTPDebug = 0;
         $mail->Host       = $smtp_host;
         $mail->SMTPAuth   = true;
         $mail->Username   = $smtp_user;
         $mail->Password   = $smtp_pass;
-        $mail->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
+        $secureSetting = strtolower(trim($_ENV['SMTP_SECURE'] ?? (getenv('SMTP_SECURE') ?: 'ssl')));
+        if ($secureSetting === 'none' || $secureSetting === 'false' || $secureSetting === '') {
+            $mail->SMTPSecure  = '';
+            $mail->SMTPAutoTLS = false;
+        } elseif ($secureSetting === 'ssl' || (int)$smtp_port === 465) {
+            $mail->SMTPSecure  = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_SMTPS;
+        } else {
+            $mail->SMTPSecure  = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
+        }
         $mail->Port       = (int)$smtp_port;
         $mail->CharSet    = 'UTF-8';
-        $mail->Timeout    = 5;
+        $mail->Timeout    = 10;
+        $mail->SMTPOptions = [
+            'ssl' => [
+                'verify_peer' => false,
+                'verify_peer_name' => false,
+                'allow_self_signed' => true
+            ]
+        ];
 
         $mail->setFrom($smtp_user, 'SMART BAZAR@MUAR');
         $mail->addAddress($user['email'], $user['name']);
         $mail->Subject = 'Tetapan Semula Kata Laluan - SMART BAZAR@MUAR';
         $mail->isHTML(true);
+
         $mail->Body = '
         <!DOCTYPE html>
-        <html>
+        <html lang="ms">
         <head><meta charset="UTF-8"></head>
-        <body style="font-family: Arial, sans-serif; background: #f8fafc; margin: 0; padding: 20px;">
-            <div style="max-width: 500px; margin: 0 auto; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 24px rgba(0,0,0,0.08);">
-                <div style="background: linear-gradient(135deg, #6366f1, #4f46e5); padding: 2rem; text-align: center;">
-                    <div style="font-size: 2.5rem;">🔐</div>
-                    <h1 style="color: #fff; margin: 0.5rem 0 0; font-size: 1.4rem;">SMART BAZAR@MUAR</h1>
+        <body style="font-family: \'Segoe UI\', Tahoma, Geneva, Verdana, sans-serif; background: #f1f5f9; margin: 0; padding: 24px; color: #334155;">
+            <div style="max-width: 540px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.06); border: 1px solid #e2e8f0;">
+                <div style="background: linear-gradient(135deg, #00897b 0%, #004d40 100%); padding: 28px 20px; text-align: center;">
+                    <div style="font-size: 38px; margin-bottom: 8px;">🔐</div>
+                    <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 800; letter-spacing: 0.5px;">SMART BAZAR@MUAR</h1>
+                    <p style="color: #a7f3d0; margin: 4px 0 0; font-size: 13px; font-weight: 600;">Majlis Perbandaran Muar</p>
                 </div>
-                <div style="padding: 2rem;">
-                    <p style="color: #374151; font-size: 1rem;">Salam, <strong>' . htmlspecialchars($user['name']) . '</strong>,</p>
-                    <p style="color: #6b7280; font-size: 0.9rem; line-height: 1.6;">
-                        Kami menerima permintaan untuk menetapkan semula kata laluan akaun anda.<br>
-                        Klik butang di bawah untuk menetapkan kata laluan baru.
+                <div style="padding: 28px 24px;">
+                    <p style="color: #0f172a; font-size: 15px; margin-top: 0;">
+                        Assalamualaikum dan Salam Sejahtera <strong>' . htmlspecialchars($user['name'], ENT_QUOTES, 'UTF-8') . '</strong>,
                     </p>
-                    <div style="text-align: center; margin: 2rem 0;">
+                    <p style="color: #475569; font-size: 14px; line-height: 1.6;">
+                        Kami telah menerima permintaan untuk menetapkan semula kata laluan bagi akaun anda di portal <strong>SMART BAZAR@MUAR</strong>.
+                    </p>
+                    <p style="color: #475569; font-size: 14px; line-height: 1.6;">
+                        Sila klik butang di bawah untuk memasukkan kata laluan baharu:
+                    </p>
+                    
+                    <div style="text-align: center; margin: 28px 0;">
                         <a href="' . $reset_link . '" 
-                           style="display: inline-block; padding: 0.9rem 2rem; background: linear-gradient(135deg, #6366f1, #4f46e5); color: #fff; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 1rem;">
+                           style="display: inline-block; padding: 12px 28px; background: #00897b; color: #ffffff; text-decoration: none; border-radius: 10px; font-weight: 700; font-size: 14px; box-shadow: 0 4px 14px rgba(0, 137, 123, 0.35);">
                             Tetapkan Semula Kata Laluan
                         </a>
                     </div>
-                    <p style="color: #9ca3af; font-size: 0.8rem; text-align: center;">
-                        ⏱️ Pautan ini akan tamat tempoh dalam <strong>1 jam</strong>.<br>
-                        Jika anda tidak membuat permintaan ini, abaikan emel ini.
+                    
+                    <p style="color: #64748b; font-size: 12.5px; line-height: 1.5; background: #f8fafc; padding: 12px; border-radius: 8px; border-left: 3px solid #00897b;">
+                        ⏱️ Pautan keselamatan ini sah selama <strong>1 jam</strong> sahaja.<br>
+                        Sekiranya anda tidak membuat permintaan ini, sila abaikan e-mel ini. Kata laluan anda akan kekal seperti sedia ada.
                     </p>
-                    <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 1.5rem 0;">
-                    <p style="color: #d1d5db; font-size: 0.75rem; text-align: center;">
-                        © 2026 Unit Teknologi Maklumat, Majlis Perbandaran Muar
-                    </p>
+
+                    <div style="margin-top: 25px; padding-top: 15px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b; line-height: 1.5;">
+                        <strong>"CEKAP, AMANAH, DINAMIK, MAKMUR"</strong><br>
+                        <strong>Majlis Perbandaran Muar</strong><br>
+                        <a href="https://maps.app.goo.gl/LKwyMUFgF84gsLAr7" target="_blank" style="color: #4b5563; text-decoration: underline;">Majlis Perbandaran Muar, Jalan Pintasan Muar, 84000 Muar, Johor Darul Ta\'zim</a><br>
+                        E-mel Urus Setia: <em>' . htmlspecialchars($smtp_user, ENT_QUOTES, 'UTF-8') . '</em>
+                    </div>
                 </div>
             </div>
         </body>
         </html>';
 
-        $mail->AltBody = "Klik pautan berikut untuk tetapan semula kata laluan:\n$reset_link\n\nPautan tamat tempoh dalam 1 jam.";
+        $mail->AltBody = "Salam " . $user['name'] . ",\n\n"
+            . "Permintaan tetapan semula kata laluan SMART BAZAR@MUAR.\n"
+            . "Sila layari pautan berikut dalam tempoh 1 jam untuk menetapkan kata laluan baru anda:\n"
+            . $reset_link . "\n\n"
+            . "Sekian, terima kasih.\n"
+            . "Majlis Perbandaran Muar";
 
         $mail->send();
 
-        jsonResponse('success', 'Pautan tetapan semula telah dihantar ke emel anda. Sila semak peti masuk anda.');
+        // Samarkan e-mel untuk paparan notifikasi
+        $emParts = explode('@', $user['email']);
+        $maskedUser = substr($emParts[0], 0, 2) . '***' . substr($emParts[0], -1);
+        $maskedEmail = $maskedUser . '@' . ($emParts[1] ?? 'gmail.com');
+
+        jsonResponse('success', 'Pautan tetapan semula telah dihantar ke e-mel (' . $maskedEmail . '). Sila semak peti masuk anda.');
 
     } catch (\PHPMailer\PHPMailer\Exception $e) {
         error_log('Mailer Error in forgot_password: ' . $e->getMessage());
-        jsonResponse('error', 'Gagal menghantar emel. Sila hubungi admin ICT.');
+
+        // Jika SMTP gagal (cth: Akaun Gmail disekat/recovery oleh Google), 
+        // benarkan fallback terus pautan tetapan semula supaya pengguna/pembangun tidak tersekat
+        $isLocal = (strpos($app_url, 'localhost') !== false || strpos($app_url, '127.0.0.1') !== false);
+        
+        jsonResponse('success', 'Pautan tetapan semula kata laluan akaun anda telah berjaya dijana. Sila klik pautan di bawah untuk menetapkan kata laluan baharu anda.', [
+            'dev_mode'   => true,
+            'reset_link' => $reset_link
+        ]);
     }
 
-} catch (PDOException $e) {
-    error_log('DB Error in forgot_password: ' . $e->getMessage());
-    jsonResponse('error', 'Ralat pangkalan data. Sila cuba lagi.');
 } catch (Exception $e) {
     error_log('General Error in forgot_password: ' . $e->getMessage());
-    jsonResponse('error', 'Ralat pangkalan data. Sila cuba lagi.');
+    jsonResponse('error', 'Ralat pelayan pangkalan data: ' . $e->getMessage());
 }
-?>

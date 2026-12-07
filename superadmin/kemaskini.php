@@ -40,6 +40,7 @@ $sql = "
         pb.id, 
         pb.gmail, 
         pb.username, 
+        pb.gambar_pemohon,
         pb.ssm_pdf, 
         pb.buku_suntikan_tifoid_pdf, 
         pb.sijil_pengendali_makanan_pdf, 
@@ -48,6 +49,7 @@ $sql = "
         pb.alamat, 
         pb.no_telefon, 
         pb.lokasi_bazar, 
+        pb.pilihan_petak, 
         pb.kategori_jualan, 
         pb.jenis_kategori_jualan, 
         pb.pengakuan, 
@@ -165,6 +167,7 @@ $no_telefon = $permohonan['no_telefon'] ?? '';
 $alamat = $permohonan['alamat'] ?? '';
 
 $lokasi_bazar = $permohonan['lokasi_bazar'] ?? '';
+$pilihan_petak = $permohonan['pilihan_petak'] ?? '1 Petak';
 $kategori_jualan = $permohonan['kategori_jualan'] ?? '';
 $jenis_kategori_jualan = $permohonan['jenis_kategori_jualan'] ?? '';
 
@@ -176,6 +179,7 @@ $tarikh_semakan = $permohonan['tarikh_semakan'] ?? '';
 $semak_nama = $permohonan['semak_nama'] ?? '';
 $semak_id_staf = $permohonan['semak_id_staf'] ?? '';
 $semak_jabatan = $permohonan['semak_jabatan'] ?? '';
+$gambar_pemohon = $permohonan['gambar_pemohon'] ?? '';
 $ssm_pdf = $permohonan['ssm_pdf'] ?? '';
 $no_kp_pdf = $permohonan['no_kp_pdf'] ?? '';
 $buku_tifoid_pdf = $permohonan['buku_suntikan_tifoid_pdf'] ?? '';
@@ -998,7 +1002,7 @@ function documentLink($file, $label, $username)
             <h2>Butiran Permohonan</h2>
 
             <p>
-                No. Rujukan: BZ/<?php echo date('y'); ?>/<?php echo str_pad((int)$permohonan['id'], 4, '0', STR_PAD_LEFT); ?>
+                No. Rujukan: <?php echo htmlspecialchars(formatNoRujukan($permohonan)); ?>
             </p>
 
         </div>
@@ -1106,6 +1110,39 @@ function documentLink($file, $label, $username)
         </div>
 
         <div class="detail-card-body">
+
+            <?php
+            $safeUsername = preg_replace('/[^A-Za-z0-9_\-]/', '_', $username);
+            $photoUrl = '';
+            if (!empty($gambar_pemohon)) {
+                $photoPath = __DIR__ . '/../uploads/permohonan/' . $safeUsername . '/' . basename($gambar_pemohon);
+                if (file_exists($photoPath)) {
+                    $photoUrl = '../uploads/permohonan/' . $safeUsername . '/' . basename($gambar_pemohon);
+                } else {
+                    $photoUrl = '../' . ltrim($gambar_pemohon, '/');
+                }
+            }
+            ?>
+            <?php if (!empty($photoUrl)): ?>
+                <div class="applicant-photo-card mb-4 p-3 bg-light rounded-3 border d-flex align-items-center gap-3">
+                    <div style="width: 85px; height: 110px; border-radius: 8px; overflow: hidden; border: 2px solid #0d9488; flex-shrink: 0; background: #e2e8f0; display:flex; align-items:center; justify-content:center;">
+                        <img src="<?php echo htmlspecialchars($photoUrl); ?>" alt="Gambar Pemohon" style="width: 100%; height: 100%; object-fit: cover;">
+                    </div>
+                    <div>
+                        <div class="badge bg-success-subtle text-success border border-success-subtle mb-1">Gambar Pemohon</div>
+                        <div class="fw-bold text-dark mt-1" style="font-size:1.05rem;"><?php echo htmlspecialchars($nama_penuh); ?></div>
+                        <div class="text-muted small">Username: <strong><?php echo htmlspecialchars($username); ?></strong></div>
+                        <a href="<?php echo htmlspecialchars($photoUrl); ?>" target="_blank" class="btn btn-sm btn-outline-success mt-2" style="font-size:0.75rem; border-radius:6px;">
+                            <i class="bi bi-arrows-fullscreen me-1"></i> Buka Gambar Penuh
+                        </a>
+                    </div>
+                </div>
+            <?php else: ?>
+                <div class="alert alert-warning py-2 px-3 my-2 small d-flex align-items-center gap-2" style="border-radius:8px;">
+                    <i class="bi bi-exclamation-triangle-fill text-warning"></i>
+                    <span>Tiada gambar pemohon dimuat naik bagi permohonan ini.</span>
+                </div>
+            <?php endif; ?>
 
             <div class="info-grid">
 
@@ -1239,6 +1276,21 @@ function documentLink($file, $label, $username)
                 <div class="info-item">
 
                     <div class="info-label">
+                        Pilihan Petak
+                    </div>
+
+                    <div class="info-value">
+                        <span class="badge bg-primary-subtle text-primary border border-primary px-2 py-1" style="font-size: 0.85rem;">
+                            <?php echo detailValue($pilihan_petak); ?>
+                        </span>
+                    </div>
+
+                </div>
+
+
+                <div class="info-item">
+
+                    <div class="info-label">
                         Kategori Jualan
                     </div>
 
@@ -1289,6 +1341,16 @@ function documentLink($file, $label, $username)
             <div class="document-list">
 
                 <?php
+                if (!empty($gambar_pemohon)) {
+                    echo documentLink(
+                        $gambar_pemohon,
+                        'Gambar Pemohon',
+                        $username
+                    );
+                }
+                ?>
+
+                <?php
                 echo documentLink(
                     $no_kp_pdf,
                     'Salinan MyKad',
@@ -1307,7 +1369,7 @@ function documentLink($file, $label, $username)
                 <?php
                 echo documentLink(
                     $buku_tifoid_pdf,
-                    'Buku Suntikan Tifoid',
+                    'Buku Suntikan Anti-Tifoid',
                     $username
                 );
                 ?>
@@ -1401,6 +1463,27 @@ function documentLink($file, $label, $username)
                     </div>
                 </div>
 
+                <?php if ($status === 'Diluluskan' || $status === 'Ditolak'): ?>
+                    <div style="background: #f8fafc; border: 2px dashed <?php echo ($status === 'Diluluskan' ? '#10b981' : '#ef4444'); ?>; border-radius: 12px; padding: 20px; text-align: center; margin-top: 15px;">
+                        <div style="display: inline-flex; align-items: center; justify-content: center; width: 50px; height: 50px; border-radius: 50%; background: <?php echo ($status === 'Diluluskan' ? '#dcfce7' : '#fee2e2'); ?>; color: <?php echo ($status === 'Diluluskan' ? '#166534' : '#991b1b'); ?>; margin-bottom: 12px; font-size: 1.5rem;">
+                            <i class="bi <?php echo ($status === 'Diluluskan' ? 'bi-check-circle-fill' : 'bi-x-circle-fill'); ?>"></i>
+                        </div>
+                        <h4 style="margin: 0 0 6px 0; font-size: 1.1rem; font-weight: 700; color: #1e293b;">
+                            Status Permohonan Telah Dimuktamadkan: <?php echo badgeStatusKemaskini($status); ?>
+                        </h4>
+                        <p style="margin: 0; font-size: 0.9rem; color: #64748b;">
+                            Permohonan ini telah dimuktamadkan dan <strong>tidak boleh diedit semula</strong>.
+                        </p>
+                        <?php if (!empty($disemak_oleh)): ?>
+                            <div style="margin-top: 10px; font-size: 0.85rem; color: #475569;">
+                                Disemak oleh: <strong><?php echo htmlspecialchars($semak_nama ?: $disemak_oleh); ?></strong>
+                                <?php if (!empty($tarikh_semakan)): ?>
+                                    pada <?php echo date('d/m/Y H:i A', strtotime($tarikh_semakan)); ?>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                <?php else: ?>
                 <div class="review-actions">
 
 
@@ -1489,6 +1572,7 @@ function documentLink($file, $label, $username)
 
 
                 </div>
+                <?php endif; ?>
 
             </div>
 
@@ -1581,7 +1665,6 @@ function documentLink($file, $label, $username)
             return true;
         }
     </script>
-?>
 <?php
 } else {
     // =========================================================
@@ -1628,7 +1711,8 @@ if ($result_lokasi) {
    GET KATEGORI
 ========================================================= */
 
-$kategori_list = [];
+$default_kategori = ['Makanan Berbakar', 'Makanan Tidak Berbakar', 'Minuman'];
+$kategori_list = $default_kategori;
 
 $sql_kategori = "
     SELECT DISTINCT kategori_jualan
@@ -1644,8 +1728,10 @@ $result_kategori = $conn->query($sql_kategori);
 if ($result_kategori) {
 
     while ($row_kategori = $result_kategori->fetch_assoc()) {
-
-        $kategori_list[] = $row_kategori['kategori_jualan'];
+        $val = trim($row_kategori['kategori_jualan']);
+        if (!empty($val) && !in_array($val, $kategori_list)) {
+            $kategori_list[] = $val;
+        }
     }
 }
 
@@ -2847,7 +2933,5 @@ function badgeStatusKemaskini($status)
 
     $stmt->close();
 
-    ?>
-?>
-<?php
 }
+?>

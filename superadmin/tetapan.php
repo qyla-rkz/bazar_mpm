@@ -9,6 +9,20 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 $currentRole = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
+if ($currentRole !== 'Super Admin' && !empty($_SESSION['user_id'])) {
+    $cStmt = $conn->prepare("SELECT peranan FROM pengguna WHERE id_pengguna = ? LIMIT 1");
+    if ($cStmt) {
+        $cStmt->bind_param("i", $_SESSION['user_id']);
+        $cStmt->execute();
+        $cRes = $cStmt->get_result();
+        if ($cRow = $cRes->fetch_assoc()) {
+            $currentRole = $cRow['peranan'];
+            $_SESSION['user_peranan'] = $currentRole;
+            $_SESSION['peranan'] = $currentRole;
+        }
+        $cStmt->close();
+    }
+}
 if ($currentRole !== 'Super Admin') {
     echo '<div class="alert alert-danger m-4">Akses tidak dibenarkan. Halaman ini hanya untuk Super Admin.</div>';
     return;
@@ -268,7 +282,73 @@ if ($currentRole !== 'Super Admin') {
         </form>
     </div>
 
-    <!-- 2. EDITOR TERUS FAIL (.ENV) -->
+    <!-- 2. KAWALAN TARIKH & MASA TUTUP PERMOHONAN / KEMAS KINI -->
+    <div class="settings-card" style="border-top: 4px solid #00897b;">
+        <div class="card-header-styled">
+            <div>
+                <h3 style="color: #00695c;">
+                    <span class="card-header-icon" style="background: rgba(0, 137, 123, 0.12); color: #00897b;">
+                        <i class="bi bi-calendar-event"></i>
+                    </span>
+                    Kawalan Tarikh &amp; Masa Tutup Kemas Kini Maklumat
+                </h3>
+                <small class="text-muted" style="font-size: 12.5px; margin-top: 3px; display: block;">
+                    Kawal tarikh dan masa tutup permohonan. Tarikh ini dipaparkan secara langsung pada notis permohonan peniaga: <em>"sehingga tarikh tutup pada [tarikh] [masa]"</em> dan sistem akan mengunci kemas kini secara automatik selepas tempoh ini berakhir.
+                </small>
+            </div>
+            <span class="badge-env" style="background: #e6f4f2; color: #00897b;">
+                <i class="bi bi-clock-history me-1"></i> Buka / Kemas Kini
+            </span>
+        </div>
+
+        <form id="tarikhSettingsForm">
+            <div class="row g-3">
+                <div class="col-md-3 col-sm-6">
+                    <label class="form-label fw-bold" style="font-size: 13.5px; color: #374151;">Tahun Permohonan</label>
+                    <input type="number" id="tarikh_tahun" name="tahun" class="form-control-custom" min="2020" max="2050" required>
+                </div>
+                <div class="col-md-5 col-sm-6">
+                    <label class="form-label fw-bold" style="font-size: 13.5px; color: #374151;">Status Permohonan</label>
+                    <select id="tarikh_status" name="status" class="form-control-custom" style="font-weight: 600;">
+                        <option value="Aktif">🟢 Aktif (Dibuka untuk Permohonan &amp; Kemas Kini)</option>
+                        <option value="Tidak Aktif">🔴 Ditutup / Tidak Aktif</option>
+                    </select>
+                </div>
+                <div class="col-md-4 col-sm-12">
+                    <label class="form-label fw-bold" style="font-size: 13.5px; color: #374151;">Catatan Hebahan</label>
+                    <input type="text" id="tarikh_catatan" name="catatan" class="form-control-custom" placeholder="Contoh: Permohonan Bazar Ramadan 2026">
+                </div>
+
+                <div class="col-md-3 col-sm-6">
+                    <label class="form-label fw-bold" style="font-size: 13.5px; color: #374151;">Tarikh Buka</label>
+                    <input type="date" id="tarikh_mula" name="tarikh_mula" class="form-control-custom" required>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <label class="form-label fw-bold" style="font-size: 13.5px; color: #374151;">Masa Buka</label>
+                    <input type="time" id="masa_mula" name="masa_mula" class="form-control-custom" required>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <label class="form-label fw-bold" style="font-size: 13.5px; color: #dc2626;"><i class="bi bi-clock-fill text-danger me-1"></i> Tarikh Tutup (Kemas Kini)</label>
+                    <input type="date" id="tarikh_tutup" name="tarikh_tutup" class="form-control-custom" style="border-color: #fca5a5; font-weight: 700;" required>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <label class="form-label fw-bold" style="font-size: 13.5px; color: #dc2626;"><i class="bi bi-alarm-fill text-danger me-1"></i> Masa Tutup</label>
+                    <input type="time" id="masa_tutup" name="masa_tutup" class="form-control-custom" style="border-color: #fca5a5; font-weight: 700;" required>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top flex-wrap gap-2">
+                <span class="text-muted small">
+                    <i class="bi bi-info-circle me-1 text-primary"></i> Perubahan tarikh tutup ini juga boleh dikawal di menu <a href="dashboard.php?page=petak" class="text-decoration-none fw-semibold">Pengurusan Petak</a>.
+                </span>
+                <button type="submit" class="btn-teal-save" id="saveTarikhBtn" style="background: #00897b;">
+                    <i class="bi bi-calendar-check-fill"></i> Simpan Tarikh &amp; Masa Tutup
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- 3. EDITOR TERUS FAIL (.ENV) -->
     <div class="settings-card" style="border-top: 4px solid #0284c7;">
         <div class="card-header-styled">
             <div>
@@ -325,6 +405,16 @@ async function loadSettings() {
             if (s.maintenance_mode !== undefined) {
                 document.getElementById('maintenance_mode').value = s.maintenance_mode;
             }
+            if (json.data.tarikh_permohonan) {
+                const tp = json.data.tarikh_permohonan;
+                if (document.getElementById('tarikh_tahun')) document.getElementById('tarikh_tahun').value = tp.tahun || new Date().getFullYear();
+                if (document.getElementById('tarikh_mula')) document.getElementById('tarikh_mula').value = tp.tarikh_mula || '';
+                if (document.getElementById('masa_mula')) document.getElementById('masa_mula').value = (tp.masa_mula || '08:00').substring(0, 5);
+                if (document.getElementById('tarikh_tutup')) document.getElementById('tarikh_tutup').value = tp.tarikh_tutup || '';
+                if (document.getElementById('masa_tutup')) document.getElementById('masa_tutup').value = (tp.masa_tutup || '17:00').substring(0, 5);
+                if (document.getElementById('tarikh_status')) document.getElementById('tarikh_status').value = tp.status || 'Aktif';
+                if (document.getElementById('tarikh_catatan')) document.getElementById('tarikh_catatan').value = tp.catatan || '';
+            }
             if (json.data.raw_env !== undefined) {
                 document.getElementById('rawEnvEditor').value = json.data.raw_env;
             }
@@ -367,6 +457,46 @@ document.getElementById('generalSettingsForm').addEventListener('submit', async 
             showNotification(data.message, 'success');
         } else {
             showNotification(data.message || 'Ralat menyimpan tetapan.', 'error');
+        }
+    } catch (err) {
+        showNotification('Ralat sambungan pelayan.', 'error');
+    } finally {
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+    }
+});
+
+// Simpan Tetapan Tarikh & Masa Tutup Kemas Kini
+document.getElementById('tarikhSettingsForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const btn = document.getElementById('saveTarikhBtn');
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Menyimpan Tarikh...';
+    btn.disabled = true;
+
+    const payload = {
+        action: 'save_tarikh_permohonan',
+        tahun: document.getElementById('tarikh_tahun').value,
+        tarikh_mula: document.getElementById('tarikh_mula').value,
+        masa_mula: document.getElementById('masa_mula').value,
+        tarikh_tutup: document.getElementById('tarikh_tutup').value,
+        masa_tutup: document.getElementById('masa_tutup').value,
+        status: document.getElementById('tarikh_status').value,
+        catatan: document.getElementById('tarikh_catatan').value
+    };
+
+    try {
+        const res = await fetch('../api/superadmin/settings.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+
+        if (data.status === 'success') {
+            showNotification(data.message, 'success');
+        } else {
+            showNotification(data.message || 'Ralat menyimpan tarikh.', 'error');
         }
     } catch (err) {
         showNotification('Ralat sambungan pelayan.', 'error');

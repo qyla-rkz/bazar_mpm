@@ -11,8 +11,28 @@ if (session_status() === PHP_SESSION_NONE) {
 
 require_once __DIR__ . '/../api/config.php';
 
+if (!function_exists('petak_h')) {
+    function petak_h($value) {
+        return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
+    }
+}
+
 // Semak kebenaran akses (Hanya Super Admin)
 $currentRole = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
+if ($currentRole !== 'Super Admin' && !empty($_SESSION['user_id'])) {
+    $cStmt = $conn->prepare("SELECT peranan FROM pengguna WHERE id_pengguna = ? LIMIT 1");
+    if ($cStmt) {
+        $cStmt->bind_param("i", $_SESSION['user_id']);
+        $cStmt->execute();
+        $cRes = $cStmt->get_result();
+        if ($cRow = $cRes->fetch_assoc()) {
+            $currentRole = $cRow['peranan'];
+            $_SESSION['user_peranan'] = $currentRole;
+            $_SESSION['peranan'] = $currentRole;
+        }
+        $cStmt->close();
+    }
+}
 if ($currentRole !== 'Super Admin') {
     echo '<div class="alert alert-danger m-4">Akses tidak dibenarkan. Halaman ini hanya untuk Super Admin.</div>';
     return;
@@ -25,6 +45,9 @@ $errorMsg = '';
 // TINDAKAN POST
 // =========================================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!verifyCsrfToken()) {
+        $errorMsg = 'Sesi borang tidak sah atau telah tamat tempoh. Sila muat semula halaman dan cuba lagi.';
+    } else {
     $action = $_POST['action'] ?? '';
 
     // 1. PADAM AKAUN PENIAGA (LULUSKAN PADAM ATAU PADAM TERUS OLEH SUPER ADMIN)
@@ -54,6 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $stmtDelApp->close();
                     }
 
+                    logAuditActivity($conn, 'PADAM_PENIAGA', 'Memadam akaun peniaga: ' . ($pData['nama'] ?? '') . ' (' . ($pData['email'] ?? '') . ')' . ($padamPermohonanSekali ? ' termasuk permohonan' : ''), $idPeniaga);
                     $successMsg = "Akaun peniaga '<strong>" . htmlspecialchars($pData['nama']) . "</strong>' (" . htmlspecialchars($pData['email']) . ") telah berjaya dipadamkan secara kekal daripada sistem.";
                 } else {
                     $errorMsg = "Gagal memadam akaun: " . $conn->error;
@@ -72,6 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmtUp = $conn->prepare("UPDATE peniaga SET mohon_padam = 0, tarikh_mohon_padam = NULL, sebab_padam = NULL, status_akaun = 'Aktif' WHERE id_peniaga = ?");
             $stmtUp->bind_param("i", $idPeniaga);
             if ($stmtUp->execute()) {
+                logAuditActivity($conn, 'TOLAK_PADAM_PENIAGA', "Menolak permohonan padam akaun peniaga #{$idPeniaga}", $idPeniaga);
                 $successMsg = "Permohonan padam akaun telah ditolak. Status akaun peniaga telah ditetapkan semula kepada Aktif.";
             } else {
                 $errorMsg = "Ralat mengemaskini status: " . $conn->error;
@@ -88,10 +113,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmtSt = $conn->prepare("UPDATE peniaga SET status_akaun = ? WHERE id_peniaga = ?");
             $stmtSt->bind_param("si", $statusBaru, $idPeniaga);
             if ($stmtSt->execute()) {
+                logAuditActivity($conn, 'TUKAR_STATUS_PENIAGA', "Status akaun peniaga #{$idPeniaga} ditukar kepada {$statusBaru}", $idPeniaga);
                 $successMsg = "Status akaun peniaga telah ditukar kepada " . htmlspecialchars($statusBaru) . ".";
             }
             $stmtSt->close();
         }
+    }
     }
 }
 
@@ -455,6 +482,7 @@ $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (statu
 
                                         <!-- Butang Tolak Permohonan -->
                                         <form method="POST" onsubmit="return confirm('Adakah anda pasti mahu menolak permohonan padam akaun bagi peniaga <?= petak_h($dRow['nama']) ?>? Akaun akan kekal Aktif.');">
+                                            <?= csrfField() ?>
                                             <input type="hidden" name="action" value="tolak_mohon_padam">
                                             <input type="hidden" name="id_peniaga" value="<?= (int)$dRow['id_peniaga'] ?>">
                                             <button type="submit" class="btn btn-sm btn-outline-secondary w-100 py-1 px-2" style="font-size: 12px;">
@@ -489,41 +517,6 @@ $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (statu
                 </span>
             </div>
         </div>
-
-        <!-- Filter & Search Bar -->
-        <form method="GET" action="dashboard.php" class="row g-2 align-items-center mb-3">
-            <input type="hidden" name="page" value="urus_peniaga">
-
-            <div class="col-md-5 col-sm-12">
-                <div class="input-group input-group-sm">
-                    <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-                    <input type="text" name="carian" class="form-control" placeholder="Cari nama, e-mel, no. telefon, no. KP, atau username..." value="<?= petak_h($carian) ?>">
-                </div>
-            </div>
-
-            <div class="col-md-3 col-sm-6">
-                <select name="status_filter" class="form-select form-select-sm">
-                    <option value="">-- Semua Status --</option>
-                    <option value="Aktif" <?= $filterStatus === 'Aktif' ? 'selected' : '' ?>>Aktif</option>
-                    <option value="Memohon Padam" <?= $filterStatus === 'Memohon Padam' ? 'selected' : '' ?>>Memohon Padam</option>
-                    <option value="Disekat" <?= $filterStatus === 'Disekat' ? 'selected' : '' ?>>Disekat</option>
-                </select>
-            </div>
-
-            <div class="col-md-2 col-sm-6">
-                <button type="submit" class="btn btn-sm btn-success w-100">
-                    <i class="bi bi-funnel me-1"></i> Tapis
-                </button>
-            </div>
-
-            <?php if (!empty($carian) || !empty($filterStatus)): ?>
-                <div class="col-md-2 col-sm-12">
-                    <a href="dashboard.php?page=urus_peniaga" class="btn btn-sm btn-outline-secondary w-100">
-                        <i class="bi bi-arrow-counterclockwise me-1"></i> Reset
-                    </a>
-                </div>
-            <?php endif; ?>
-        </form>
 
         <!-- Jadual Semua Peniaga -->
         <div class="table-responsive">
@@ -629,6 +622,7 @@ $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (statu
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form method="POST" action="dashboard.php?page=urus_peniaga">
+                <?= csrfField() ?>
                 <input type="hidden" name="action" value="padam_peniaga">
                 <input type="hidden" name="id_peniaga" id="delete_modal_id">
 

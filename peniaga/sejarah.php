@@ -35,42 +35,193 @@ if ($peniagaId > 0 || !empty($userEmail)) {
     $pStmt->close();
 }
 
-// Ambil rekod permohonan peniaga
-$applications = [];
+// Parameter Tapisan
+$filter_tahun = trim($_GET['tahun'] ?? '');
+$filter_lokasi = trim($_GET['lokasi'] ?? '');
+$filter_jenis_petak = trim($_GET['jenis_petak'] ?? '');
+$filter_kategori = trim($_GET['kategori'] ?? '');
+$isFiltered = ($filter_tahun !== '' || $filter_lokasi !== '' || $filter_jenis_petak !== '' || $filter_kategori !== '');
+
+// Dapatkan senarai tahun bazar untuk dropdown (gabungkan rekod permohonan dan tetapan sesi)
+$tahunList = [];
+$tRes = $conn->query("
+    SELECT tahun_bazar AS tahun FROM permohonan_bazar WHERE tahun_bazar IS NOT NULL AND tahun_bazar != ''
+    UNION
+    SELECT tahun FROM tetapan_permohonan WHERE tahun IS NOT NULL AND tahun != ''
+    ORDER BY tahun DESC
+");
+if ($tRes) {
+    while ($tRow = $tRes->fetch_assoc()) {
+        $tahunList[] = (string)$tRow['tahun'];
+    }
+}
+$currentYear = (string)date('Y');
+if (!in_array($currentYear, $tahunList)) {
+    $tahunList[] = $currentYear;
+}
+$tahunList = array_values(array_unique($tahunList));
+rsort($tahunList);
+
+// Dapatkan senarai lokasi bazar untuk dropdown
+$lokasiList = [];
+$lRes = $conn->query("SELECT DISTINCT nama_lokasi FROM lokasi_bazar ORDER BY nama_lokasi ASC");
+if ($lRes) {
+    while ($lRow = $lRes->fetch_assoc()) {
+        if (!empty(trim($lRow['nama_lokasi']))) {
+            $lokasiList[] = trim($lRow['nama_lokasi']);
+        }
+    }
+}
+
+// Dapatkan senarai jenis petak untuk dropdown
+$jenisPetakList = [];
+$jpRes = $conn->query("SELECT DISTINCT pilihan_petak FROM permohonan_bazar WHERE pilihan_petak IS NOT NULL AND pilihan_petak != '' ORDER BY pilihan_petak ASC");
+if ($jpRes) {
+    while ($jpRow = $jpRes->fetch_assoc()) {
+        if (!empty(trim($jpRow['pilihan_petak']))) {
+            $jenisPetakList[] = trim($jpRow['pilihan_petak']);
+        }
+    }
+}
+if (empty($jenisPetakList)) {
+    $jenisPetakList = ['1 Petak', '2 Petak', 'Petak Berbakar'];
+}
+
+// Dapatkan senarai kategori jualan untuk dropdown
+$kategoriList = [];
+$kRes = $conn->query("SELECT DISTINCT kategori_jualan FROM permohonan_bazar WHERE kategori_jualan IS NOT NULL AND kategori_jualan != '' ORDER BY kategori_jualan ASC");
+if ($kRes) {
+    while ($kRow = $kRes->fetch_assoc()) {
+        if (!empty(trim($kRow['kategori_jualan']))) {
+            $kategoriList[] = trim($kRow['kategori_jualan']);
+        }
+    }
+}
+if (empty($kategoriList)) {
+    $kategoriList = ['Makanan Berbakar', 'Makanan Tidak Berbakar', 'Minuman'];
+}
+
+// Kira statistik keseluruhan peniaga (tanpa dipengaruhi filter untuk kad ringkasan)
 $totalApp = 0;
 $pending = 0;
 $needUpdate = 0;
 $approved = 0;
 $rejected = 0;
 
-$appStmt = $conn->prepare("
-    SELECT id, nama_penuh, alamat, no_telefon, lokasi_bazar, kategori_jualan, jenis_kategori_jualan,
-           status, created_at, tahun_bazar, no_kp_pdf, ssm_pdf,
-           buku_suntikan_tifoid_pdf, sijil_pengendali_makanan_pdf, catatan_kemaskini, sebab_ditolak
+$countStmt = $conn->prepare("
+    SELECT status, COUNT(*) as cnt
     FROM permohonan_bazar
     WHERE (gmail = ? AND gmail != '') OR (username = ? AND username != '')
-    ORDER BY id DESC
+    GROUP BY status
 ");
-$appStmt->bind_param("ss", $userEmail, $peniagaUsername);
-$appStmt->execute();
-$res = $appStmt->get_result();
-while ($row = $res->fetch_assoc()) {
-    $applications[] = $row;
-    $totalApp++;
-    if ($row['status'] === 'Menunggu Semakan') $pending++;
-    elseif ($row['status'] === 'Perlu Kemaskini' || $row['status'] === 'Kemaskini') $needUpdate++;
-    elseif ($row['status'] === 'Diluluskan') $approved++;
-    elseif ($row['status'] === 'Ditolak' || $row['status'] === 'Tidak Diluluskan') $rejected++;
-}
-$appStmt->close();
-
-function resolveDocUrl($docPath) {
-    if (empty($docPath)) return '';
-    $clean = ltrim($docPath, '/');
-    if (strpos($clean, '../') === 0) {
-        $clean = substr($clean, 3);
+if ($countStmt) {
+    $countStmt->bind_param("ss", $userEmail, $peniagaUsername);
+    $countStmt->execute();
+    $cRes = $countStmt->get_result();
+    while ($cRow = $cRes->fetch_assoc()) {
+        $c = (int)$cRow['cnt'];
+        $s = $cRow['status'];
+        $totalApp += $c;
+        if ($s === 'Menunggu Semakan') $pending += $c;
+        elseif ($s === 'Perlu Kemaskini' || $s === 'Kemaskini') $needUpdate += $c;
+        elseif ($s === 'Diluluskan') $approved += $c;
+        elseif ($s === 'Ditolak' || $s === 'Tidak Diluluskan') $rejected += $c;
     }
-    return '../' . $clean;
+    $countStmt->close();
+}
+
+// Ambil rekod permohonan peniaga mengikut tapisan
+$applications = [];
+$whereClauses = ["((gmail = ? AND gmail != '') OR (username = ? AND username != ''))"];
+$paramTypes = "ss";
+$paramValues = [$userEmail, $peniagaUsername];
+
+if ($filter_tahun !== '' && $filter_tahun !== 'semua') {
+    $whereClauses[] = "tahun_bazar = ?";
+    $paramTypes .= "s";
+    $paramValues[] = $filter_tahun;
+}
+if ($filter_lokasi !== '' && $filter_lokasi !== 'semua') {
+    $whereClauses[] = "lokasi_bazar = ?";
+    $paramTypes .= "s";
+    $paramValues[] = $filter_lokasi;
+}
+if ($filter_jenis_petak !== '' && $filter_jenis_petak !== 'semua') {
+    $whereClauses[] = "pilihan_petak = ?";
+    $paramTypes .= "s";
+    $paramValues[] = $filter_jenis_petak;
+}
+if ($filter_kategori !== '' && $filter_kategori !== 'semua') {
+    $whereClauses[] = "kategori_jualan = ?";
+    $paramTypes .= "s";
+    $paramValues[] = $filter_kategori;
+}
+
+$whereSql = implode(" AND ", $whereClauses);
+$appSql = "
+    SELECT id, nama_penuh, alamat, no_telefon, lokasi_bazar, pilihan_petak, kategori_jualan, jenis_kategori_jualan,
+           status, created_at, tahun_bazar, no_kp_pdf, ssm_pdf,
+           buku_suntikan_tifoid_pdf, sijil_pengendali_makanan_pdf, catatan_kemaskini, sebab_ditolak,
+           no_undi, tarikh_no_undi,
+           mohon_buka_kemaskini, status_buka_kemaskini, sebab_mohon_kemaskini, catatan_superadmin
+    FROM permohonan_bazar
+    WHERE {$whereSql}
+    ORDER BY id DESC
+";
+
+$appStmt = $conn->prepare($appSql);
+if ($appStmt) {
+    $appStmt->bind_param($paramTypes, ...$paramValues);
+    $appStmt->execute();
+    $res = $appStmt->get_result();
+    while ($row = $res->fetch_assoc()) {
+        $applications[] = $row;
+    }
+    $appStmt->close();
+}
+
+function resolveDocUrl($docPath, $username = '') {
+    if (empty($docPath)) return '';
+    if (filter_var($docPath, FILTER_VALIDATE_URL) || strpos($docPath, 'http://') === 0 || strpos($docPath, 'https://') === 0) {
+        return $docPath;
+    }
+
+    $docPath = str_replace('\\', '/', trim($docPath));
+    $fileName = basename($docPath);
+
+    if ($fileName === '' || $fileName === '.' || $fileName === '..') {
+        return '';
+    }
+
+    $cleanPath = ltrim(str_replace(['../', './'], '', $docPath), '/');
+    $docRoot = realpath(__DIR__ . '/..');
+
+    $candidates = [];
+    if (!empty($username)) {
+        $safeUser = preg_replace('/[^A-Za-z0-9_-]/', '_', trim($username));
+        $candidates[] = 'uploads/permohonan/' . $safeUser . '/' . $fileName;
+    }
+    $candidates[] = $cleanPath;
+    $candidates[] = 'uploads/permohonan/' . $fileName;
+    $candidates[] = 'uploads/profil/' . $fileName;
+
+    // Cari juga jika fail berada di mana-mana subfolder uploads/permohonan/
+    if ($docRoot && is_dir($docRoot . '/uploads/permohonan')) {
+        $subdirs = glob($docRoot . '/uploads/permohonan/*', GLOB_ONLYDIR);
+        if ($subdirs) {
+            foreach ($subdirs as $sdir) {
+                $candidates[] = 'uploads/permohonan/' . basename($sdir) . '/' . $fileName;
+            }
+        }
+    }
+
+    foreach (array_unique($candidates) as $candidate) {
+        if ($docRoot && is_file($docRoot . '/' . $candidate)) {
+            return '../' . $candidate;
+        }
+    }
+
+    return '../' . $cleanPath;
 }
 ?>
 <!DOCTYPE html>
@@ -91,152 +242,6 @@ function resolveDocUrl($docPath) {
             font-family: 'Outfit', sans-serif;
             background: #f8fafc;
             color: #1e293b;
-        }
-
-        .staff-navbar {
-            background: #ffffff;
-            border-bottom: 1px solid #e2e8f0;
-            padding: 0.85rem 5%;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            position: sticky;
-            top: 0;
-            z-index: 1000;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-        }
-
-        .staff-brand {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            text-decoration: none;
-            color: #0f172a;
-        }
-
-        .staff-brand img {
-            height: 46px;
-            width: auto;
-        }
-
-        .staff-brand-text h2 {
-            font-size: 1.15rem;
-            font-weight: 800;
-            margin: 0;
-            color: #0f172a;
-        }
-
-        .staff-brand-text span {
-            font-size: 0.78rem;
-            color: #64748b;
-        }
-
-        /* Profile Dropdown Box */
-        .user-dropdown-wrapper {
-            position: relative;
-        }
-
-        .user-chip-btn {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            background: #f1f5f9;
-            border: 1px solid #e2e8f0;
-            padding: 6px 14px 6px 8px;
-            border-radius: 9999px;
-            cursor: pointer;
-            transition: all 0.2s ease;
-        }
-
-        .user-chip-btn:hover {
-            background: #e2e8f0;
-            border-color: #cbd5e1;
-        }
-
-        .user-avatar-img {
-            width: 36px;
-            height: 36px;
-            border-radius: 50%;
-            object-fit: cover;
-            border: 2px solid #00897b;
-        }
-
-        .user-chip-avatar {
-            width: 36px;
-            height: 36px;
-            border-radius: 50%;
-            background: #00897b;
-            color: #ffffff;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 700;
-            font-size: 0.95rem;
-        }
-
-        .user-chip-details {
-            text-align: left;
-            line-height: 1.2;
-        }
-
-        .user-chip-name {
-            font-size: 0.85rem;
-            font-weight: 700;
-            color: #0f172a;
-            max-width: 150px;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-            display: block;
-        }
-
-        .user-chip-role {
-            font-size: 0.72rem;
-            color: #00897b;
-            font-weight: 600;
-        }
-
-        .peniaga-dropdown-menu {
-            position: absolute;
-            right: 0;
-            top: calc(100% + 8px);
-            width: 260px;
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 14px;
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
-            padding: 8px 0;
-            display: none;
-            z-index: 1050;
-            animation: fadeInMenu 0.15s ease-out;
-        }
-
-        .peniaga-dropdown-menu.show {
-            display: block !important;
-        }
-
-        @keyframes fadeInMenu {
-            from { opacity: 0; transform: translateY(-6px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        .peniaga-menu-header {
-            padding: 10px 16px;
-        }
-
-        .peniaga-dropdown-menu .dropdown-item {
-            padding: 9px 16px;
-            font-size: 0.88rem;
-            color: #334155;
-            display: flex;
-            align-items: center;
-            text-decoration: none;
-            transition: background 0.15s ease;
-        }
-
-        .peniaga-dropdown-menu .dropdown-item:hover {
-            background: #f1f5f9;
-            color: #0f172a;
         }
 
         .dashboard-container {
@@ -377,70 +382,129 @@ function resolveDocUrl($docPath) {
             background: #e2e8f0;
             color: #0f172a;
         }
+
+        /* Filter Card */
+        .filter-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 16px;
+            padding: 1.25rem 1.5rem;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.02);
+            margin-bottom: 1.5rem;
+        }
+
+        .filter-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 1.15rem;
+        }
+
+        .filter-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            background: #e6f4f2;
+            color: #00897b;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            flex-shrink: 0;
+        }
+
+        .filter-title {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #0f172a;
+            margin: 0;
+        }
+
+        .filter-subtitle {
+            font-size: 0.83rem;
+            color: #64748b;
+            margin: 0;
+        }
+
+        .filter-label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 0.35rem;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .filter-select {
+            font-size: 0.88rem;
+            border-radius: 9px;
+            border: 1.5px solid #cbd5e1;
+            padding: 0.45rem 0.75rem;
+            height: 42px;
+            color: #0f172a;
+            background-color: #ffffff;
+            transition: all 0.2s ease;
+        }
+
+        .filter-select:focus {
+            border-color: #00897b;
+            box-shadow: 0 0 0 3px rgba(0, 137, 123, 0.15);
+            outline: none;
+        }
+
+        .btn-filter-submit {
+            background: #00897b;
+            color: #ffffff;
+            font-weight: 600;
+            font-size: 0.88rem;
+            height: 42px;
+            border-radius: 9px;
+            border: none;
+            padding: 0 1.25rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+
+        .btn-filter-submit:hover {
+            background: #00695c;
+            color: #ffffff;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 10px rgba(0, 137, 123, 0.25);
+        }
+
+        .btn-filter-reset {
+            background: #f1f5f9;
+            color: #475569;
+            font-weight: 600;
+            font-size: 0.88rem;
+            height: 42px;
+            width: 42px;
+            border-radius: 9px;
+            border: 1px solid #cbd5e1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            text-decoration: none;
+            transition: all 0.2s;
+        }
+
+        .btn-filter-reset:hover {
+            background: #e2e8f0;
+            color: #0f172a;
+        }
     </style>
 </head>
 
 <body>
     <!-- Top Navbar -->
-    <header class="staff-navbar">
-        <a href="dashboard.php" class="staff-brand">
-            <img src="../assets/images/logo.png" alt="Logo MPM" onerror="this.src='../logo.png'">
-            <div class="staff-brand-text">
-                <h2>SMART BAZAR@MUAR</h2>
-                <span>Portal Peniaga - Majlis Perbandaran Muar</span>
-            </div>
-        </a>
-
-        <!-- Profile Chip with Box Dropdown -->
-        <div class="user-dropdown-wrapper">
-            <button class="user-chip-btn" id="userMenuBtn" type="button" onclick="togglePeniagaDropdown(event)">
-                <?php if (!empty($userPic)): ?>
-                    <img src="<?= htmlspecialchars($userPic) ?>" alt="Avatar" class="user-avatar-img" referrerpolicy="no-referrer" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
-                    <div class="user-chip-avatar" style="display: none;"><?= htmlspecialchars(strtoupper(substr($userName, 0, 1))) ?></div>
-                <?php else: ?>
-                    <div class="user-chip-avatar"><?= htmlspecialchars(strtoupper(substr($userName, 0, 1))) ?></div>
-                <?php endif; ?>
-                <div class="user-chip-details">
-                    <span class="user-chip-name"><?= htmlspecialchars($userName) ?></span>
-                    <span class="user-chip-role">Peniaga MPM</span>
-                </div>
-                <i class="bi bi-chevron-down ms-1" style="font-size:0.8rem; color:#64748b;"></i>
-            </button>
-
-            <!-- Dropdown Menu Box -->
-            <div class="peniaga-dropdown-menu" id="peniagaDropdownMenu">
-                <div class="peniaga-menu-header">
-                    <div class="fw-bold text-dark text-truncate"><?= htmlspecialchars($userName) ?></div>
-                    <div class="text-muted small text-truncate"><?= htmlspecialchars($userEmail) ?></div>
-                    <?php if (!empty($peniaga['google_id']) || !empty($userPic)): ?>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle mt-1" style="font-size:0.7rem;">
-                            <i class="bi bi-google me-1"></i> Google Diselaraskan
-                        </span>
-                    <?php endif; ?>
-                </div>
-                <div class="dropdown-divider my-1"></div>
-                <a href="dashboard.php" class="dropdown-item">
-                    <i class="bi bi-speedometer2 me-2 text-success"></i> Papan Pemuka
-                </a>
-                <a href="profil.php" class="dropdown-item">
-                    <i class="bi bi-person-circle me-2 text-primary"></i> Profil Saya
-                </a>
-                <div class="dropdown-divider my-1"></div>
-                <a href="logout.php" class="dropdown-item text-danger" onclick="return confirm('Adakah anda pasti mahu log keluar?');">
-                    <i class="bi bi-box-arrow-right me-2"></i> Log Keluar
-                </a>
-            </div>
-        </div>
-    </header>
+    <?php include 'header.php'; ?>
 
     <div class="dashboard-container">
-        <!-- Breadcrumbs -->
-        <nav class="breadcrumb">
-            <a href="dashboard.php"><i class="bi bi-speedometer2 me-1"></i> Papan Pemuka</a>
-            <span class="text-muted">/</span>
-            <span class="text-secondary fw-semibold">Sejarah Permohonan</span>
-        </nav>
-
         <!-- Page Header -->
         <div class="page-header">
             <div>
@@ -453,6 +517,25 @@ function resolveDocUrl($docPath) {
                 </a>
             </div>
         </div>
+
+        <!-- Mesej Notifikasi Status -->
+        <?php if (!empty($_SESSION['success'])): ?>
+            <div class="alert alert-success alert-dismissible fade show d-flex align-items-center gap-2 shadow-sm rounded-3 mb-4" role="alert">
+                <i class="bi bi-check-circle-fill fs-5 text-success"></i>
+                <div class="flex-grow-1"><?= htmlspecialchars($_SESSION['success']) ?></div>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+            <?php unset($_SESSION['success']); ?>
+        <?php endif; ?>
+
+        <?php if (!empty($_SESSION['error'])): ?>
+            <div class="alert alert-danger alert-dismissible fade show d-flex align-items-center gap-2 shadow-sm rounded-3 mb-4" role="alert">
+                <i class="bi bi-exclamation-triangle-fill fs-5 text-danger"></i>
+                <div class="flex-grow-1"><?= htmlspecialchars($_SESSION['error']) ?></div>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+            <?php unset($_SESSION['error']); ?>
+        <?php endif; ?>
 
         <!-- Summary Stats -->
         <div class="stat-grid">
@@ -474,15 +557,110 @@ function resolveDocUrl($docPath) {
             </div>
         </div>
 
+        <!-- Filter Card -->
+        <div class="filter-card">
+            <div class="filter-header">
+                <div class="filter-icon">
+                    <i class="bi bi-funnel-fill"></i>
+                </div>
+                <div>
+                    <h2 class="filter-title">Tapisan Sejarah Permohonan</h2>
+                    <p class="filter-subtitle">Tapis senarai permohonan mengikut tahun, lokasi bazar, jenis petak, dan kategori jualan.</p>
+                </div>
+            </div>
+            <form method="GET" action="sejarah.php" class="row g-2 align-items-end">
+                <!-- 1. Tahun -->
+                <div class="col-12 col-sm-6 col-md-3 col-lg-2">
+                    <label class="filter-label"><i class="bi bi-calendar3 text-primary"></i> Tahun</label>
+                    <select name="tahun" class="form-select filter-select">
+                        <option value="">Semua Tahun</option>
+                        <?php foreach ($tahunList as $tOpt): ?>
+                            <option value="<?= htmlspecialchars($tOpt) ?>" <?= ($filter_tahun === (string)$tOpt) ? 'selected' : '' ?>>
+                                Tahun <?= htmlspecialchars($tOpt) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <!-- 2. Lokasi Bazar -->
+                <div class="col-12 col-sm-6 col-md-3 col-lg-3">
+                    <label class="filter-label"><i class="bi bi-geo-alt-fill text-danger"></i> Lokasi Bazar</label>
+                    <select name="lokasi" class="form-select filter-select">
+                        <option value="">Semua Lokasi</option>
+                        <?php foreach ($lokasiList as $lOpt): ?>
+                            <option value="<?= htmlspecialchars($lOpt) ?>" <?= ($filter_lokasi === $lOpt) ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($lOpt) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <!-- 3. Jenis Petak -->
+                <div class="col-12 col-sm-6 col-md-3 col-lg-2">
+                    <label class="filter-label"><i class="bi bi-shop text-success"></i> Jenis Petak</label>
+                    <select name="jenis_petak" class="form-select filter-select">
+                        <option value="">Semua Jenis Petak</option>
+                        <?php foreach ($jenisPetakList as $jpOpt): ?>
+                            <option value="<?= htmlspecialchars($jpOpt) ?>" <?= ($filter_jenis_petak === $jpOpt) ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($jpOpt) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <!-- 4. Kategori Jualan -->
+                <div class="col-12 col-sm-6 col-md-3 col-lg-3">
+                    <label class="filter-label"><i class="bi bi-tags-fill text-warning"></i> Kategori Jualan</label>
+                    <select name="kategori" class="form-select filter-select">
+                        <option value="">Semua Kategori</option>
+                        <?php foreach ($kategoriList as $kOpt): ?>
+                            <option value="<?= htmlspecialchars($kOpt) ?>" <?= ($filter_kategori === $kOpt) ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($kOpt) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <!-- Butang Tapis & Reset -->
+                <div class="col-12 col-sm-12 col-md-12 col-lg-2 d-flex gap-2">
+                    <button type="submit" class="btn-filter-submit flex-grow-1">
+                        <i class="bi bi-funnel"></i> Tapis
+                    </button>
+                    <?php if ($isFiltered): ?>
+                        <a href="sejarah.php" class="btn-filter-reset" title="Set Semula Tapisan">
+                            <i class="bi bi-arrow-clockwise"></i>
+                        </a>
+                    <?php endif; ?>
+                </div>
+            </form>
+        </div>
+
         <!-- Main Table Card -->
         <div class="table-card">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="fw-bold text-dark" style="font-size:1.05rem;">
+                    <i class="bi bi-table me-1 text-teal"></i> Senarai Rekod Permohonan
+                </div>
+                <span class="badge bg-light text-secondary border px-2 py-1" style="font-size:0.82rem;">
+                    <?= count($applications) ?> rekod ditemui
+                </span>
+            </div>
+
             <?php if (empty($applications)): ?>
                 <div class="text-center py-5 text-muted">
                     <i class="bi bi-inbox" style="font-size:3rem; opacity:0.5;"></i>
-                    <p class="mt-3 mb-3 fw-semibold">Tiada permohonan ditemui untuk akaun ini.</p>
-                    <a href="permohonan.php" class="btn btn-success px-4 py-2" style="border-radius:10px;">
-                        <i class="bi bi-plus-circle me-1"></i> Hantar Permohonan Sekarang
-                    </a>
+                    <?php if ($isFiltered): ?>
+                        <p class="mt-3 mb-2 fw-semibold text-dark">Tiada permohonan yang sepadan dengan tapisan anda.</p>
+                        <p class="text-muted small mb-3">Cuba ubah pilihan tapisan tahun, lokasi, jenis petak atau kategori di atas.</p>
+                        <a href="sejarah.php" class="btn btn-outline-secondary px-3 py-2" style="border-radius:10px;">
+                            <i class="bi bi-arrow-clockwise me-1"></i> Set Semula Tapisan
+                        </a>
+                    <?php else: ?>
+                        <p class="mt-3 mb-3 fw-semibold">Tiada permohonan ditemui untuk akaun ini.</p>
+                        <a href="permohonan.php" class="btn btn-success px-4 py-2" style="border-radius:10px;">
+                            <i class="bi bi-plus-circle me-1"></i> Hantar Permohonan Sekarang
+                        </a>
+                    <?php endif; ?>
                 </div>
             <?php else: ?>
                 <div class="table-responsive">
@@ -491,8 +669,8 @@ function resolveDocUrl($docPath) {
                             <tr style="font-size:0.85rem; text-transform:uppercase; letter-spacing:0.04em;">
                                 <th style="width: 50px;">#</th>
                                 <th>Tahun</th>
-                                <th>Tempat Tapak (Lokasi)</th>
-                                <th>Jenis Tapak / Kategori</th>
+                                <th>Tempat Tapak &amp; Pilihan Petak</th>
+                                <th>Kategori Jualan</th>
                                 <th>Tarikh Hantar</th>
                                 <th>Status</th>
                                 <th style="min-width: 170px;">Tindakan</th>
@@ -515,6 +693,13 @@ function resolveDocUrl($docPath) {
                                             <i class="bi bi-geo-alt-fill text-danger me-1"></i>
                                             <?= htmlspecialchars($app['lokasi_bazar']) ?>
                                         </div>
+                                        <?php if (!empty($app['pilihan_petak'])): ?>
+                                            <div class="mt-1">
+                                                <span class="badge bg-light text-secondary border px-2 py-0" style="font-size:0.75rem; border-radius:6px;">
+                                                    <i class="bi bi-shop me-1 text-primary"></i><?= htmlspecialchars($app['pilihan_petak']) ?>
+                                                </span>
+                                            </div>
+                                        <?php endif; ?>
                                     </td>
                                     <td>
                                         <div class="fw-semibold text-dark"><?= htmlspecialchars($app['kategori_jualan']) ?></div>
@@ -540,6 +725,13 @@ function resolveDocUrl($docPath) {
                                             <?php endif; ?>
                                         <?php elseif ($app['status'] === 'Diluluskan'): ?>
                                             <span class="badge-status badge-approved">Diluluskan</span>
+                                            <?php if (!empty($app['no_undi'])): ?>
+                                                <div class="mt-1">
+                                                    <span class="badge bg-success text-white font-monospace" style="font-size:0.75rem;">
+                                                        <i class="bi bi-lock-fill me-1"></i>Petak <?= htmlspecialchars($app['no_undi']) ?>
+                                                    </span>
+                                                </div>
+                                            <?php endif; ?>
                                         <?php elseif ($app['status'] === 'Ditolak'): ?>
                                             <span class="badge-status badge-rejected">Ditolak</span>
                                             <?php if (!empty($app['sebab_ditolak'])): ?>
@@ -553,21 +745,58 @@ function resolveDocUrl($docPath) {
                                     </td>
                                     <td>
                                         <div class="d-flex align-items-center gap-2 flex-wrap">
-                                            <!-- Button Kemaskini Maklumat & Dokumen -->
-                                            <a href="kemaskini.php?id=<?= $app['id'] ?>" class="btn-action-kemaskini" title="Kemaskini maklumat atau dokumen">
-                                                <i class="bi bi-pencil-square"></i> Kemaskini
-                                            </a>
+                                            <!-- Button / Status Kemaskini Maklumat & Dokumen -->
+                                            <?php
+                                            $appIsClosed = isTarikhTutupPermohonan($app['tahun_bazar'] ?? null);
+                                            $appBukaStatus = $app['status_buka_kemaskini'] ?? '';
+                                            $appMohonBuka = (int)($app['mohon_buka_kemaskini'] ?? 0);
+
+                                            $appIsExpiredKhusus = false;
+                                            $appTarikhTamatKhususStr = '';
+                                            if (!empty($app['tarikh_tamat_kemaskini'])) {
+                                                try {
+                                                    $dtKhusus = new DateTime($app['tarikh_tamat_kemaskini']);
+                                                    $dtNow = new DateTime();
+                                                    $appIsExpiredKhusus = ($dtNow > $dtKhusus);
+                                                    $appTarikhTamatKhususStr = $dtKhusus->format('d/m/Y h:i A');
+                                                } catch (Throwable $e) {}
+                                            }
+
+                                            $canEditSejarah = (!$appIsClosed && $app['status'] !== 'Diluluskan') || ($appBukaStatus === 'Diluluskan' && !$appIsExpiredKhusus);
+                                            ?>
+
+                                            <?php if ($canEditSejarah): ?>
+                                                <a href="kemaskini.php?id=<?= $app['id'] ?>" class="btn-action-kemaskini" style="<?= ($appBukaStatus === 'Diluluskan') ? 'background:#f59e0b; border-color:#d97706; color:#ffffff;' : '' ?>" title="<?= ($appBukaStatus === 'Diluluskan') ? 'Kemas kini dibenarkan oleh Super Admin' . (!empty($appTarikhTamatKhususStr) ? ' sehingga ' . $appTarikhTamatKhususStr : '') : 'Kemaskini maklumat/dokumen sebelum tarikh tutup' ?>">
+                                                    <i class="bi bi-pencil-square"></i> Kemaskini
+                                                </a>
+                                            <?php elseif ($appBukaStatus === 'Diluluskan' && $appIsExpiredKhusus): ?>
+                                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle py-1 px-2" style="font-size:0.75rem;" title="Tempoh kemaskini khas telah tamat pada <?= $appTarikhTamatKhususStr ?>">
+                                                    <i class="bi bi-clock-history"></i> Tempoh Tamat
+                                                </span>
+                                            <?php elseif ($appMohonBuka === 1 && $appBukaStatus === 'Menunggu Kelulusan'): ?>
+                                                <span class="badge bg-warning-subtle text-warning border border-warning-subtle py-1 px-2" style="font-size:0.75rem;" title="Staf telah menghantar permohonan ke Super Admin untuk membuka akses kemaskini">
+                                                    <i class="bi bi-hourglass-split"></i> Menunggu SA
+                                                </span>
+                                            <?php elseif ($app['status'] !== 'Diluluskan'): ?>
+                                                <span class="badge bg-light text-muted border py-1 px-2" style="font-size:0.75rem;" title="Permohonan ditutup dan terkunci">
+                                                    <i class="bi bi-lock-fill"></i> Terkunci
+                                                </span>
+                                            <?php endif; ?>
 
                                             <!-- Button Lihat Dokumen (Modal) -->
+                                            <?php
+                                            $appUsername = $app['username'] ?? ($app['nama_penuh'] ?? '');
+                                            ?>
                                             <button type="button" class="btn-action-doc"
                                                     onclick='openDocModal(<?= json_encode([
                                                         "id" => $app["id"],
+                                                        "no_rujukan" => formatNoRujukan($app),
                                                         "nama" => $app["nama_penuh"],
                                                         "lokasi" => $app["lokasi_bazar"],
-                                                        "no_kp_pdf" => resolveDocUrl($app["no_kp_pdf"]),
-                                                        "ssm_pdf" => resolveDocUrl($app["ssm_pdf"]),
-                                                        "buku_suntikan_tifoid_pdf" => resolveDocUrl($app["buku_suntikan_tifoid_pdf"]),
-                                                        "sijil_pengendali_makanan_pdf" => resolveDocUrl($app["sijil_pengendali_makanan_pdf"]),
+                                                        "no_kp_pdf" => resolveDocUrl($app["no_kp_pdf"], $appUsername),
+                                                        "ssm_pdf" => resolveDocUrl($app["ssm_pdf"], $appUsername),
+                                                        "buku_suntikan_tifoid_pdf" => resolveDocUrl($app["buku_suntikan_tifoid_pdf"], $appUsername),
+                                                        "sijil_pengendali_makanan_pdf" => resolveDocUrl($app["sijil_pengendali_makanan_pdf"], $appUsername),
                                                     ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
                                                 <i class="bi bi-files"></i> Dokumen
                                             </button>
@@ -608,37 +837,19 @@ function resolveDocUrl($docPath) {
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        // Profile Dropdown Toggle
-        function togglePeniagaDropdown(event) {
-            event.stopPropagation();
-            const menu = document.getElementById('peniagaDropdownMenu');
-            if (menu) {
-                menu.classList.toggle('show');
-            }
-        }
-
-        document.addEventListener('click', function(event) {
-            const menu = document.getElementById('peniagaDropdownMenu');
-            const btn = document.getElementById('userMenuBtn');
-            if (menu && menu.classList.contains('show')) {
-                if (!btn.contains(event.target) && !menu.contains(event.target)) {
-                    menu.classList.remove('show');
-                }
-            }
-        });
-
         // Dokumen Modal Handler
         const docModal = new bootstrap.Modal(document.getElementById('docModal'));
 
         function openDocModal(data) {
-            document.getElementById('docModalSubtitle').textContent = 'Permohonan #' + data.id + ' - ' + data.lokasi;
+            const refNo = data.no_rujukan || ('#MPM-' + String(data.id).padStart(5, '0'));
+            document.getElementById('docModalSubtitle').textContent = 'Permohonan ' + refNo + ' - ' + data.lokasi;
             const list = document.getElementById('docListGroup');
             list.innerHTML = '';
 
             const docs = [
                 { name: 'Salinan Kad Pengenalan', url: data.no_kp_pdf, icon: 'bi-person-vcard' },
                 { name: 'Sijil Pendaftaran Perniagaan (SSM)', url: data.ssm_pdf, icon: 'bi-building' },
-                { name: 'Buku / Kad Suntikan Tifoid', url: data.buku_suntikan_tifoid_pdf, icon: 'bi-shield-plus' },
+                { name: 'Buku / Kad Suntikan Anti-Tifoid', url: data.buku_suntikan_tifoid_pdf, icon: 'bi-shield-plus' },
                 { name: 'Sijil Kursus Pengendali Makanan', url: data.sijil_pengendali_makanan_pdf, icon: 'bi-award' }
             ];
 

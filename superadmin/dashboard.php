@@ -1,4 +1,5 @@
 <?php
+ob_start();
 
 require_once __DIR__ . '/../api/config.php';
 
@@ -11,20 +12,60 @@ $action = $_GET['action'] ?? '';
 
 
 /* =========================================================
-   CHECK LOGIN
+   CHECK LOGIN & ROLE (SUPER ADMIN SAHAJA) + SESSION TIMEOUT
 ========================================================= */
 
-if (!isset($_SESSION['user_id'])) {
+if (!isset($_SESSION['user_id']) || ($_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '')) !== 'Super Admin') {
     header('Location: ../login_administrator.php');
     exit;
 }
+
+enforceSessionTimeout(1800, '../login_administrator.php?timeout=1');
 
 /* =========================================================
    USER INFORMATION
 ========================================================= */
 
+if (!empty($_SESSION['user_id'])) {
+    $uStmt = $conn->prepare("SELECT id_pengguna, id_staf, nama, jawatan, emel, id_jabatan, peranan, status, gambar FROM pengguna WHERE id_pengguna = ? LIMIT 1");
+    if ($uStmt) {
+        $uStmt->bind_param("i", $_SESSION['user_id']);
+        $uStmt->execute();
+        $uRes = $uStmt->get_result();
+        if ($uRes && $uRow = $uRes->fetch_assoc()) {
+            if (($uRow['status'] ?? '') !== 'Aktif' || ($uRow['peranan'] ?? '') !== 'Super Admin') {
+                $uStmt->close();
+                session_unset();
+                session_destroy();
+                header('Location: ../login_administrator.php');
+                exit;
+            }
+            $_SESSION['user_nama'] = $uRow['nama'];
+            $_SESSION['nama'] = $uRow['nama'];
+            $_SESSION['user_jawatan'] = $uRow['jawatan'];
+            $_SESSION['jawatan'] = $uRow['jawatan'];
+            $_SESSION['user_emel'] = $uRow['emel'];
+            $_SESSION['emel'] = $uRow['emel'];
+            $_SESSION['user_jabatan'] = $uRow['id_jabatan'];
+            $_SESSION['user_staf'] = $uRow['id_staf'];
+            $_SESSION['id_staf'] = $uRow['id_staf'];
+            $_SESSION['user_peranan'] = $uRow['peranan'];
+            $_SESSION['peranan'] = $uRow['peranan'];
+            $_SESSION['user_status'] = $uRow['status'];
+            $_SESSION['user_gambar'] = $uRow['gambar'] ?? '';
+        } else {
+            $uStmt->close();
+            session_unset();
+            session_destroy();
+            header('Location: ../login_administrator.php');
+            exit;
+        }
+        $uStmt->close();
+    }
+}
+
 $nama = $_SESSION['user_nama'] ?? '';
-$id_staf = $_SESSION['user_staf'] ?? '';
+$id_staf = $_SESSION['user_staf'] ?? ($_SESSION['id_staf'] ?? '');
 $jawatan = $_SESSION['user_jawatan'] ?? '';
 $emel = $_SESSION['user_emel'] ?? '';
 $id_jabatan = $_SESSION['user_jabatan'] ?? '';
@@ -37,6 +78,15 @@ try {
     $cDel = $conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE mohon_padam = 1");
     if ($cDel) {
         $pendingDelCount = (int)$cDel->fetch_assoc()['c'];
+    }
+} catch (Throwable $e) {}
+
+// Kira jumlah permohonan buka kemaskini yang menunggu kelulusan Super Admin
+$pendingBukaKemaskiniCount = 0;
+try {
+    $cOpen = $conn->query("SELECT COUNT(*) AS c FROM permohonan_bazar WHERE status_buka_kemaskini = 'Menunggu Kelulusan'");
+    if ($cOpen) {
+        $pendingBukaKemaskiniCount = (int)$cOpen->fetch_assoc()['c'];
     }
 } catch (Throwable $e) {}
 ?>
@@ -190,15 +240,36 @@ try {
 
 
         .sidebar {
-            width: 245px;
+            width: 255px;
             background: #E8F0EF;
-            border: 1px solid #DCE6E4;
-            padding: 25px 15px;
+            border: none;
+            border-right: 1px solid #DCE6E4;
+            padding: 25px 16px;
             flex-shrink: 0;
-            margin: 20px 0 20px 20px;
-            border-radius: 16px;
-            height: fit-content;
-            min-height: calc(100vh - 140px);
+            margin: 0;
+            border-radius: 0;
+            position: sticky;
+            top: 100px;
+            height: calc(100vh - 100px);
+            overflow-y: auto;
+            z-index: 100;
+        }
+
+        .sidebar::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .sidebar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .sidebar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+
+        .sidebar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
         }
 
 
@@ -811,18 +882,15 @@ try {
             </div>
 
 
-            <div class="user-avatar">
-
+            <div class="user-avatar" style="overflow: hidden; display: flex; align-items: center; justify-content: center;">
                 <?php
-
-                echo htmlspecialchars(
-                    strtoupper(
-                        substr($nama, 0, 1)
-                    )
-                );
-
+                $userGambar = $_SESSION['user_gambar'] ?? '';
+                if (!empty($userGambar) && file_exists(__DIR__ . '/../' . ltrim($userGambar, '/'))):
                 ?>
-
+                    <img src="../<?= htmlspecialchars(ltrim($userGambar, '/')) ?>" alt="Avatar" style="width: 100%; height: 100%; object-fit: cover;">
+                <?php else: ?>
+                    <?= htmlspecialchars(strtoupper(substr($nama, 0, 1))) ?>
+                <?php endif; ?>
             </div>
 
         </div>
@@ -861,11 +929,11 @@ try {
                     <span>Dashboard</span>
                 </a>
 
-                <!-- Pengurusan Pentadbir -->
+                <!-- Pengurusan Staf -->
                 <a href="dashboard.php?page=urus_admin"
                     class="sidebar-link <?= $page == 'urus_admin' ? 'active' : '' ?>">
                     <i class="bi bi-people"></i>
-                    <span>Pengurusan Pentadbir</span>
+                    <span>Pengurusan Staf</span>
                 </a>
 
                 <!-- Pengurusan Peniaga -->
@@ -875,6 +943,16 @@ try {
                     <span>Pengurusan Peniaga</span>
                     <?php if ($pendingDelCount > 0): ?>
                         <span class="badge bg-danger rounded-pill ms-auto" style="font-size: 0.72rem; padding: 3px 8px;" title="<?= $pendingDelCount ?> permohonan padam akaun"><?= $pendingDelCount ?></span>
+                    <?php endif; ?>
+                </a>
+
+                <!-- Buka Semula Kemaskini -->
+                <a href="dashboard.php?page=buka_kemaskini"
+                    class="sidebar-link <?= $page == 'buka_kemaskini' ? 'active' : '' ?>">
+                    <i class="bi bi-unlock"></i>
+                    <span>Buka Kemaskini</span>
+                    <?php if ($pendingBukaKemaskiniCount > 0): ?>
+                        <span class="badge bg-warning text-dark rounded-pill ms-auto" style="font-size: 0.72rem; padding: 3px 8px;" title="<?= $pendingBukaKemaskiniCount ?> permohonan buka kemaskini"><?= $pendingBukaKemaskiniCount ?></span>
                     <?php endif; ?>
                 </a>
 
@@ -898,6 +976,8 @@ try {
                     <i class="bi bi-bar-chart"></i>
                     <span>Laporan</span>
                 </a>
+
+
 
                 <!-- Tetapan Sistem -->
                 <a href="dashboard.php?page=tetapan"
@@ -954,6 +1034,9 @@ try {
                 } elseif ($page == 'urus_peniaga') {
 
                     include 'urus_peniaga.php';
+                } elseif ($page == 'buka_kemaskini') {
+
+                    include 'buka_kemaskini.php';
                 } elseif ($page == 'petak') {
 
                     include 'petak.php';
@@ -969,6 +1052,12 @@ try {
                 } elseif ($page == 'profil') {
 
                     include 'profil.php';
+                } elseif ($page == 'pengundian') {
+
+                    include __DIR__ . '/../admin/pengundian.php';
+                } elseif ($page == 'kehadiran_undi') {
+
+                    include __DIR__ . '/../admin/kehadiran_undi.php';
                 } elseif ($page == 'semak' || $page == 'semak_detail' || $page == 'semak_action') {
                     echo '
                         <div class="alert alert-info p-4 rounded-3 shadow-sm my-3">
@@ -1045,15 +1134,11 @@ try {
                                 </div>
 
                                 <h3>
-
-                                    Urus Admin
-
+                                    Urus Staf
                                 </h3>
 
                                 <p>
-
-                                    Daftar dan urus akaun pentadbir sistem Majlis Perbandaran Muar.
-
+                                    Daftar dan urus akaun staf sistem Majlis Perbandaran Muar.
                                 </p>
 
                             </a>

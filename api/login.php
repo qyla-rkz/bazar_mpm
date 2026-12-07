@@ -1,7 +1,9 @@
 <?php
 // api/login.php - Authentication API for Sistem Bazar Ramadan MPM
-session_start();
 require_once __DIR__ . '/config.php';
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     jsonResponse('error', 'Kaedah permintaan tidak sah');
@@ -15,6 +17,16 @@ if (empty($username) || empty($password)) {
     jsonResponse('error', 'Sila masukkan ID Staf dan kata laluan');
 }
 
+$rate = checkLoginRateLimit($conn, $username, 'admin', 5, 15);
+if ($rate['blocked']) {
+    logAuditActivity($conn, 'LOGIN_API_DISEKAT', 'Had percubaan log masuk API dicapai untuk: ' . $username, null, [
+        'user_identifier' => $username,
+        'user_nama' => $username,
+        'peranan' => 'Tetamu'
+    ]);
+    jsonResponse('error', 'Terlalu banyak percubaan log masuk gagal. Sila cuba lagi selepas ' . $rate['remaining_minutes'] . ' minit.');
+}
+
 try {
     $stmt = $pdo->prepare("SELECT * FROM pengguna WHERE id_staf = ? OR emel = ? LIMIT 1");
     $stmt->execute([$username, $username]);
@@ -22,13 +34,16 @@ try {
 
     if ($user && password_verify($password, $user['kata_laluan'])) {
         if ($user['status'] !== 'Aktif') {
-            jsonResponse('error', 'Akaun anda telah dinyahaktifkan. Sila hubungi pihak pentadbir.');
+            recordFailedLogin($conn, $username, 'admin');
+            jsonResponse('error', 'Akaun anda telah dinyahaktifkan. Sila hubungi pihak staf / pentadbiran MPM.');
         }
 
-        $db_role = $user['peranan']; // 'Admin' or 'Super Admin'
+        clearFailedLogins($conn, $username, 'admin');
 
-        // Clear old session
+        // Clear old session and regenerate session ID
         session_unset();
+        session_regenerate_id(true);
+        $_SESSION['last_activity'] = time();
 
         // Set session
         $_SESSION['user_id']       = $user['id_pengguna'];
@@ -40,6 +55,9 @@ try {
         $_SESSION['user_peranan']  = $user['peranan'];
         $_SESSION['peranan']       = $user['peranan'];
         $_SESSION['user_status']   = $user['status'];
+        $_SESSION['user_gambar']   = $user['gambar'] ?? '';
+
+        logAuditActivity($conn, 'LOGIN_API_BERJAYA', 'Log masuk API berjaya (' . $user['peranan'] . ')', $user['id_pengguna']);
 
         $redirect = ($user['peranan'] === 'Super Admin') ? 'superadmin/dashboard.php' : 'admin/dashboard.php';
 
@@ -51,8 +69,15 @@ try {
             'redirect' => $redirect
         ]);
     } else {
+        recordFailedLogin($conn, $username, 'admin');
+        logAuditActivity($conn, 'LOGIN_API_GAGAL', 'Log masuk API gagal untuk: ' . $username, null, [
+            'user_identifier' => $username,
+            'user_nama' => $username,
+            'peranan' => 'Tetamu'
+        ]);
         jsonResponse('error', 'ID Staf atau kata laluan tidak tepat.');
     }
 } catch (PDOException $e) {
-    jsonResponse('error', 'Ralat pangkalan data: ' . $e->getMessage());
+    error_log('Login API DB error: ' . $e->getMessage());
+    jsonResponse('error', 'Ralat sistem pangkalan data. Sila cuba sebentar lagi.');
 }

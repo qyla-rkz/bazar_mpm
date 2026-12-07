@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 /**
  * MODUL LAPORAN BERPUSAT (Rekod Permohonan & Lokasi/Kekosongan)
  * Sistem Bazar Ramadan MPM
@@ -12,250 +12,255 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-if (!isset($_SESSION['user_staf']) || empty($_SESSION['user_staf'])) {
-    header("Location: index.php");
+if (empty($_SESSION['user_staf']) && !empty($_SESSION['id_staf'])) {
+    $_SESSION['user_staf'] = $_SESSION['id_staf'];
+}
+if (empty($_SESSION['user_staf']) && !empty($_SESSION['user_id'])) {
+    $sStmt = $conn->prepare("SELECT id_staf, nama, peranan FROM pengguna WHERE id_pengguna = ? LIMIT 1");
+    if ($sStmt) {
+        $sStmt->bind_param("i", $_SESSION['user_id']);
+        $sStmt->execute();
+        $sRes = $sStmt->get_result();
+        if ($sRow = $sRes->fetch_assoc()) {
+            $_SESSION['user_staf'] = $sRow['id_staf'];
+            $_SESSION['id_staf'] = $sRow['id_staf'];
+            if (empty($_SESSION['user_nama'])) $_SESSION['user_nama'] = $sRow['nama'];
+            if (empty($_SESSION['user_peranan'])) $_SESSION['user_peranan'] = $sRow['peranan'];
+        }
+        $sStmt->close();
+    }
+}
+if (empty($_SESSION['user_staf']) && empty($_SESSION['user_id'])) {
+    header("Location: ../login_administrator.php");
     exit;
 }
 
-$currentStaffID = $_SESSION['user_staf'];
+$currentStaffID = $_SESSION['user_staf'] ?? ($_SESSION['id_staf'] ?? ($_SESSION['user_id'] ?? 'Admin'));
 $currentStaffName = $_SESSION['user_nama'] ?? 'Admin';
 
 // Tentukan Tab Aktif
-$tab = $_GET['tab'] ?? (($_GET['page'] ?? '') === 'laporan_lokasi' ? 'lokasi' : 'permohonan');
-if (!in_array($tab, ['permohonan', 'lokasi'])) {
-    $tab = 'permohonan';
+$tab = $_GET['tab'] ?? (($_GET['page'] ?? '') === 'laporan_lokasi' ? 'lokasi' : 'overall');
+if (!in_array($tab, ['overall', 'lokasi'])) {
+    $tab = 'overall';
 }
+
 
 // =========================================================
-// LOGIK TAB PERMOHONAN
+// LOGIK TAB SENARAI KESELURUHAN (OVERALL) MENGIKUT TEMPAT
 // =========================================================
-if ($tab === 'permohonan') {
-/* =========================================================
-   DATABASE
-========================================================= */
-
-require_once __DIR__ . '/../api/config.php';
-
-
-/* =========================================================
-   SESSION
-========================================================= */
-
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
-
-/* =========================================================
-   CHECK ADMIN LOGIN
-========================================================= */
-
-if (
-    !isset($_SESSION['user_staf']) ||
-    empty($_SESSION['user_staf'])
-) {
-    header("Location: index.php");
-    exit;
-}
-
-
-/* =========================================================
-   GET FILTER VALUES
-========================================================= */
-
-$tahun = isset($_GET['tahun']) ? trim($_GET['tahun']) : '';
-$gmail = isset($_GET['gmail']) ? trim($_GET['gmail']) : '';
-$lokasi = isset($_GET['lokasi']) ? trim($_GET['lokasi']) : '';
-$kategori = isset($_GET['kategori']) ? trim($_GET['kategori']) : '';
-
-
-/* =========================================================
-   GET AVAILABLE YEARS
-========================================================= */
-
-$yearSql = "
-    SELECT DISTINCT tahun_bazar
-    FROM permohonan_bazar
-    WHERE tahun_bazar IS NOT NULL
-      AND tahun_bazar != ''
-    ORDER BY tahun_bazar DESC
-";
-
-$yearResult = $conn->query($yearSql);
-
-if (!$yearResult) {
-    die("Ralat pangkalan data: " . $conn->error);
-}
-
-
-/* =========================================================
-   DEFAULT YEAR
-   Use latest year if user did not select a year
-========================================================= */
-
-$years = [];
-
-while ($yearRow = $yearResult->fetch_assoc()) {
-    $years[] = $yearRow['tahun_bazar'];
-}
-
-if ($tahun === '' && !empty($years)) {
-    $tahun = $years[0];
-}
-
-
-/* =========================================================
-   GET LOCATION LIST
-========================================================= */
-
-$lokasiSql = "
-    SELECT
-        id,
-        nama_lokasi
-    FROM lokasi_bazar
-    WHERE aktif = 1
-    ORDER BY nama_lokasi ASC
-";
-
-$lokasiResult = $conn->query($lokasiSql);
-
-if (!$lokasiResult) {
-    die("Ralat pangkalan data lokasi: " . $conn->error);
-}
-
-
-/* =========================================================
-   GET CATEGORY LIST
-========================================================= */
-
-$kategoriSql = "
-    SELECT DISTINCT kategori_jualan
-    FROM permohonan_bazar
-    WHERE kategori_jualan IS NOT NULL
-      AND kategori_jualan != ''
-    ORDER BY kategori_jualan ASC
-";
-
-$kategoriResult = $conn->query($kategoriSql);
-
-if (!$kategoriResult) {
-    die("Ralat pangkalan data kategori: " . $conn->error);
-}
-
-
-/* =========================================================
-   BUILD APPLICATION QUERY
-========================================================= */
-
-$sql = "
-    SELECT
-    id,
-        gmail,
-        lokasi_bazar,
-        kategori_jualan,
-        created_at
-    FROM permohonan_bazar
-    WHERE status = 'Diluluskan'
-";
-
-$params = [];
-$types = "";
-
-
-/* =========================================================
-   FILTER : TAHUN BAZAR
-========================================================= */
-
-if ($tahun !== '') {
-
-    $sql .= " AND tahun_bazar = ? ";
-
-    $params[] = $tahun;
-    $types .= "s";
-}
-
-
-/* =========================================================
-   FILTER : GMAIL
-========================================================= */
-
-if ($gmail !== '') {
-
-    $sql .= " AND gmail LIKE ? ";
-
-    $params[] = "%" . $gmail . "%";
-    $types .= "s";
-}
-
-
-/* =========================================================
-   FILTER : LOKASI
-========================================================= */
-
-if ($lokasi !== '') {
-
-    $sql .= " AND lokasi_bazar = ? ";
-
-    $params[] = $lokasi;
-    $types .= "s";
-}
-
-
-/* =========================================================
-   FILTER : KATEGORI
-========================================================= */
-
-if ($kategori !== '') {
-
-    $sql .= " AND kategori_jualan = ? ";
-
-    $params[] = $kategori;
-    $types .= "s";
-}
-
-
-/* =========================================================
-   ORDER
-========================================================= */
-
-$sql .= "
-    ORDER BY
-        lokasi_bazar ASC,
-        created_at DESC
-";
-
-
-/* =========================================================
-   PREPARE QUERY
-========================================================= */
-
-$stmt = $conn->prepare($sql);
-
-if (!$stmt) {
-    die("Ralat prepare query: " . $conn->error);
-}
-
-
-/* =========================================================
-   BIND PARAMETERS
-========================================================= */
-
-if (!empty($params)) {
-
-    $stmt->bind_param(
-        $types,
-        ...$params
-    );
-}
-
-
-/* =========================================================
-   EXECUTE
-========================================================= */
-
-$stmt->execute();
-
-$result = $stmt->get_result();
+if ($tab === 'overall') {
+    require_once __DIR__ . '/../api/config.php';
+
+    // Senarai Tahun
+    $yearsOverall = [];
+    $yRes = $conn->query("
+        SELECT tahun_bazar AS tahun FROM permohonan_bazar WHERE tahun_bazar IS NOT NULL AND tahun_bazar != ''
+        UNION
+        SELECT tahun FROM tetapan_permohonan WHERE tahun IS NOT NULL AND tahun != ''
+        ORDER BY tahun DESC
+    ");
+    if ($yRes) {
+        while ($yRow = $yRes->fetch_assoc()) {
+            $yearsOverall[] = (int)$yRow['tahun'];
+        }
+    }
+    if (empty($yearsOverall)) {
+        $yearsOverall[] = (int)date('Y');
+    }
+    $yearsOverall = array_values(array_unique($yearsOverall));
+    rsort($yearsOverall);
+
+    $curYInt = (int)date('Y');
+    $selectedTahunOverall = isset($_GET['tahun']) && $_GET['tahun'] !== ''
+        ? (int)$_GET['tahun']
+        : ($yearsOverall[0] ?? $curYInt);
+
+    // Senarai Lokasi
+    $lokasiListOverall = [];
+    $lRes = $conn->query("SELECT id, nama_lokasi FROM lokasi_bazar WHERE aktif = 1 ORDER BY nama_lokasi ASC");
+    if ($lRes) {
+        while ($lRow = $lRes->fetch_assoc()) {
+            $lokasiListOverall[] = $lRow;
+        }
+    }
+
+    $selectedLokasiIdOverall = isset($_GET['lokasi_id']) ? (int)$_GET['lokasi_id'] : 0;
+    $selectedStatusOverall = isset($_GET['status']) ? trim($_GET['status']) : '';
+    $selectedKelayakanOverall = isset($_GET['kelayakan']) ? trim($_GET['kelayakan']) : '';
+    $selectedPetakOverall = isset($_GET['jenis_petak']) ? trim($_GET['jenis_petak']) : '';
+    $selectedKategoriOverall = isset($_GET['kategori']) ? trim($_GET['kategori']) : '';
+    $selectedIcOverall = isset($_GET['no_ic']) ? trim($_GET['no_ic']) : '';
+
+    // Senarai Jenis Petak
+    $jenisPetakListOverall = ['1 Petak', '2 Petak', 'Petak Berbakar'];
+    $jpResO = $conn->query("SELECT DISTINCT pilihan_petak FROM permohonan_bazar WHERE pilihan_petak IS NOT NULL AND pilihan_petak != '' ORDER BY pilihan_petak ASC");
+    if ($jpResO) {
+        while ($jpRowO = $jpResO->fetch_assoc()) {
+            if (!in_array($jpRowO['pilihan_petak'], $jenisPetakListOverall)) {
+                $jenisPetakListOverall[] = $jpRowO['pilihan_petak'];
+            }
+        }
+    }
+
+    // Senarai Kategori Jualan (mengikut tempat jika dipilih)
+    $kategoriListOverall = [];
+    if ($selectedLokasiIdOverall > 0) {
+        $kStmtO = $conn->prepare("SELECT DISTINCT kategori_jualan FROM permohonan_bazar WHERE lokasi_id = ? AND kategori_jualan IS NOT NULL AND kategori_jualan != '' ORDER BY kategori_jualan ASC");
+        if ($kStmtO) {
+            $kStmtO->bind_param("i", $selectedLokasiIdOverall);
+            $kStmtO->execute();
+            $kResO = $kStmtO->get_result();
+            while ($kRowO = $kResO->fetch_assoc()) {
+                if (!empty(trim($kRowO['kategori_jualan']))) {
+                    $kategoriListOverall[] = trim($kRowO['kategori_jualan']);
+                }
+            }
+            $kStmtO->close();
+        }
+    }
+    if (empty($kategoriListOverall)) {
+        $kResO = $conn->query("SELECT DISTINCT kategori_jualan FROM permohonan_bazar WHERE kategori_jualan IS NOT NULL AND kategori_jualan != '' ORDER BY kategori_jualan ASC");
+        if ($kResO) {
+            while ($kRowO = $kResO->fetch_assoc()) {
+                if (!empty(trim($kRowO['kategori_jualan']))) {
+                    $kategoriListOverall[] = trim($kRowO['kategori_jualan']);
+                }
+            }
+        }
+    }
+    if (empty($kategoriListOverall)) {
+        $kategoriListOverall = ['Makanan Berbakar', 'Makanan Tidak Berbakar', 'Minuman'];
+    }
+
+    $namaLokasiOverall = '';
+    foreach ($lokasiListOverall as $l) {
+        if ((int)$l['id'] === $selectedLokasiIdOverall) {
+            $namaLokasiOverall = $l['nama_lokasi'];
+            break;
+        }
+    }
+
+    $quotaDataOverall = getQuotaEligibilityData($conn, $selectedTahunOverall);
+    $kuotaTapakOverall = 0;
+    if ($selectedLokasiIdOverall > 0) {
+        $kuotaTapakOverall = (int)($quotaDataOverall['location_quotas'][$selectedLokasiIdOverall] ?? 0);
+    } else {
+        $kuotaTapakOverall = (int)array_sum($quotaDataOverall['location_quotas']);
+    }
+
+    // Dapatkan semua pemohon (untuk kiraan statistik tepat Layak vs Tidak Layak)
+    $ovAllSql = "
+        SELECT 
+            id, nama_penuh, no_kp, no_telefon, gmail, 
+            lokasi_id, lokasi_bazar, pilihan_petak, kategori_jualan, jenis_kategori_jualan, 
+            status, created_at, tarikh_semakan, disemak_oleh, sebab_ditolak
+        FROM permohonan_bazar
+        WHERE tahun_bazar = ?
+    ";
+    $ovAllParams = [$selectedTahunOverall];
+    $ovAllTypes = "i";
+    if ($selectedLokasiIdOverall > 0) {
+        $ovAllSql .= " AND lokasi_id = ? ";
+        $ovAllParams[] = $selectedLokasiIdOverall;
+        $ovAllTypes .= "i";
+    }
+    $ovAllSql .= " ORDER BY created_at ASC, id ASC ";
+
+    $ovAllStmt = $conn->prepare($ovAllSql);
+    $ovAllStmt->bind_param($ovAllTypes, ...$ovAllParams);
+    $ovAllStmt->execute();
+    $allOverallLocationApps = $ovAllStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $ovAllStmt->close();
+
+    $overallStats = [
+        'kuota_tapak' => $kuotaTapakOverall,
+        'total_all' => 0,
+        'total_layak' => 0,
+        'total_simpanan' => 0,
+        'total_tidak_layak' => 0,
+        'total_lulus' => 0,
+        'total_menunggu' => 0,
+        'total_kemaskini' => 0,
+        'total_tolak' => 0
+    ];
+
+    $overallApplicants = [];
+    $clean_ic_o = preg_replace('/[^0-9]/', '', $selectedIcOverall);
+    $stOvLower = strtolower($selectedStatusOverall);
+    $kelOvLower = strtolower($selectedKelayakanOverall);
+    $isSimpananView = ($stOvLower === 'simpanan' || $stOvLower === 'tidak_layak');
+
+    foreach ($allOverallLocationApps as $row) {
+        $qInfo = $quotaDataOverall['by_id'][(int)$row['id']] ?? [
+            'is_layak' => false,
+            'is_simpanan' => false,
+            'simpanan_rank' => null,
+            'label' => 'Tidak Layak',
+            'sebab' => '-',
+            'rank' => null,
+            'kuota' => $kuotaTapakOverall,
+            'petak_terkumpul' => 0
+        ];
+        $row['_quota'] = $qInfo;
+
+        // Statistik keseluruhan bagi lokasi ini
+        $overallStats['total_all']++;
+        if (!empty($qInfo['is_layak'])) {
+            $overallStats['total_layak']++;
+        } elseif (!empty($qInfo['is_simpanan'])) {
+            $overallStats['total_simpanan']++;
+            $overallStats['total_tidak_layak']++;
+        } else {
+            $overallStats['total_tidak_layak']++;
+        }
+        $rowSt = $row['status'] ?? '';
+        if ($rowSt === 'Diluluskan') {
+            $overallStats['total_lulus']++;
+        } elseif ($rowSt === 'Menunggu Semakan') {
+            $overallStats['total_menunggu']++;
+        } elseif ($rowSt === 'Perlu Kemaskini' || $rowSt === 'Kemaskini') {
+            $overallStats['total_kemaskini']++;
+        } elseif ($rowSt === 'Ditolak' || $rowSt === 'Tidak Diluluskan') {
+            $overallStats['total_tolak']++;
+        }
+
+        // Tapisan Paparan Kelayakan (Semua / Lulus / Simpanan / Ditolak)
+        if ($selectedStatusOverall !== '' && $stOvLower !== 'semua' && $stOvLower !== 'overall') {
+            if ($stOvLower === 'diluluskan' || $stOvLower === 'lulus' || $stOvLower === 'layak') {
+                if ($rowSt !== 'Diluluskan' || empty($qInfo['is_layak'])) continue;
+            } elseif ($stOvLower === 'simpanan' || $stOvLower === 'tidak_layak') {
+                if (empty($qInfo['is_simpanan'])) continue;
+            } elseif ($stOvLower === 'ditolak' || $stOvLower === 'tolak' || $stOvLower === 'tidak diluluskan') {
+                if ($rowSt !== 'Ditolak' && $rowSt !== 'Tidak Diluluskan') continue;
+            } else {
+                if ($rowSt !== $selectedStatusOverall) continue;
+            }
+        }
+
+        if ($kelOvLower === 'layak' && empty($qInfo['is_layak'])) {
+            continue;
+        }
+        if ($kelOvLower === 'tidak_layak' && !empty($qInfo['is_layak'])) {
+            continue;
+        }
+
+        if ($selectedPetakOverall !== '' && $selectedPetakOverall !== 'semua') {
+            if (($row['pilihan_petak'] ?? '') !== $selectedPetakOverall) continue;
+        }
+
+        if ($selectedKategoriOverall !== '' && $selectedKategoriOverall !== 'semua') {
+            if (($row['kategori_jualan'] ?? '') !== $selectedKategoriOverall) continue;
+        }
+
+        if ($selectedIcOverall !== '') {
+            $rowIc = (string)($row['no_kp'] ?? '');
+            $rowIcClean = preg_replace('/[^0-9]/', '', $rowIc);
+            $matchedIc = (stripos($rowIc, $selectedIcOverall) !== false) || (!empty($clean_ic_o) && strpos($rowIcClean, $clean_ic_o) !== false);
+            if (!$matchedIc) continue;
+        }
+
+        $overallApplicants[] = $row;
+    }
 }
 
 // =========================================================
@@ -316,6 +321,13 @@ try {
         WHERE tahun_bazar IS NOT NULL
           AND tahun_bazar <> ''
 
+        UNION
+
+        SELECT tahun AS tahun
+        FROM tetapan_permohonan
+        WHERE tahun IS NOT NULL
+          AND tahun <> ''
+
         ORDER BY tahun DESC
     ";
 
@@ -330,13 +342,31 @@ try {
         ? trim((string)$_GET['tahun_laporan'])
         : '';
 
+    $tahunSemasa = (string)date('Y');
+
+    // Semak juga tahun aktif dalam tetapan_permohonan jika ada
+    $tahunAktifTetapan = '';
+    $resTetapan = $conn->query("SELECT tahun FROM tetapan_permohonan ORDER BY id DESC LIMIT 1");
+    if ($resTetapan && $rTet = $resTetapan->fetch_assoc()) {
+        $tahunAktifTetapan = (string)$rTet['tahun'];
+    }
+
     if (
         $tahunDiminta !== '' &&
         in_array($tahunDiminta, $senaraiTahun, true)
     ) {
         $tahunDipilih = $tahunDiminta;
+    } elseif (in_array('2026', $senaraiTahun, true)) {
+        // Utamakan tahun 2026 sebagai default projek
+        $tahunDipilih = '2026';
+    } elseif ($tahunAktifTetapan !== '' && in_array($tahunAktifTetapan, $senaraiTahun, true)) {
+        // Utamakan tahun aktif sistem permohonan
+        $tahunDipilih = $tahunAktifTetapan;
+    } elseif (in_array($tahunSemasa, $senaraiTahun, true)) {
+        // Utamakan tahun semasa kalendar
+        $tahunDipilih = $tahunSemasa;
     } elseif (!empty($senaraiTahun)) {
-        // Default kepada tahun terbaru yang mempunyai rekod.
+        // Default kepada tahun pertama jika tahun semasa tiada
         $tahunDipilih = $senaraiTahun[0];
     }
 
@@ -369,7 +399,7 @@ try {
             LEFT JOIN (
                 SELECT
                     lokasi_id,
-                    COUNT(*) AS bil_dipohon
+                    COALESCE(SUM(CASE WHEN pilihan_petak LIKE '%2%' THEN 2 ELSE 1 END), 0) AS bil_dipohon
 
                 FROM permohonan_bazar
 
@@ -787,6 +817,50 @@ try {
             background: #f1f3f5;
 
             color: #198754;
+
+        }
+
+        .btn-print-report {
+
+            min-height: 42px;
+
+            padding: 9px 18px;
+
+            border-radius: 8px;
+
+            background: #0d9488;
+
+            border: 1px solid #0f766e;
+
+            color: #ffffff;
+
+            text-decoration: none;
+
+            font-size: 14px;
+
+            font-weight: 600;
+
+            display: inline-flex;
+
+            align-items: center;
+
+            justify-content: center;
+
+            gap: 8px;
+
+            transition: 0.2s ease;
+
+            cursor: pointer;
+
+        }
+
+        .btn-print-report:hover {
+
+            background: #0f766e;
+
+            color: #ffffff;
+
+            box-shadow: 0 4px 10px rgba(13, 148, 136, 0.25);
 
         }
 
@@ -1472,15 +1546,594 @@ try {
             padding: 16px;
         }
     }
+
+    /* =========================================================
+       CSS KHAS: SENARAI KESELURUHAN (OVERALL)
+    ========================================================== */
+    .overall-report-container {
+        padding: 0;
+        background: transparent;
+        animation: fadeInOverall 0.25s ease-in-out;
+    }
+
+    @keyframes fadeInOverall {
+        from { opacity: 0; transform: translateY(6px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Header Card */
+    .overall-header-card {
+        background: #ffffff;
+        border-radius: 14px;
+        padding: 22px 26px;
+        margin-bottom: 22px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 16px;
+    }
+
+    .overall-header-left {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+    }
+
+    .overall-icon-box {
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        background: #eef7f4;
+        color: #0b6644;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 24px;
+        flex-shrink: 0;
+    }
+
+    .overall-title {
+        font-size: 20px;
+        font-weight: 700;
+        color: #0f172a;
+        margin: 0 0 4px;
+        letter-spacing: -0.3px;
+    }
+
+    .overall-subtitle {
+        font-size: 13px;
+        color: #64748b;
+        margin: 0;
+        line-height: 1.4;
+    }
+
+    .overall-header-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .overall-badge-location {
+        display: inline-flex;
+        align-items: center;
+        padding: 6px 14px;
+        border-radius: 9999px;
+        background: #f1f5f9;
+        color: #1e293b;
+        font-size: 13px;
+        font-weight: 600;
+        border: 1px solid #e2e8f0;
+    }
+
+    .overall-badge-year {
+        display: inline-flex;
+        align-items: center;
+        padding: 6px 14px;
+        border-radius: 9999px;
+        background: #eef7f4;
+        color: #0b6644;
+        font-size: 13px;
+        font-weight: 600;
+        border: 1px solid #cce5dc;
+    }
+
+    /* Filter Card */
+    .overall-filter-card {
+        background: #ffffff;
+        border-radius: 14px;
+        padding: 20px 24px;
+        margin-bottom: 22px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02);
+    }
+
+    .overall-filter-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 16px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid #f1f5f9;
+    }
+
+    .overall-filter-title {
+        font-size: 14px;
+        font-weight: 700;
+        color: #1e293b;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+    }
+
+    .overall-filter-hint {
+        font-size: 12.5px;
+        color: #94a3b8;
+    }
+
+    .overall-filter-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+        gap: 14px;
+        align-items: flex-end;
+    }
+
+    .overall-filter-group label {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        color: #475569;
+        margin-bottom: 6px;
+    }
+
+    .overall-form-select,
+    .overall-form-input {
+        width: 100%;
+        padding: 9px 13px;
+        font-size: 13.5px;
+        font-weight: 500;
+        color: #1e293b;
+        background-color: #f8fafc;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 9px;
+        outline: none;
+        transition: all 0.2s ease;
+    }
+
+    .overall-form-select:focus,
+    .overall-form-input:focus {
+        background-color: #ffffff;
+        border-color: #198754;
+        box-shadow: 0 0 0 3px rgba(25, 135, 84, 0.15);
+    }
+
+    .overall-filter-buttons {
+        display: inline-flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: nowrap;
+    }
+
+    .btn-overall-filter {
+        padding: 7px 16px;
+        height: 38px;
+        background: #198754;
+        color: #ffffff;
+        border: none;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        text-decoration: none;
+        white-space: nowrap;
+        box-shadow: 0 1px 3px rgba(25, 135, 84, 0.2);
+    }
+
+    .btn-overall-filter:hover {
+        background: #157347;
+        color: #ffffff;
+        transform: translateY(-1px);
+        box-shadow: 0 3px 8px rgba(25, 135, 84, 0.25);
+    }
+
+    .btn-overall-reset {
+        padding: 7px 14px;
+        height: 38px;
+        background: #ffffff;
+        color: #475569;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        text-decoration: none;
+        white-space: nowrap;
+    }
+
+    .btn-overall-reset:hover {
+        background: #f8fafc;
+        color: #1e293b;
+        border-color: #cbd5e1;
+    }
+
+    /* Stat Cards Grid */
+    .overall-stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        gap: 14px;
+        margin-bottom: 22px;
+    }
+
+    .overall-stat-card {
+        background: #ffffff;
+        border-radius: 13px;
+        padding: 16px 18px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .overall-stat-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.05);
+    }
+
+    .stat-icon-wrapper {
+        width: 44px;
+        height: 44px;
+        border-radius: 11px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+        flex-shrink: 0;
+    }
+
+    .stat-content {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .stat-val {
+        font-size: 24px;
+        font-weight: 800;
+        color: #0f172a;
+        line-height: 1.1;
+    }
+
+    .stat-label {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #475569;
+        margin-top: 3px;
+    }
+
+    .stat-sub {
+        font-size: 11px;
+        color: #94a3b8;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .overall-stat-card.card-total { border-left: 4px solid #475569; }
+    .overall-stat-card.card-lulus { border-left: 4px solid #10b981; }
+    .overall-stat-card.card-menunggu { border-left: 4px solid #f59e0b; }
+    .overall-stat-card.card-kemaskini { border-left: 4px solid #0284c7; }
+    .overall-stat-card.card-tolak { border-left: 4px solid #ef4444; }
+
+    /* Table Card */
+    .overall-table-card {
+        background: #ffffff;
+        border-radius: 14px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02);
+        overflow: hidden;
+    }
+
+    .overall-table-header {
+        padding: 18px 24px;
+        border-bottom: 1px solid #f1f5f9;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        background: #fafbfc;
+    }
+
+    .overall-table-title {
+        font-size: 16px;
+        font-weight: 700;
+        color: #0f172a;
+    }
+
+    .overall-count-pill {
+        padding: 4px 11px;
+        border-radius: 9999px;
+        background: #eef7f4;
+        color: #0b6644;
+        font-size: 12px;
+        font-weight: 700;
+        border: 1px solid #cce5dc;
+    }
+
+    .btn-overall-print {
+        padding: 8px 16px;
+        border-radius: 8px;
+        background: #ffffff;
+        color: #0b6644;
+        border: 1.5px solid #0b6644;
+        font-size: 13px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        text-decoration: none;
+        transition: all 0.2s ease;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+
+    .btn-overall-print:hover {
+        background: #0b6644;
+        color: #ffffff;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 10px rgba(11, 102, 68, 0.2);
+    }
+
+    .overall-table-wrapper {
+        overflow-x: auto;
+    }
+
+    .overall-custom-table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    .overall-custom-table thead th {
+        background: #f8fafc;
+        color: #475569;
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        padding: 14px 18px;
+        border-bottom: 1.5px solid #e2e8f0;
+        white-space: nowrap;
+    }
+
+    .overall-custom-table tbody td {
+        padding: 16px 18px;
+        vertical-align: middle;
+        border-bottom: 1px solid #f1f5f9;
+        font-size: 13.5px;
+    }
+
+    .overall-custom-table tbody tr:hover td {
+        background-color: #fafbfc;
+    }
+
+    .overall-custom-table tbody tr:last-child td {
+        border-bottom: none;
+    }
+
+    .cell-rank {
+        text-align: center;
+    }
+
+    .rank-number {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: #f1f5f9;
+        color: #475569;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .applicant-name {
+        font-weight: 700;
+        color: #0f172a;
+        font-size: 14px;
+        margin-bottom: 2px;
+    }
+
+    .applicant-email, .applicant-phone {
+        font-size: 12px;
+        color: #64748b;
+    }
+
+    .ic-tag {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 9px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 7px;
+        font-size: 12px;
+        color: #1e293b;
+        font-weight: 600;
+    }
+
+    .location-name {
+        font-weight: 600;
+        color: #1e293b;
+        font-size: 13px;
+        margin-bottom: 4px;
+    }
+
+    .petak-pill {
+        display: inline-block;
+        padding: 3px 8px;
+        background: #eef7f4;
+        color: #0b6644;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 700;
+        border: 1px solid #cce5dc;
+    }
+
+    .category-name {
+        font-size: 13px;
+        font-weight: 500;
+        color: #334155;
+    }
+
+    .time-stamp {
+        font-size: 12px;
+        color: #475569;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+        line-height: 1.35;
+        white-space: nowrap;
+    }
+
+    .overall-status-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 5px 12px;
+        border-radius: 9999px;
+        font-size: 11.5px;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+
+    .status-lulus {
+        background: #ecfdf5;
+        color: #065f46;
+        border: 1px solid #a7f3d0;
+    }
+
+    .status-menunggu {
+        background: #fffbeb;
+        color: #92400e;
+        border: 1px solid #fde68a;
+    }
+
+    .status-kemaskini {
+        background: #f0f9ff;
+        color: #075985;
+        border: 1px solid #bae6fd;
+    }
+
+    .status-tolak {
+        background: #fef2f2;
+        color: #991b1b;
+        border: 1px solid #fecaca;
+    }
+
+    .status-default {
+        background: #f1f5f9;
+        color: #475569;
+        border: 1px solid #e2e8f0;
+    }
+
+    .btn-view-app {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 6px 12px;
+        background: #f8fafc;
+        color: #0b6644;
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        font-size: 12px;
+        font-weight: 600;
+        text-decoration: none;
+        transition: all 0.2s ease;
+    }
+
+    .btn-view-app:hover {
+        background: #0b6644;
+        color: #ffffff;
+        border-color: #0b6644;
+        box-shadow: 0 2px 6px rgba(11, 102, 68, 0.2);
+    }
+
+    .overall-empty-state {
+        text-align: center;
+        padding: 50px 20px;
+    }
+
+    .empty-icon-circle {
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        background: #f1f5f9;
+        color: #94a3b8;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 28px;
+        margin-bottom: 14px;
+    }
+
+    .overall-empty-state h4 {
+        font-size: 16px;
+        font-weight: 700;
+        color: #1e293b;
+        margin-bottom: 4px;
+    }
+
+    .overall-empty-state p {
+        font-size: 13px;
+        color: #64748b;
+        margin: 0;
+    }
+
+    @media (max-width: 768px) {
+        .overall-header-card {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+        .overall-filter-grid {
+            grid-template-columns: 1fr;
+        }
+        .overall-stats-grid {
+            grid-template-columns: 1fr 1fr;
+        }
+    }
+
+    @media (max-width: 480px) {
+        .overall-stats-grid {
+            grid-template-columns: 1fr;
+        }
+    }
 </style>
 
 <div class="report-module-container">
 
     <!-- TAB NAVIGATION -->
-    <div class="report-nav-wrapper">
-        <a href="dashboard.php?page=laporan&tab=permohonan" class="report-nav-link <?= $tab === 'permohonan' ? 'active' : '' ?>">
-            <i class="bi bi-file-earmark-check"></i>
-            <span>Rekod Permohonan</span>
+    <div class="report-nav-wrapper" style="flex-wrap: wrap;">
+        <a href="dashboard.php?page=laporan&tab=overall" class="report-nav-link <?= $tab === 'overall' ? 'active' : '' ?>">
+            <i class="bi bi-card-checklist"></i>
+            <span>Senarai Keseluruhan (Overall)</span>
         </a>
         <a href="dashboard.php?page=laporan&tab=lokasi" class="report-nav-link <?= $tab === 'lokasi' ? 'active' : '' ?>">
             <i class="bi bi-geo-alt"></i>
@@ -1488,548 +2141,387 @@ try {
         </a>
     </div>
 
-    <?php if ($tab === 'permohonan'): ?>
-    <div class="main-content" style="padding:0; background:transparent;">
-        <!-- =================================================
-         PAGE HEADER
-    ================================================== -->
 
-        <div class="page-header">
-
-
-            <div class="page-title">
-
-
-                <div class="page-title-icon">
-
-                    <i class="bi bi-file-earmark-check"></i>
-
+    <!-- =========================================================
+         TAB 2: SENARAI KESELURUHAN (OVERALL) MENGIKUT TEMPAT
+    ========================================================== -->
+    <?php if ($tab === 'overall'): ?>
+    <div class="overall-report-container">
+        <!-- Page Header Card -->
+        <div class="overall-header-card">
+            <div class="overall-header-left">
+                <div class="overall-icon-box">
+                    <i class="bi bi-card-checklist"></i>
                 </div>
-
-
                 <div>
-
-                    <h2>
-                        Rekod Permohonan
-                    </h2>
-
-                    <p>
-                        Senarai permohonan Bazar Ramadan yang telah diluluskan.
-                    </p>
-
+                    <h2 class="overall-title">Senarai Keseluruhan Pemohon Mengikut Tempat</h2>
+                    <p class="overall-subtitle">Rekod lengkap permohonan mengikut lokasi bazar, status kelulusan, kategori jualan dan susunan masa pendaftaran rasmi.</p>
                 </div>
-
-
             </div>
-
-
-            
-
-
-        </div>
-
-
-        <!-- =================================================
-         FILTER
-    ================================================== -->
-
-        <div class="filter-card">
-
-
-            <div class="filter-title">
-
-                <i class="bi bi-funnel-fill"></i>
-
-                Penapis Rekod
-
-            </div>
-
-
-            <form
-                method="GET"
-                action="dashboard.php">
-
-                <input type="hidden" name="page" value="laporan">
-                <input type="hidden" name="tab" value="permohonan">
-
-
-
-                <div class="row g-3">
-
-
-                    <!-- =================================================
-                     TAHUN
-                ================================================== -->
-
-                    <div class="col-lg-3 col-md-6">
-
-                        <label class="filter-label">
-
-                            Tahun Bazar
-
-                        </label>
-
-
-                        <select
-                            name="tahun"
-                            class="filter-select">
-
-
-                            <?php if (empty($years)): ?>
-
-                                <option value="">
-                                    Tiada Tahun
-                                </option>
-
-                            <?php else: ?>
-
-                                <?php foreach ($years as $year): ?>
-
-                                    <option
-                                        value="<?= htmlspecialchars($year) ?>"
-                                        <?= ($tahun == $year) ? 'selected' : '' ?>>
-
-                                        <?= htmlspecialchars($year) ?>
-
-                                    </option>
-
-                                <?php endforeach; ?>
-
-                            <?php endif; ?>
-
-
-                        </select>
-
-                    </div>
-
-
-                    <!-- =================================================
-                     GMAIL
-                ================================================== -->
-
-                    <div class="col-lg-3 col-md-6">
-
-                        <label class="filter-label">
-
-                            Gmail
-
-                        </label>
-
-
-                        <input
-                            type="text"
-                            name="gmail"
-                            class="filter-input"
-                            value="<?= htmlspecialchars($gmail) ?>"
-                            placeholder="Cari Gmail...">
-
-                    </div>
-
-
-                    <!-- =================================================
-                     LOKASI
-                ================================================== -->
-
-                    <div class="col-lg-3 col-md-6">
-
-                        <label class="filter-label">
-
-                            Lokasi
-
-                        </label>
-
-
-                        <select
-                            name="lokasi"
-                            class="filter-select">
-
-
-                            <option value="">
-
-                                Semua Lokasi
-
-                            </option>
-
-
-                            <?php while ($lokasiRow = $lokasiResult->fetch_assoc()): ?>
-
-                                <option
-                                    value="<?= htmlspecialchars($lokasiRow['nama_lokasi']) ?>"
-                                    <?= ($lokasi === $lokasiRow['nama_lokasi']) ? 'selected' : '' ?>>
-
-                                    <?= htmlspecialchars($lokasiRow['nama_lokasi']) ?>
-
-                                </option>
-
-                            <?php endwhile; ?>
-
-
-                        </select>
-
-                    </div>
-
-
-                    <!-- =================================================
-                     KATEGORI
-                ================================================== -->
-
-                    <div class="col-lg-3 col-md-6">
-
-                        <label class="filter-label">
-
-                            Kategori
-
-                        </label>
-
-
-                        <select
-                            name="kategori"
-                            class="filter-select">
-
-
-                            <option value="">
-
-                                Semua Kategori
-
-                            </option>
-
-
-                            <?php while ($kategoriRow = $kategoriResult->fetch_assoc()): ?>
-
-                                <option
-                                    value="<?= htmlspecialchars($kategoriRow['kategori_jualan']) ?>"
-                                    <?= ($kategori === $kategoriRow['kategori_jualan']) ? 'selected' : '' ?>>
-
-                                    <?= htmlspecialchars($kategoriRow['kategori_jualan']) ?>
-
-                                </option>
-
-                            <?php endwhile; ?>
-
-
-                        </select>
-
-                    </div>
-
-
-                    <!-- =================================================
-                     BUTTONS
-                ================================================== -->
-
-                    <div class="col-12">
-
-
-                        <div class="filter-buttons">
-
-
-                            <button
-                                type="submit"
-                                class="btn-search">
-
-                                <i class="bi bi-search"></i>
-
-                                Cari Rekod
-
-                            </button>
-
-
-                            <a
-                                href="dashboard.php?page=laporan_permohonan"
-                                class="btn-reset">
-
-                                <i class="bi bi-arrow-counterclockwise"></i>
-
-                                Reset
-
-                            </a>
-
-
-                        </div>
-
-
-                    </div>
-
-
-                </div>
-
-
-            </form>
-
-
-        </div>
-
-
-        <!-- =================================================
-         TABLE CARD
-    ================================================== -->
-
-        <div class="table-card">
-
-
-            <div class="table-card-header">
-
-
-                <h3>
-
-                    Permohonan Diluluskan
-
-                    <?php if ($tahun !== ''): ?>
-
-                        - <?= htmlspecialchars($tahun) ?>
-
-                    <?php endif; ?>
-
-                </h3>
-
-
-                <span class="record-count">
-
-                    <?= $result->num_rows ?>
-
-                    Rekod
-
+            <div class="overall-header-right">
+                <span class="overall-badge-location">
+                    <i class="bi bi-geo-alt-fill text-danger me-1"></i> <?= htmlspecialchars($namaLokasiOverall ?: 'Semua Lokasi') ?>
                 </span>
+                <?php if (!empty($selectedPetakOverall)): ?>
+                    <span class="overall-badge-location" style="background: #eef2ff; color: #4338ca; border-color: #c7d2fe;">
+                        <i class="bi bi-shop me-1"></i> <?= htmlspecialchars($selectedPetakOverall) ?>
+                    </span>
+                <?php endif; ?>
+                <?php if (!empty($selectedKategoriOverall)): ?>
+                    <span class="overall-badge-location" style="background: #fef3c7; color: #b45309; border-color: #fde68a;">
+                        <i class="bi bi-tag-fill me-1"></i> <?= htmlspecialchars($selectedKategoriOverall) ?>
+                    </span>
+                <?php endif; ?>
+                <span class="overall-badge-year">
+                    <i class="bi bi-calendar3 me-1"></i> Tahun <?= htmlspecialchars($selectedTahunOverall) ?>
+                </span>
+            </div>
+        </div>
 
+        <!-- Filter Card -->
+        <div class="overall-filter-card">
+            <div class="overall-filter-header">
+                <div class="overall-filter-title">
+                    <i class="bi bi-funnel-fill text-success"></i>
+                    <span>Penapis Senarai Rekod</span>
+                </div>
+                <div class="overall-filter-hint">Pilih tahun, tempat, dan status untuk memaparkan senarai berkaitan</div>
+            </div>
+            <form method="GET" action="dashboard.php" class="overall-filter-form">
+                <input type="hidden" name="page" value="laporan">
+                <input type="hidden" name="tab" value="overall">
 
+                <div class="overall-filter-grid">
+                    <!-- Tahun -->
+                    <div class="overall-filter-group">
+                        <label for="tahun_o"><i class="bi bi-calendar3"></i> Tahun Bazar</label>
+                        <select id="tahun_o" name="tahun" class="overall-form-select" onchange="this.form.submit()">
+                            <?php foreach ($yearsOverall as $y): ?>
+                                <option value="<?= $y ?>" <?= $selectedTahunOverall == $y ? 'selected' : '' ?>><?= $y ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <!-- No. Kad Pengenalan -->
+                    <div class="overall-filter-group">
+                        <label for="no_ic_o"><i class="bi bi-card-text"></i> No. Kad Pengenalan</label>
+                        <input type="text" id="no_ic_o" name="no_ic" class="overall-form-input" value="<?= htmlspecialchars($selectedIcOverall) ?>" placeholder="Cari No. KP...">
+                    </div>
+
+                    <!-- Lokasi / Tempat -->
+                    <div class="overall-filter-group">
+                        <label for="lokasi_id_o"><i class="bi bi-geo-alt"></i> Tempat / Lokasi Bazar</label>
+                        <select id="lokasi_id_o" name="lokasi_id" class="overall-form-select" onchange="this.form.submit()">
+                            <option value="0" <?= $selectedLokasiIdOverall === 0 ? 'selected' : '' ?>>Semua Lokasi</option>
+                            <?php foreach ($lokasiListOverall as $lok): ?>
+                                <option value="<?= (int)$lok['id'] ?>" <?= $selectedLokasiIdOverall == (int)$lok['id'] ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($lok['nama_lokasi']) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <!-- Jenis Petak -->
+                    <div class="overall-filter-group">
+                        <label for="jenis_petak_o"><i class="bi bi-shop"></i> Jenis Petak</label>
+                        <select id="jenis_petak_o" name="jenis_petak" class="overall-form-select" onchange="this.form.submit()">
+                            <option value="" <?= $selectedPetakOverall === '' ? 'selected' : '' ?>>Semua Petak</option>
+                            <?php foreach ($jenisPetakListOverall as $jp): ?>
+                                <option value="<?= htmlspecialchars($jp) ?>" <?= $selectedPetakOverall === $jp ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($jp) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <!-- Kategori Jualan -->
+                    <div class="overall-filter-group">
+                        <label for="kategori_o"><i class="bi bi-tag-fill"></i> Kategori Jualan</label>
+                        <select id="kategori_o" name="kategori" class="overall-form-select" onchange="this.form.submit()">
+                            <option value="" <?= $selectedKategoriOverall === '' ? 'selected' : '' ?>>Semua Kategori</option>
+                            <?php foreach ($kategoriListOverall as $kat): ?>
+                                <option value="<?= htmlspecialchars($kat) ?>" <?= $selectedKategoriOverall === $kat ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($kat) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <!-- Paparan Kelayakan -->
+                    <div class="overall-filter-group">
+                        <label for="status_o"><i class="bi bi-check2-circle"></i> Paparan Kelayakan</label>
+                        <select id="status_o" name="status" class="overall-form-select" onchange="this.form.submit()">
+                            <option value="" <?= ($selectedStatusOverall === '' || $stOvLower === 'semua' || $stOvLower === 'overall') ? 'selected' : '' ?>>Semua (Keseluruhan)</option>
+                            <option value="lulus" <?= ($stOvLower === 'lulus' || $stOvLower === 'diluluskan' || $stOvLower === 'layak') ? 'selected' : '' ?>>Lulus</option>
+                            <option value="simpanan" <?= ($stOvLower === 'simpanan' || $stOvLower === 'tidak_layak') ? 'selected' : '' ?>>Simpanan</option>
+                            <option value="Ditolak" <?= ($stOvLower === 'ditolak' || $stOvLower === 'tolak' || $stOvLower === 'tidak diluluskan') ? 'selected' : '' ?>>Ditolak</option>
+                        </select>
+                    </div>
+
+                    <!-- Butang Tindakan -->
+                    <div class="overall-filter-buttons">
+                        <button type="submit" class="btn-overall-filter">
+                            <i class="bi bi-funnel"></i> Tapis Rekod
+                        </button>
+                        <a href="dashboard.php?page=laporan&tab=overall" class="btn-overall-reset" title="Set Semula Tapisan">
+                            <i class="bi bi-arrow-counterclockwise"></i> Reset
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- Statistik Ringkasan Tempat -->
+        <div class="overall-stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));">
+            <div class="overall-stat-card">
+                <div class="stat-icon-wrapper" style="background:#eef2ff; color:#4338ca;">
+                    <i class="bi bi-grid-3x3-gap-fill"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-val" style="color:#4338ca;"><?= $overallStats['kuota_tapak'] ?></div>
+                    <div class="stat-label">Kuota Tapak</div>
+                    <div class="stat-sub">Jumlah petak tersedia di lokasi ini</div>
+                </div>
             </div>
 
+            <div class="overall-stat-card card-total">
+                <div class="stat-icon-wrapper" style="background:#f1f5f9; color:#475569;">
+                    <i class="bi bi-people-fill"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-val"><?= $overallStats['total_all'] ?></div>
+                    <div class="stat-label">Jumlah Pemohon</div>
+                    <div class="stat-sub">Keseluruhan pemohon lokasi ini</div>
+                </div>
+            </div>
 
-            <?php if ($result->num_rows > 0): ?>
+            <div class="overall-stat-card card-lulus">
+                <div class="stat-icon-wrapper" style="background:#ecfdf5; color:#059669;">
+                    <i class="bi bi-check-circle-fill"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-val" style="color:#059669;"><?= $overallStats['total_layak'] ?></div>
+                    <div class="stat-label">Lulus (Layak Tapak)</div>
+                    <div class="stat-sub">Lulus &amp; dalam had kuota (ikut awal hantar)</div>
+                </div>
+            </div>
 
+            <div class="overall-stat-card">
+                <div class="stat-icon-wrapper" style="background:#fef3c7; color:#b45309;">
+                    <i class="bi bi-person-lines-fill"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-val" style="color:#b45309;"><?= $overallStats['total_simpanan'] ?></div>
+                    <div class="stat-label">Simpanan</div>
+                    <div class="stat-sub">Lulus tetapi di luar had kuota tapak</div>
+                </div>
+            </div>
 
-                <!-- =================================================
-                 TABLE
-            ================================================== -->
+            <div class="overall-stat-card card-tolak">
+                <div class="stat-icon-wrapper" style="background:#fef2f2; color:#dc2626;">
+                    <i class="bi bi-x-circle-fill"></i>
+                </div>
+                <div class="stat-content">
+                    <div class="stat-val" style="color:#dc2626;"><?= $overallStats['total_tolak'] ?></div>
+                    <div class="stat-label">Ditolak</div>
+                    <div class="stat-sub">Permohonan yang tidak diluluskan</div>
+                </div>
+            </div>
+        </div>
 
-                <div class="table-scroll">
+        <!-- Table Card -->
+        <div class="overall-table-card">
+            <div class="overall-table-header">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div class="overall-table-title">
+                        <i class="bi bi-table text-success me-1"></i> Senarai Rekod Permohonan
+                    </div>
+                    <?php if ($stOvLower === 'lulus' || $stOvLower === 'diluluskan' || $stOvLower === 'layak'): ?>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">Lulus</span>
+                    <?php elseif ($isSimpananView): ?>
+                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Simpanan</span>
+                    <?php elseif ($stOvLower === 'ditolak' || $stOvLower === 'tolak' || $stOvLower === 'tidak diluluskan'): ?>
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Ditolak</span>
+                    <?php endif; ?>
+                    <span class="overall-count-pill"><?= count($overallApplicants) ?> Rekod</span>
+                </div>
 
+                <div class="d-flex align-items-center gap-2">
+                    <?php
+                    $printStatusOverall = 'overall';
+                    $printBtnLabel = 'Cetak Senarai Keseluruhan';
+                    if ($stOvLower === 'lulus' || $stOvLower === 'diluluskan' || $stOvLower === 'layak') {
+                        $printStatusOverall = 'lulus';
+                        $printBtnLabel = 'Cetak Senarai Lulus';
+                    } elseif ($isSimpananView) {
+                        $printStatusOverall = 'simpanan';
+                        $printBtnLabel = 'Cetak Senarai Simpanan';
+                    } elseif ($stOvLower === 'ditolak' || $stOvLower === 'tolak' || $stOvLower === 'tidak diluluskan') {
+                        $printStatusOverall = 'Ditolak';
+                        $printBtnLabel = 'Cetak Senarai Ditolak';
+                    }
+                    ?>
+                    <a href="cetak_rekod_permohonan.php?lokasi=<?= urlencode($namaLokasiOverall) ?>&tahun=<?= $selectedTahunOverall ?>&status=<?= urlencode($printStatusOverall) ?><?= !empty($selectedPetakOverall) ? '&jenis_petak=' . urlencode($selectedPetakOverall) : '' ?><?= !empty($selectedKategoriOverall) ? '&kategori=' . urlencode($selectedKategoriOverall) : '' ?><?= !empty($selectedIcOverall) ? '&no_ic=' . urlencode($selectedIcOverall) : '' ?>" target="_blank" class="btn-overall-print">
+                        <i class="bi bi-printer"></i> <?= htmlspecialchars($printBtnLabel) ?>
+                    </a>
+                </div>
+            </div>
 
-                    <table class="application-table">
-
-
+            <?php if (!empty($overallApplicants)): ?>
+                <div class="overall-table-wrapper">
+                    <table class="overall-custom-table">
                         <thead>
-
-
                             <tr>
-
-
-                                <th style="width: 60px;">
-
-                                    Bil.
-
-                                </th>
-
-
-                                <th>
-
-                                    Email
-
-                                </th>
-
-
-                                <th>
-
-                                    Lokasi
-
-                                </th>
-
-
-                                <th>
-
-                                    Kategori
-
-                                </th>
-
-
-                                <th>
-
-                                    Tarikh Permohonan
-
-                                </th>
-
-                                <th>Tindakan</th>
-
+                                <th style="width: 60px; text-align: center;"><?= $isSimpananView ? 'Giliran' : 'Bil.' ?></th>
+                                <th>Maklumat Pemohon</th>
+                                <th>No. Kad Pengenalan</th>
+                                <th>Tempat &amp; Pilihan Petak</th>
+                                <th>Kategori Jualan</th>
+                                <th>Tarikh &amp; Masa (24J)</th>
+                                <th>Tarikh &amp; Masa Pengesahan Staff</th>
+                                <th style="text-align: center;">Status Semakan</th>
+                                <th style="text-align: center;">Kelayakan Tapak</th>
+                                <th style="width: 90px; text-align: center;">Tindakan</th>
                             </tr>
-
-
                         </thead>
-
-
                         <tbody>
-
-
-                            <?php
-
-                            $bil = 1;
-
-                            while ($row = $result->fetch_assoc()):
-
-                            ?>
-
-
-                                <tr>
-
-
-                                    <!-- =================================================
-                                 BIL
-                            ================================================== -->
-
-                                    <td>
-
-                                        <?= $bil++ ?>
-
+                            <?php $bilO = 1; foreach ($overallApplicants as $row): ?>
+                                <?php
+                                $qInfoO = $row['_quota'] ?? ['is_layak' => false, 'is_simpanan' => false, 'simpanan_rank' => null, 'label' => 'Tidak Layak', 'sebab' => '-'];
+                                $ts = !empty($row['created_at']) ? strtotime($row['created_at']) : 0;
+                                $time24 = $ts ? date('d/m/Y H:i:s', $ts) : '-';
+                                $st = $row['status'] ?? '-';
+                                
+                                $statusBadgeClass = 'status-default';
+                                $statusIcon = 'bi-circle';
+                                $statusLabel = $st;
+                                if ($st === 'Diluluskan') {
+                                    $statusBadgeClass = 'status-lulus';
+                                    $statusIcon = 'bi-check-circle-fill';
+                                    $statusLabel = 'Lulus';
+                                } elseif ($st === 'Menunggu Semakan') {
+                                    $statusBadgeClass = 'status-menunggu';
+                                    $statusIcon = 'bi-clock-fill';
+                                } elseif ($st === 'Perlu Kemaskini' || $st === 'Kemaskini') {
+                                    $statusBadgeClass = 'status-kemaskini';
+                                    $statusIcon = 'bi-exclamation-circle-fill';
+                                } elseif ($st === 'Ditolak' || $st === 'Tidak Diluluskan') {
+                                    $statusBadgeClass = 'status-tolak';
+                                    $statusIcon = 'bi-x-circle-fill';
+                                    $statusLabel = 'Ditolak';
+                                }
+                                ?>
+                                <tr style="<?= empty($qInfoO['is_layak']) && empty($qInfoO['is_simpanan']) ? 'background: #fffafb;' : '' ?>">
+                                    <td class="cell-rank">
+                                        <?php if ($isSimpananView): ?>
+                                            <span class="rank-number" style="background:#fef3c7; color:#b45309; border:1px solid #fde68a;">#<?= (int)($qInfoO['simpanan_rank'] ?? $bilO) ?></span>
+                                            <?php $bilO++; ?>
+                                        <?php else: ?>
+                                            <span class="rank-number"><?= $bilO++ ?></span>
+                                        <?php endif; ?>
                                     </td>
-
-
-                                    <!-- =================================================
-                                 EMAIL
-                            ================================================== -->
-
                                     <td>
-
-                                        <span class="email-text">
-
-                                            <?= htmlspecialchars(
-                                                $row['gmail'] ?? '-'
-                                            ) ?>
-
+                                        <div class="applicant-name"><?= htmlspecialchars($row['nama_penuh'] ?? '-') ?></div>
+                                        <?php if (!$isSimpananView): ?>
+                                            <div class="applicant-email"><i class="bi bi-envelope me-1"></i><?= htmlspecialchars($row['gmail'] ?? '-') ?></div>
+                                        <?php endif; ?>
+                                        <?php if (!empty($row['no_telefon'])): ?>
+                                            <div class="applicant-phone"><i class="bi bi-telephone me-1"></i><?= htmlspecialchars($row['no_telefon']) ?></div>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <span class="ic-tag font-monospace">
+                                            <?= htmlspecialchars($row['no_kp'] ?? '-') ?>
                                         </span>
-
                                     </td>
-
-
-                                    <!-- =================================================
-                                 LOKASI
-                            ================================================== -->
-
                                     <td>
-
-                                        <span class="location-text">
-
-                                            <i class="bi bi-geo-alt-fill"></i>
-
-                                            <?= htmlspecialchars(
-                                                $row['lokasi_bazar'] ?? '-'
-                                            ) ?>
-
+                                        <div class="location-name"><?= htmlspecialchars($row['lokasi_bazar'] ?? $namaLokasiOverall) ?></div>
+                                        <span class="petak-pill"><?= htmlspecialchars($row['pilihan_petak'] ?? '1 Petak') ?></span>
+                                    </td>
+                                    <td>
+                                        <div class="category-name"><?= htmlspecialchars($row['kategori_jualan'] ?? '-') ?></div>
+                                        <?php if (!empty($row['jenis_kategori_jualan'])): ?>
+                                            <small class="text-muted" style="font-size: 11px;"><?= htmlspecialchars($row['jenis_kategori_jualan']) ?></small>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <?php if ($ts): ?>
+                                            <div class="time-stamp font-monospace">
+                                                <div class="fw-bold text-dark" style="font-size: 12.5px;"><?= date('d/m/Y', $ts) ?></div>
+                                                <div class="text-muted" style="font-size: 11px;"><i class="bi bi-clock me-1 text-primary"></i><?= date('H:i:s', $ts) ?></div>
+                                            </div>
+                                        <?php else: ?>
+                                            <span class="text-muted">-</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <?php
+                                        $tsSemak = (!empty($row['tarikh_semakan']) && $row['tarikh_semakan'] !== '0000-00-00' && $row['tarikh_semakan'] !== '0000-00-00 00:00:00') ? strtotime($row['tarikh_semakan']) : 0;
+                                        if ($tsSemak): ?>
+                                            <div class="time-stamp font-monospace">
+                                                <div class="fw-bold text-dark" style="font-size: 12.5px;"><?= date('d/m/Y', $tsSemak) ?></div>
+                                                <div style="color: #059669; font-size: 11px;"><i class="bi bi-clock me-1"></i><?= date('H:i:s', $tsSemak) ?></div>
+                                                <?php if (!empty($row['disemak_oleh'])): ?>
+                                                    <div class="text-secondary" style="font-size: 10.5px; margin-top: 3px; display: inline-flex; align-items: center; gap: 3px;">
+                                                        <i class="bi bi-person-badge text-muted"></i><?= htmlspecialchars($row['disemak_oleh']) ?>
+                                                    </div>
+                                                <?php endif; ?>
+                                            </div>
+                                        <?php else: ?>
+                                            <span class="text-muted">-</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td style="text-align: center;">
+                                        <span class="overall-status-pill <?= $statusBadgeClass ?>">
+                                            <i class="bi <?= $statusIcon ?> me-1"></i><?= htmlspecialchars($statusLabel) ?>
                                         </span>
-
                                     </td>
-
-
-                                    <!-- =================================================
-                                 KATEGORI
-                            ================================================== -->
-
-                                    <td>
-
-                                        <span class="category-text">
-
-                                            <?= htmlspecialchars(
-                                                $row['kategori_jualan'] ?? '-'
-                                            ) ?>
-
-                                        </span>
-
+                                    <td style="text-align: center;">
+                                        <?php if (!empty($qInfoO['is_layak'])): ?>
+                                            <span class="overall-status-pill status-lulus">
+                                                <i class="bi bi-award-fill me-1"></i><?= htmlspecialchars($qInfoO['label'] ?? 'Lulus') ?>
+                                            </span>
+                                            <div class="text-muted" style="font-size: 10.5px; margin-top: 3px;">
+                                                <?= htmlspecialchars($qInfoO['sebab'] ?? '') ?>
+                                            </div>
+                                        <?php elseif (!empty($qInfoO['is_simpanan'])): ?>
+                                            <span class="overall-status-pill" style="background:#fef3c7; color:#b45309; border:1px solid #fde68a;">
+                                                <i class="bi bi-hourglass-split me-1"></i>Simpanan
+                                            </span>
+                                            <div class="text-muted" style="font-size: 10.5px; margin-top: 3px;">
+                                                <?= htmlspecialchars($qInfoO['sebab'] ?? 'Lulus - Luar Kuota') ?>
+                                            </div>
+                                        <?php else: ?>
+                                            <span class="overall-status-pill status-tolak">
+                                                <i class="bi bi-x-octagon-fill me-1"></i>Tidak Layak
+                                            </span>
+                                            <div class="text-muted" style="font-size: 10.5px; margin-top: 3px;">
+                                                <?= htmlspecialchars($qInfoO['sebab'] ?? '') ?>
+                                            </div>
+                                        <?php endif; ?>
                                     </td>
-
-
-                                    <!-- =================================================
-                                 TARIKH
-                            ================================================== -->
-
-                                    <td>
-
-                                        <span class="date-text">
-
-                                            <?php
-
-                                            if (
-                                                !empty($row['created_at']) &&
-                                                $row['created_at'] !== '0000-00-00'
-                                            ) {
-
-                                                echo date(
-                                                    'd/m/Y',
-                                                    strtotime(
-                                                        $row['created_at']
-                                                    )
-                                                );
-                                            } else {
-
-                                                echo '-';
-                                            }
-
-                                            ?>
-
-                                        </span>
-
-                                    </td>
-                                    <td>
-                                        <a
-                                            href="laporan_permohonan_detail.php?id=<?= (int)$row['id'] ?>"
-                                            class="btn btn-sm btn-outline-success"
-                                            target="_blank">
-                                            <i class="bi bi-eye"></i>
-                                            Lihat
+                                    <td style="text-align: center;">
+                                        <a href="laporan_permohonan_detail.php?id=<?= (int)$row['id'] ?>" target="_blank" class="btn-view-app" title="Lihat Butiran Permohonan">
+                                            <i class="bi bi-eye"></i> Lihat
                                         </a>
                                     </td>
-
                                 </tr>
-
-
-                            <?php endwhile; ?>
-
-
+                            <?php endforeach; ?>
                         </tbody>
-
-
                     </table>
-
-
                 </div>
-
-
             <?php else: ?>
-
-
-                <!-- =================================================
-                 EMPTY STATE
-            ================================================== -->
-
-                <div class="empty-state">
-
-
-                    <div class="empty-icon">
-
+                <div class="overall-empty-state">
+                    <div class="empty-icon-circle">
                         <i class="bi bi-inbox"></i>
-
                     </div>
-
-
-                    <h4>
-
-                        Tiada Rekod Permohonan
-
-                    </h4>
-
-
-                    <p>
-
-                        Tiada permohonan diluluskan yang sepadan dengan penapis yang dipilih.
-
-                    </p>
-
-
+                    <h4>Tiada Rekod Permohonan</h4>
+                    <p>Tiada permohonan yang sepadan dengan tapisan lokasi atau status yang dipilih.</p>
                 </div>
-
-
             <?php endif; ?>
-
-
         </div>
     </div>
-    <?php endif; ?>
+    <?php endif; /* tamat overall */ ?>
 
     <?php if ($tab === 'lokasi'): ?>
         <div class="lokasi-report">
@@ -2187,17 +2679,19 @@ try {
 
                 <h3>
                     Butiran Mengikut Lokasi
-                    — <?= laporanLokasiEscape($tahunDipilih) ?>
+                    â€” <?= laporanLokasiEscape($tahunDipilih) ?>
                 </h3>
 
-                <a
-                    href="cetak_borang_lokasi.php?tahun=<?= urlencode($tahunDipilih) ?>"
-                    target="_blank"
-                    class="filter-button"
-                    style="text-decoration:none;">
-                    <i class="bi bi-printer"></i>
-                    Cetak Borang
-                </a>
+                <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                    <a
+                        href="cetak_borang_lokasi.php?tahun=<?= urlencode($tahunDipilih) ?>"
+                        target="_blank"
+                        class="filter-button"
+                        style="text-decoration:none;">
+                        <i class="bi bi-printer"></i>
+                        Cetak Borang
+                    </a>
+                </div>
 
             </div>
 

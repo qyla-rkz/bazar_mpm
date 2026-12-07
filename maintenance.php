@@ -105,7 +105,7 @@ require_once __DIR__ . '/api/config.php';
         <p class="maint-desc">
             SMART BAZAR@MUAR (Majlis Perbandaran Muar) kini sedang dinaik taraf untuk meningkatkan kualiti perkhidmatan. Sila cuba sebentar lagi.
         </p>
-        <a href="login_administrator.php" class="btn-portal">Log Masuk Pentadbir</a>
+        <a href="login_administrator.php" class="btn-portal">Log Masuk Staf</a>
     </div>
 </body>
 

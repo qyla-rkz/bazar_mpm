@@ -12,6 +12,20 @@ require_once __DIR__ . '/../api/config.php';
 
 // Semak kebenaran akses (Hanya Super Admin)
 $currentRole = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
+if ($currentRole !== 'Super Admin' && !empty($_SESSION['user_id'])) {
+    $cStmt = $conn->prepare("SELECT peranan FROM pengguna WHERE id_pengguna = ? LIMIT 1");
+    if ($cStmt) {
+        $cStmt->bind_param("i", $_SESSION['user_id']);
+        $cStmt->execute();
+        $cRes = $cStmt->get_result();
+        if ($cRow = $cRes->fetch_assoc()) {
+            $currentRole = $cRow['peranan'];
+            $_SESSION['user_peranan'] = $currentRole;
+            $_SESSION['peranan'] = $currentRole;
+        }
+        $cStmt->close();
+    }
+}
 if ($currentRole !== 'Super Admin') {
     echo '<div class="alert alert-danger m-4">Akses tidak dibenarkan. Halaman ini hanya untuk Super Admin.</div>';
     return;
@@ -21,13 +35,40 @@ $currentUserId = (int)($_SESSION['user_id'] ?? 0);
 $successMsg = '';
 $errorMsg = '';
 
-// Ambil senarai jabatan untuk dropdown
-$jabatanList = [];
-$resJab = $conn->query("SELECT id_jabatan, nama_jabatan FROM jabatan ORDER BY nama_jabatan ASC");
-if ($resJab) {
-    while ($j = $resJab->fetch_assoc()) {
-        $jabatanList[] = $j;
+/**
+ * Cari id_jabatan berdasarkan nama jabatan (case-insensitive),
+ * atau cipta rekod baharu dalam jadual jabatan jika belum wujud.
+ */
+function resolveOrCreateJabatan($conn, $namaJabatan) {
+    $namaJabatan = trim($namaJabatan);
+    if ($namaJabatan === '') {
+        return 0;
     }
+
+    $stmtFind = $conn->prepare("SELECT id_jabatan FROM jabatan WHERE LOWER(TRIM(nama_jabatan)) = LOWER(?) LIMIT 1");
+    if ($stmtFind) {
+        $stmtFind->bind_param("s", $namaJabatan);
+        $stmtFind->execute();
+        $resFind = $stmtFind->get_result();
+        if ($row = $resFind->fetch_assoc()) {
+            $stmtFind->close();
+            return (int)$row['id_jabatan'];
+        }
+        $stmtFind->close();
+    }
+
+    $stmtAdd = $conn->prepare("INSERT INTO jabatan (nama_jabatan) VALUES (?)");
+    if ($stmtAdd) {
+        $stmtAdd->bind_param("s", $namaJabatan);
+        if ($stmtAdd->execute()) {
+            $newId = (int)$stmtAdd->insert_id;
+            $stmtAdd->close();
+            return $newId;
+        }
+        $stmtAdd->close();
+    }
+
+    return 0;
 }
 
 // =========================================================
@@ -35,24 +76,27 @@ if ($resJab) {
 // =========================================================
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!verifyCsrfToken()) {
+        $errorMsg = 'Sesi borang tidak sah atau telah tamat tempoh. Sila muat semula halaman dan cuba lagi.';
+    } else {
     $action = $_POST['action'] ?? '';
 
     // 1. TAMBAH ADMIN
     if ($action === 'tambah_admin') {
-        $nama        = trim($_POST['nama'] ?? '');
-        $id_staf     = trim($_POST['id_staf'] ?? '');
-        $id_jabatan  = (int)($_POST['id_jabatan'] ?? 0);
-        $jawatan     = trim($_POST['jawatan'] ?? 'Pentadbir Bazar');
-        $emel        = trim($_POST['emel'] ?? '');
-        $kata_laluan = $_POST['kata_laluan'] ?? '';
-        $status      = 'Aktif';
+        $nama         = trim($_POST['nama'] ?? '');
+        $id_staf      = trim($_POST['id_staf'] ?? '');
+        $nama_jabatan = trim($_POST['nama_jabatan'] ?? '');
+        $jawatan      = trim($_POST['jawatan'] ?? 'Pentadbir Bazar');
+        $emel         = trim($_POST['emel'] ?? '');
+        $kata_laluan  = $_POST['kata_laluan'] ?? '';
+        $status       = 'Aktif';
 
         if ($emel === '') {
             $cleanStaf = preg_replace('/[^a-zA-Z0-9]/', '', strtolower($id_staf));
             $emel = $cleanStaf . '@mpm.gov.my';
         }
 
-        if ($nama === '' || $id_staf === '' || $id_jabatan <= 0 || $kata_laluan === '') {
+        if ($nama === '' || $id_staf === '' || $nama_jabatan === '' || $kata_laluan === '') {
             $errorMsg = 'Sila lengkapkan semua maklumat wajib (Nama, ID Staf, Jabatan, dan Kata Laluan).';
         } elseif (strlen($kata_laluan) < 6) {
             $errorMsg = 'Kata laluan mestilah sekurang-kurangnya 6 aksara.';
@@ -67,6 +111,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmtCheck->close();
 
             if ($errorMsg === '') {
+                $id_jabatan = resolveOrCreateJabatan($conn, $nama_jabatan);
+                if ($id_jabatan <= 0) {
+                    $errorMsg = 'Gagal menyimpan maklumat jabatan. Sila cuba lagi.';
+                }
+            }
+
+            if ($errorMsg === '') {
                 $hashPassword = password_hash($kata_laluan, PASSWORD_DEFAULT);
                 $peranan = 'Admin';
 
@@ -77,6 +128,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmtInsert->bind_param("sssssiss", $id_staf, $nama, $jawatan, $emel, $hashPassword, $id_jabatan, $peranan, $status);
 
                 if ($stmtInsert->execute()) {
+                    $newAdminId = $stmtInsert->insert_id;
+                    logAuditActivity($conn, 'TAMBAH_ADMIN', "Mendaftar staf baharu: {$nama} ({$id_staf})", $newAdminId);
                     $successMsg = 'Admin baharu "' . htmlspecialchars($nama) . '" berjaya didaftarkan ke dalam sistem.';
                 } else {
                     $errorMsg = 'Ralat pangkalan data: ' . $conn->error;
@@ -88,16 +141,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // 2. KEMASKINI ADMIN
     elseif ($action === 'kemaskini_admin') {
-        $id_pengguna = (int)($_POST['id_pengguna'] ?? 0);
-        $nama        = trim($_POST['nama'] ?? '');
-        $id_staf     = trim($_POST['id_staf'] ?? '');
-        $id_jabatan  = (int)($_POST['id_jabatan'] ?? 0);
-        $jawatan     = trim($_POST['jawatan'] ?? '');
-        $emel        = trim($_POST['emel'] ?? '');
-        $kata_laluan = $_POST['kata_laluan'] ?? '';
-        $status      = 'Aktif';
+        $id_pengguna  = (int)($_POST['id_pengguna'] ?? 0);
+        $nama         = trim($_POST['nama'] ?? '');
+        $id_staf      = trim($_POST['id_staf'] ?? '');
+        $nama_jabatan = trim($_POST['nama_jabatan'] ?? '');
+        $jawatan      = trim($_POST['jawatan'] ?? '');
+        $emel         = trim($_POST['emel'] ?? '');
+        $kata_laluan  = $_POST['kata_laluan'] ?? '';
+        $status       = 'Aktif';
 
-        if ($id_pengguna <= 0 || $nama === '' || $id_staf === '' || $id_jabatan <= 0) {
+        if ($id_pengguna <= 0 || $nama === '' || $id_staf === '' || $nama_jabatan === '') {
             $errorMsg = 'Maklumat tidak lengkap. Sila isi semua ruangan wajib.';
         } else {
             // Pastikan ID Staf unik (kecuali milik sendiri)
@@ -108,6 +161,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $errorMsg = 'ID Staf "' . htmlspecialchars($id_staf) . '" telah digunakan oleh akaun lain.';
             }
             $stmtCheck->close();
+
+            if ($errorMsg === '') {
+                $id_jabatan = resolveOrCreateJabatan($conn, $nama_jabatan);
+                if ($id_jabatan <= 0) {
+                    $errorMsg = 'Gagal menyimpan maklumat jabatan. Sila cuba lagi.';
+                }
+            }
 
             if ($errorMsg === '') {
                 if ($emel === '') {
@@ -128,6 +188,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $stmtUpdate->bind_param("sssssii", $id_staf, $nama, $jawatan, $emel, $hashPassword, $id_jabatan, $id_pengguna);
                         $stmtUpdate->execute();
                         $stmtUpdate->close();
+                        logAuditActivity($conn, 'KEMASKINI_ADMIN', "Kemaskini maklumat & kata laluan staf: {$nama} ({$id_staf})", $id_pengguna);
                         $successMsg = 'Maklumat dan kata laluan admin berjaya dikemaskini.';
                     }
                 } else {
@@ -139,7 +200,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmtUpdate->bind_param("ssssii", $id_staf, $nama, $jawatan, $emel, $id_jabatan, $id_pengguna);
                     $stmtUpdate->execute();
                     $stmtUpdate->close();
-                    $successMsg = 'Maklumat pentadbir berjaya dikemaskini.';
+                    logAuditActivity($conn, 'KEMASKINI_ADMIN', "Kemaskini maklumat staf: {$nama} ({$id_staf})", $id_pengguna);
+                    $successMsg = 'Maklumat staf berjaya dikemaskini.';
                 }
             }
         }
@@ -157,7 +219,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->bind_param("si", $status_baru, $id_pengguna);
             $stmt->execute();
             $stmt->close();
-            $successMsg = 'Status pentadbir berjaya ditukar kepada ' . $status_baru . '.';
+            logAuditActivity($conn, 'TUKAR_STATUS_ADMIN', "Status staf #{$id_pengguna} ditukar kepada {$status_baru}", $id_pengguna);
+            $successMsg = 'Status staf berjaya ditukar kepada ' . $status_baru . '.';
         }
     }
 
@@ -173,22 +236,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt->bind_param("i", $id_pengguna);
                 $stmt->execute();
                 $stmt->close();
-                $successMsg = 'Akaun pentadbir berjaya dipadam.';
+                logAuditActivity($conn, 'PADAM_ADMIN', "Akaun staf #{$id_pengguna} dipadam", $id_pengguna);
+                $successMsg = 'Akaun staf berjaya dipadam.';
             } catch (Exception $e) {
                 // Sekiranya ada foreign key constraints
                 $stmt = $conn->prepare("UPDATE pengguna SET status = 'Tidak Aktif' WHERE id_pengguna = ?");
                 $stmt->bind_param("i", $id_pengguna);
                 $stmt->execute();
                 $stmt->close();
+                logAuditActivity($conn, 'NYAHAKTIF_ADMIN', "Akaun staf #{$id_pengguna} dinyahaktifkan (ada rekod berkaitan)", $id_pengguna);
                 $successMsg = 'Akaun tidak dapat dipadam sepenuhnya kerana mempunyai rekod berkaitan, status telah dinyahaktifkan.';
             }
         }
     }
+    }
 }
 
 // =========================================================
-// DAPATKAN SENARAI ADMIN
+// DAPATKAN SENARAI JABATAN & ADMIN
 // =========================================================
+
+$jabatanList = [];
+$resJab = $conn->query("SELECT id_jabatan, nama_jabatan FROM jabatan ORDER BY nama_jabatan ASC");
+if ($resJab) {
+    while ($j = $resJab->fetch_assoc()) {
+        $jabatanList[] = $j;
+    }
+}
 
 $search = trim($_GET['carian'] ?? '');
 $filterJabatan = (int)($_GET['jabatan'] ?? 0);
@@ -751,13 +825,13 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
     <!-- Header Box -->
     <div class="page-header-box">
         <div>
-            <h2>Pengurusan Pentadbir (Admin Sistem)</h2>
-            <p>Daftar pentadbir baharu, kemaskini maklumat staf, dan kawal status capaian admin dalam sistem.</p>
+            <h2>Pengurusan Staf (Admin Sistem)</h2>
+            <p>Daftar staf baharu, kemaskini maklumat staf, dan kawal status capaian admin dalam sistem.</p>
         </div>
         <div>
             <button type="button" class="btn-action-teal" onclick="openTambahModal()">
                 <i class="bi bi-person-plus-fill"></i>
-                Tambah Admin Baharu
+                Tambah Staf Baharu
             </button>
         </div>
     </div>
@@ -850,7 +924,7 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
                     <tr>
                         <th style="width: 50px; text-align: center;">Bil.</th>
                         <th style="width: 120px;">ID Staf</th>
-                        <th style="min-width: 200px;">Nama Pentadbir</th>
+                        <th style="min-width: 200px;">Nama Staf</th>
                         <th style="min-width: 220px;">Jabatan</th>
                         <th style="min-width: 200px;">Jawatan / Emel</th>
                         <th style="width: 120px; text-align: center;">Status</th>
@@ -862,7 +936,7 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
                         <tr>
                             <td colspan="7" class="text-center py-5 text-muted">
                                 <i class="bi bi-people fs-1 d-block mb-2 text-secondary"></i>
-                                Tiada rekod pentadbir (admin) dijumpai.
+                                Tiada rekod staf (admin) dijumpai.
                             </td>
                         </tr>
                     <?php else: ?>
@@ -913,6 +987,7 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
                                         <!-- Padam -->
                                         <form method="POST" class="d-inline m-0 p-0" 
                                             onsubmit="return confirm('AMARAN: Adakah anda pasti mahu memadam akaun admin <?= htmlspecialchars($adm['nama']) ?>? Tindakan ini tidak boleh diundur.');">
+                                            <?= csrfField() ?>
                                             <input type="hidden" name="action" value="padam_admin">
                                             <input type="hidden" name="id_pengguna" value="<?= $adm['id_pengguna'] ?>">
                                             <button type="submit" class="btn-tbl btn-tbl-del" title="Padam Akaun Admin">
@@ -936,11 +1011,12 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
 <div class="modal-backdrop-custom" id="modalTambahAdmin">
     <div class="modal-box">
         <div class="modal-header-styled">
-            <h4><i class="bi bi-person-plus-fill"></i> Tambah Pentadbir (Admin)</h4>
+            <h4><i class="bi bi-person-plus-fill"></i> Tambah Staf (Admin)</h4>
             <button type="button" class="modal-close-btn" onclick="closeTambahModal()">&times;</button>
         </div>
         <div class="modal-body-styled">
             <form method="POST" id="formTambahAdmin">
+                <?= csrfField() ?>
                 <input type="hidden" name="action" value="tambah_admin">
 
                 <div class="form-group-custom">
@@ -957,23 +1033,7 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
 
                     <div class="col-md-6 form-group-custom">
                         <label>Jabatan <span class="req">*</span></label>
-                        <div class="custom-select-container" id="container_tambah_jabatan">
-                            <div class="custom-select-trigger" onclick="toggleCustomSelect('tambah')">
-                                <span id="label_tambah_jabatan" style="color: #6b7280;">-- Pilih Jabatan --</span>
-                                <i class="bi bi-chevron-down"></i>
-                            </div>
-                            <div class="custom-select-menu" id="menu_tambah_jabatan">
-                                <div class="custom-select-option" data-value="" onclick="selectCustomOption('tambah', '', '-- Pilih Jabatan --')">
-                                    -- Pilih Jabatan --
-                                </div>
-                                <?php foreach ($jabatanList as $j): ?>
-                                    <div class="custom-select-option" data-value="<?= $j['id_jabatan'] ?>" onclick="selectCustomOption('tambah', '<?= $j['id_jabatan'] ?>', '<?= htmlspecialchars(addslashes($j['nama_jabatan'])) ?>')">
-                                        <?= htmlspecialchars($j['nama_jabatan']) ?>
-                                    </div>
-                                <?php endforeach; ?>
-                            </div>
-                            <input type="hidden" name="id_jabatan" id="input_tambah_id_jabatan" required>
-                        </div>
+                        <input type="text" name="nama_jabatan" id="input_tambah_jabatan" required placeholder="Contoh: Jabatan Kesihatan dan Pelesenan">
                     </div>
                 </div>
 
@@ -1019,6 +1079,7 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
         </div>
         <div class="modal-body-styled">
             <form method="POST" id="formEditAdmin">
+                <?= csrfField() ?>
                 <input type="hidden" name="action" value="kemaskini_admin">
                 <input type="hidden" name="id_pengguna" id="edit_id_pengguna">
 
@@ -1035,23 +1096,7 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
 
                     <div class="col-md-6 form-group-custom">
                         <label>Jabatan <span class="req">*</span></label>
-                        <div class="custom-select-container" id="container_edit_jabatan">
-                            <div class="custom-select-trigger" onclick="toggleCustomSelect('edit')">
-                                <span id="label_edit_jabatan" style="color: #6b7280;">-- Pilih Jabatan --</span>
-                                <i class="bi bi-chevron-down"></i>
-                            </div>
-                            <div class="custom-select-menu" id="menu_edit_jabatan">
-                                <div class="custom-select-option" data-value="" onclick="selectCustomOption('edit', '', '-- Pilih Jabatan --')">
-                                    -- Pilih Jabatan --
-                                </div>
-                                <?php foreach ($jabatanList as $j): ?>
-                                    <div class="custom-select-option" data-value="<?= $j['id_jabatan'] ?>" onclick="selectCustomOption('edit', '<?= $j['id_jabatan'] ?>', '<?= htmlspecialchars(addslashes($j['nama_jabatan'])) ?>')">
-                                        <?= htmlspecialchars($j['nama_jabatan']) ?>
-                                    </div>
-                                <?php endforeach; ?>
-                            </div>
-                            <input type="hidden" name="id_jabatan" id="edit_id_jabatan" required>
-                        </div>
+                        <input type="text" name="nama_jabatan" id="edit_nama_jabatan" required placeholder="Contoh: Jabatan Kesihatan dan Pelesenan">
                     </div>
                 </div>
 
@@ -1088,50 +1133,13 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
 </div>
 
 <script>
-function toggleCustomSelect(mode) {
-    const container = document.getElementById('container_' + mode + '_jabatan');
-    const otherMode = mode === 'tambah' ? 'edit' : 'tambah';
-    const otherContainer = document.getElementById('container_' + otherMode + '_jabatan');
-    if (otherContainer) otherContainer.classList.remove('open');
-    if (container) {
-        container.classList.toggle('open');
-    }
-}
-
-function selectCustomOption(mode, value, label) {
-    const hiddenInput = mode === 'tambah' 
-        ? document.getElementById('input_tambah_id_jabatan') 
-        : document.getElementById('edit_id_jabatan');
-    const labelEl = document.getElementById('label_' + mode + '_jabatan');
-    const container = document.getElementById('container_' + mode + '_jabatan');
-    
-    if (hiddenInput) hiddenInput.value = value;
-    if (labelEl) {
-        labelEl.textContent = label;
-        labelEl.style.color = value ? '#0f172a' : '#6b7280';
-    }
-    
-    // Highlight selected option
-    if (container) {
-        const options = container.querySelectorAll('.custom-select-option');
-        options.forEach(opt => {
-            if (opt.getAttribute('data-value') === String(value)) {
-                opt.classList.add('selected');
-            } else {
-                opt.classList.remove('selected');
-            }
-        });
-        container.classList.remove('open');
-    }
-}
-
 function openTambahModal() {
-    selectCustomOption('tambah', '', '-- Pilih Jabatan --');
+    const form = document.getElementById('formTambahAdmin');
+    if (form) form.reset();
     document.getElementById('modalTambahAdmin').classList.add('show');
 }
 
 function closeTambahModal() {
-    selectCustomOption('tambah', '', '-- Pilih Jabatan --');
     document.getElementById('modalTambahAdmin').classList.remove('show');
 }
 
@@ -1139,12 +1147,10 @@ function openEditModal(admin) {
     document.getElementById('edit_id_pengguna').value = admin.id_pengguna;
     document.getElementById('edit_nama').value = admin.nama;
     document.getElementById('edit_id_staf').value = admin.id_staf;
+    document.getElementById('edit_nama_jabatan').value = admin.nama_jabatan || '';
     document.getElementById('edit_jawatan').value = admin.jawatan || '';
     document.getElementById('edit_emel').value = admin.emel || '';
     document.getElementById('edit_pwd').value = '';
-
-    // Tetapkan nilai dan label custom dropdown jabatan
-    selectCustomOption('edit', admin.id_jabatan || '', admin.nama_jabatan || '-- Pilih Jabatan --');
 
     document.getElementById('modalEditAdmin').classList.add('show');
 }
@@ -1167,34 +1173,31 @@ function togglePwdVisibility(inputId, iconEl) {
     }
 }
 
-// Tutup menu dropdown bila klik di luar
+// Tutup modal bila klik di luar
 document.addEventListener('click', function(e) {
-    if (!e.target.closest('.custom-select-container')) {
-        document.querySelectorAll('.custom-select-container').forEach(c => c.classList.remove('open'));
-    }
     const tambahM = document.getElementById('modalTambahAdmin');
     const editM = document.getElementById('modalEditAdmin');
     if (e.target === tambahM) closeTambahModal();
     if (e.target === editM) closeEditModal();
 });
 
-// Validasi pemilihan jabatan sebelum hantar borang
+// Validasi ruangan jabatan sebelum hantar borang
 document.getElementById('formTambahAdmin').addEventListener('submit', function(e) {
-    const jabVal = document.getElementById('input_tambah_id_jabatan').value;
-    if (!jabVal || jabVal === '0') {
+    const jabInput = document.getElementById('input_tambah_jabatan');
+    if (!jabInput || !jabInput.value.trim()) {
         e.preventDefault();
-        alert('Sila pilih Jabatan.');
-        document.getElementById('container_tambah_jabatan').classList.add('open');
+        alert('Sila masukkan nama Jabatan.');
+        if (jabInput) jabInput.focus();
         return false;
     }
 });
 
 document.getElementById('formEditAdmin').addEventListener('submit', function(e) {
-    const jabVal = document.getElementById('edit_id_jabatan').value;
-    if (!jabVal || jabVal === '0') {
+    const jabInput = document.getElementById('edit_nama_jabatan');
+    if (!jabInput || !jabInput.value.trim()) {
         e.preventDefault();
-        alert('Sila pilih Jabatan.');
-        document.getElementById('container_edit_jabatan').classList.add('open');
+        alert('Sila masukkan nama Jabatan.');
+        if (jabInput) jabInput.focus();
         return false;
     }
 });

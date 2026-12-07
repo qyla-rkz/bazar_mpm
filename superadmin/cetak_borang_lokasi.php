@@ -131,7 +131,7 @@ try {
 
                 lokasi_id,
 
-                COUNT(*) AS bil_dipohon
+                COALESCE(SUM(CASE WHEN pilihan_petak LIKE '%2%' THEN 2 ELSE 1 END), 0) AS bil_dipohon
 
             FROM permohonan_bazar
 

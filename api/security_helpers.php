@@ -1,0 +1,330 @@
+<?php
+// api/security_helpers.php
+// Pusat fungsi keselamatan untuk SMART BAZAR@MUAR (MPM)
+// Mengandungi: Security Headers, Session Hardening, CSRF, Rate Limiting & Audit Trail
+
+if (!function_exists('applySecurityHeaders')) {
+    function applySecurityHeaders() {
+        if (php_sapi_name() === 'cli' || headers_sent()) {
+            return;
+        }
+        @header_remove('X-Powered-By');
+        header('X-Frame-Options: SAMEORIGIN');
+        header('X-Content-Type-Options: nosniff');
+        header('Referrer-Policy: strict-origin-when-cross-origin');
+        header('Permissions-Policy: geolocation=(), microphone=(), camera=()');
+    }
+}
+
+if (!function_exists('configureSecureSession')) {
+    function configureSecureSession() {
+        if (php_sapi_name() === 'cli') {
+            return;
+        }
+        if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+            @ini_set('session.use_strict_mode', '1');
+            @ini_set('session.use_only_cookies', '1');
+            @ini_set('session.cookie_httponly', '1');
+
+            $isHttps = (
+                (!empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off') ||
+                (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443)
+            );
+
+            session_set_cookie_params([
+                'lifetime' => 0,
+                'path'     => '/',
+                'domain'   => '',
+                'secure'   => $isHttps,
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
+        }
+    }
+}
+
+if (!function_exists('enforceSessionTimeout')) {
+    function enforceSessionTimeout($timeoutSeconds = 1800, $redirectUrl = '../login_administrator.php?timeout=1') {
+        if (session_status() === PHP_SESSION_NONE) {
+            configureSecureSession();
+            session_start();
+        }
+
+        if (isset($_SESSION['last_activity']) && (time() - (int)$_SESSION['last_activity']) >= $timeoutSeconds) {
+            $_SESSION = [];
+            if (ini_get('session.use_cookies')) {
+                $params = session_get_cookie_params();
+                setcookie(
+                    session_name(),
+                    '',
+                    time() - 42000,
+                    $params['path'],
+                    $params['domain'] ?? '',
+                    (bool)$params['secure'],
+                    (bool)$params['httponly']
+                );
+            }
+            @session_destroy();
+
+            if (!headers_sent()) {
+                header('Location: ' . $redirectUrl);
+                exit;
+            }
+            echo '<script>window.location.href=' . json_encode($redirectUrl) . ';</script>';
+            exit;
+        }
+
+        $_SESSION['last_activity'] = time();
+    }
+}
+
+if (!function_exists('getCsrfToken')) {
+    function getCsrfToken() {
+        if (session_status() === PHP_SESSION_NONE) {
+            configureSecureSession();
+            session_start();
+        }
+        if (empty($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+        }
+        return $_SESSION['csrf_token'];
+    }
+}
+
+if (!function_exists('csrfField')) {
+    function csrfField() {
+        return '<input type="hidden" name="csrf_token" value="' . htmlspecialchars(getCsrfToken(), ENT_QUOTES, 'UTF-8') . '">';
+    }
+}
+
+if (!function_exists('verifyCsrfToken')) {
+    function verifyCsrfToken($token = null) {
+        if (session_status() === PHP_SESSION_NONE) {
+            configureSecureSession();
+            session_start();
+        }
+        $submitted = $token;
+        if ($submitted === null) {
+            $submitted = $_POST['csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+        }
+        $expected = $_SESSION['csrf_token'] ?? '';
+        if (!is_string($submitted) || !is_string($expected) || $submitted === '' || $expected === '') {
+            return false;
+        }
+        return hash_equals($expected, $submitted);
+    }
+}
+
+if (!function_exists('getClientIp')) {
+    function getClientIp() {
+        $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+        return substr(trim((string)$ip), 0, 45);
+    }
+}
+
+if (!function_exists('initSecurityTables')) {
+    function initSecurityTables($conn) {
+        if (!$conn) {
+            return;
+        }
+        try {
+            $conn->query("
+                CREATE TABLE IF NOT EXISTS `login_attempts` (
+                    `id` INT AUTO_INCREMENT PRIMARY KEY,
+                    `ip_address` VARCHAR(45) NOT NULL,
+                    `identifier` VARCHAR(191) NOT NULL DEFAULT '',
+                    `portal` VARCHAR(30) NOT NULL DEFAULT 'admin',
+                    `attempted_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    KEY `idx_ip_portal_time` (`ip_address`, `portal`, `attempted_at`),
+                    KEY `idx_id_portal_time` (`identifier`, `portal`, `attempted_at`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+            ");
+
+            $conn->query("
+                CREATE TABLE IF NOT EXISTS `audit_log` (
+                    `id` INT AUTO_INCREMENT PRIMARY KEY,
+                    `user_id` INT NULL,
+                    `user_identifier` VARCHAR(150) NULL,
+                    `user_nama` VARCHAR(150) NULL,
+                    `peranan` VARCHAR(50) NULL,
+                    `tindakan` VARCHAR(120) NOT NULL,
+                    `sasaran_id` VARCHAR(100) NULL,
+                    `keterangan` TEXT NULL,
+                    `alamat_ip` VARCHAR(45) NULL,
+                    `user_agent` VARCHAR(255) NULL,
+                    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    KEY `idx_tindakan` (`tindakan`),
+                    KEY `idx_user_id` (`user_id`),
+                    KEY `idx_created_at` (`created_at`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+            ");
+        } catch (Throwable $e) {
+            // Jangan ganggu operasi sistem jika ralat penciptaan jadual
+        }
+    }
+}
+
+if (!function_exists('checkLoginRateLimit')) {
+    function checkLoginRateLimit($conn, $identifier = '', $portal = 'admin', $maxAttempts = 5, $windowMinutes = 15) {
+        $result = ['blocked' => false, 'remaining_minutes' => 0, 'attempts' => 0];
+        if (!$conn) {
+            return $result;
+        }
+
+        try {
+            $ip = getClientIp();
+            $normId = strtolower(trim((string)$identifier));
+            $cutoff = date('Y-m-d H:i:s', time() - ($windowMinutes * 60));
+
+            if ($normId !== '') {
+                $stmt = $conn->prepare("
+                    SELECT COUNT(*) AS cnt, MIN(attempted_at) AS oldest
+                    FROM login_attempts
+                    WHERE portal = ? AND attempted_at >= ?
+                      AND (ip_address = ? OR identifier = ?)
+                ");
+                if ($stmt) {
+                    $stmt->bind_param('ssss', $portal, $cutoff, $ip, $normId);
+                    $stmt->execute();
+                    $row = $stmt->get_result()->fetch_assoc();
+                    $stmt->close();
+                }
+            } else {
+                $stmt = $conn->prepare("
+                    SELECT COUNT(*) AS cnt, MIN(attempted_at) AS oldest
+                    FROM login_attempts
+                    WHERE portal = ? AND attempted_at >= ? AND ip_address = ?
+                ");
+                if ($stmt) {
+                    $stmt->bind_param('sss', $portal, $cutoff, $ip);
+                    $stmt->execute();
+                    $row = $stmt->get_result()->fetch_assoc();
+                    $stmt->close();
+                }
+            }
+
+            $cnt = (int)($row['cnt'] ?? 0);
+            $result['attempts'] = $cnt;
+            if ($cnt >= $maxAttempts) {
+                $oldestTs = !empty($row['oldest']) ? strtotime($row['oldest']) : time();
+                $unlockTs = $oldestTs + ($windowMinutes * 60);
+                $remainingSec = max(60, $unlockTs - time());
+                $result['blocked'] = true;
+                $result['remaining_minutes'] = (int)ceil($remainingSec / 60);
+            }
+        } catch (Throwable $e) {
+            // Abaikan ralat jika jadual belum tersedia
+        }
+
+        return $result;
+    }
+}
+
+if (!function_exists('recordFailedLogin')) {
+    function recordFailedLogin($conn, $identifier = '', $portal = 'admin') {
+        if (!$conn) {
+            return;
+        }
+        try {
+            $ip = getClientIp();
+            $normId = strtolower(trim((string)$identifier));
+            $stmt = $conn->prepare("INSERT INTO login_attempts (ip_address, identifier, portal, attempted_at) VALUES (?, ?, ?, NOW())");
+            if ($stmt) {
+                $stmt->bind_param('sss', $ip, $normId, $portal);
+                $stmt->execute();
+                $stmt->close();
+            }
+            // Bersihkan rekod lama (> 24 jam)
+            $conn->query("DELETE FROM login_attempts WHERE attempted_at < DATE_SUB(NOW(), INTERVAL 1 DAY)");
+        } catch (Throwable $e) {
+            // Abaikan
+        }
+    }
+}
+
+if (!function_exists('clearFailedLogins')) {
+    function clearFailedLogins($conn, $identifier = '', $portal = 'admin') {
+        if (!$conn) {
+            return;
+        }
+        try {
+            $ip = getClientIp();
+            $normId = strtolower(trim((string)$identifier));
+            if ($normId !== '') {
+                $stmt = $conn->prepare("DELETE FROM login_attempts WHERE portal = ? AND (ip_address = ? OR identifier = ?)");
+                if ($stmt) {
+                    $stmt->bind_param('sss', $portal, $ip, $normId);
+                    $stmt->execute();
+                    $stmt->close();
+                }
+            } else {
+                $stmt = $conn->prepare("DELETE FROM login_attempts WHERE portal = ? AND ip_address = ?");
+                if ($stmt) {
+                    $stmt->bind_param('ss', $portal, $ip);
+                    $stmt->execute();
+                    $stmt->close();
+                }
+            }
+        } catch (Throwable $e) {
+            // Abaikan
+        }
+    }
+}
+
+if (!function_exists('logAuditActivity')) {
+    function logAuditActivity($conn, $tindakan, $keterangan = '', $sasaranId = null, $overrideUser = null) {
+        if (!$conn) {
+            return;
+        }
+        try {
+            $userId = $overrideUser['user_id'] ?? ($_SESSION['user_id'] ?? ($_SESSION['peniaga_id'] ?? null));
+            $userIdentifier = $overrideUser['user_identifier'] ?? (
+                $_SESSION['user_staf'] ?? (
+                    $_SESSION['peniaga_username'] ?? (
+                        $_SESSION['user_emel'] ?? ($_SESSION['google_email'] ?? 'guest')
+                    )
+                )
+            );
+            $userNama = $overrideUser['user_nama'] ?? (
+                $_SESSION['user_nama'] ?? (
+                    $_SESSION['peniaga_nama'] ?? ($_SESSION['google_name'] ?? 'Tetamu')
+                )
+            );
+            $peranan = $overrideUser['peranan'] ?? (
+                $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? 'Tetamu')
+            );
+
+            $ip = getClientIp();
+            $ua = substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255);
+            $sasaranStr = ($sasaranId !== null && $sasaranId !== '') ? (string)$sasaranId : null;
+            $userIdInt = ($userId !== null && is_numeric($userId)) ? (int)$userId : null;
+
+            $stmt = $conn->prepare("
+                INSERT INTO audit_log (user_id, user_identifier, user_nama, peranan, tindakan, sasaran_id, keterangan, alamat_ip, user_agent)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            if ($stmt) {
+                $stmt->bind_param(
+                    'issssssss',
+                    $userIdInt,
+                    $userIdentifier,
+                    $userNama,
+                    $peranan,
+                    $tindakan,
+                    $sasaranStr,
+                    $keterangan,
+                    $ip,
+                    $ua
+                );
+                $stmt->execute();
+                $stmt->close();
+            }
+        } catch (Throwable $e) {
+            // Jangan gagalkan operasi utama jika audit log gagal
+        }
+    }
+}
+
+// Laksanakan header keselamatan dan parameter kuki sesi secara automatik
+applySecurityHeaders();
+configureSecureSession();

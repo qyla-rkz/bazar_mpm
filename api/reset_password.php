@@ -12,47 +12,110 @@ $password = $_POST['password'] ?? '';
 $confirm  = $_POST['confirm_password'] ?? '';
 
 if (empty($token) || empty($password) || empty($confirm)) {
-    jsonResponse('error', 'Semua medan diperlukan');
+    jsonResponse('error', 'Semua ruangan kata laluan diperlukan.');
 }
 
-if (strlen($password) < 6) {
-    jsonResponse('error', 'Kata laluan mestilah sekurang-kurangnya 6 aksara');
+if (strlen($password) < 8) {
+    jsonResponse('error', 'Kata laluan baharu mestilah sekurang-kurangnya 8 aksara.');
+}
+
+if (!preg_match('/[A-Z]/', $password) || !preg_match('/[a-z]/', $password)) {
+    jsonResponse('error', 'Kata laluan baharu mestilah mengandungi kedua-dua huruf besar dan huruf kecil.');
+}
+
+if (!preg_match('/[0-9]/', $password)) {
+    jsonResponse('error', 'Kata laluan baharu mestilah mengandungi sekurang-kurangnya 1 nombor.');
+}
+
+if (!preg_match('/[^A-Za-z0-9]/', $password)) {
+    jsonResponse('error', 'Kata laluan baharu mestilah mengandungi sekurang-kurangnya 1 simbol khas (contoh: @, #, $, !).');
 }
 
 if ($password !== $confirm) {
-    jsonResponse('error', 'Kata laluan tidak sepadan');
+    jsonResponse('error', 'Kata laluan baharu dan pengesahan kata laluan tidak sepadan.');
 }
 
 try {
-    // Validate token
-    $stmt = $pdo->prepare("
-        SELECT * FROM password_resets 
+    // 1. Sahkan token
+    $stmt = $conn->prepare("
+        SELECT id, email, role, expires_at 
+        FROM password_resets 
         WHERE token = ? AND used = 0 AND expires_at > NOW()
         LIMIT 1
     ");
-    $stmt->execute([$token]);
-    $reset = $stmt->fetch();
+    if (!$stmt) {
+        jsonResponse('error', 'Ralat sistem pangkalan data.');
+    }
+    $stmt->bind_param("s", $token);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    $reset = $res->fetch_assoc();
+    $stmt->close();
 
     if (!$reset) {
-        jsonResponse('error', 'Pautan tetapan semula tidak sah atau telah tamat tempoh.');
+        jsonResponse('error', 'Pautan tetapan semula ini tidak sah atau telah tamat tempoh (sah 1 jam). Sila mohon semula.');
     }
 
-    // Update user password
+    $email = $reset['email'];
+    $role = $reset['role'] ?? 'peniaga';
     $hashed = password_hash($password, PASSWORD_DEFAULT);
-    $stmt = $pdo->prepare("UPDATE users SET password = ? WHERE email = ?");
-    $stmt->execute([$hashed, $reset['email']]);
+    $updated = false;
 
-    if ($stmt->rowCount() === 0) {
-        jsonResponse('error', 'Pengguna tidak dijumpai');
+    // 2. Kemaskini kata laluan dalam jadual yang berkaitan
+    if ($role === 'peniaga') {
+        $upP = $conn->prepare("UPDATE peniaga SET password = ? WHERE email = ?");
+        if ($upP) {
+            $upP->bind_param("ss", $hashed, $email);
+            $upP->execute();
+            if ($upP->affected_rows > 0) {
+                $updated = true;
+            }
+            $upP->close();
+        }
     }
 
-    // Mark token as used
-    $pdo->prepare("UPDATE password_resets SET used = 1 WHERE token = ?")->execute([$token]);
+    // Jika belum dikemaskini atau role pengguna, semak pengguna (Admin/Super Admin)
+    if (!$updated) {
+        $upA = $conn->prepare("UPDATE pengguna SET kata_laluan = ? WHERE emel = ?");
+        if ($upA) {
+            $upA->bind_param("ss", $hashed, $email);
+            $upA->execute();
+            if ($upA->affected_rows > 0) {
+                $updated = true;
+                $role = 'pengguna';
+            }
+            $upA->close();
+        }
+    }
 
-    jsonResponse('success', 'Kata laluan berjaya ditetapkan semula. Sila log masuk.');
+    // Jika masih belum berjaya, cuba kemaskini peniaga jika sebelum ini gagal
+    if (!$updated && $role !== 'peniaga') {
+        $upP = $conn->prepare("UPDATE peniaga SET password = ? WHERE email = ?");
+        if ($upP) {
+            $upP->bind_param("ss", $hashed, $email);
+            $upP->execute();
+            if ($upP->affected_rows > 0) {
+                $updated = true;
+                $role = 'peniaga';
+            }
+            $upP->close();
+        }
+    }
 
-} catch (PDOException $e) {
-    error_log('DB Error: ' . $e->getMessage());
-    jsonResponse('error', 'Ralat pangkalan data. Sila cuba lagi.');
+    // 3. Tandakan token sebagai digunakan
+    $del = $conn->prepare("UPDATE password_resets SET used = 1 WHERE token = ?");
+    if ($del) {
+        $del->bind_param("s", $token);
+        $del->execute();
+        $del->close();
+    }
+
+    jsonResponse('success', 'Kata laluan anda telah berjaya ditetapkan semula! Sila log masuk.', [
+        'role' => $role,
+        'redirect' => ($role === 'peniaga') ? 'login_peniaga.php' : 'login_administrator.php'
+    ]);
+
+} catch (Exception $e) {
+    error_log('DB Error in reset_password: ' . $e->getMessage());
+    jsonResponse('error', 'Ralat pangkalan data: ' . $e->getMessage());
 }
-?>

@@ -150,6 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             overflow: hidden;
         }
 
+        /* BAHAGIAN KIRI (VISUAL GAMBAR & BRANDING) */
         .login-visual-side {
             flex: 1 1 auto;
             min-width: 0;
@@ -158,7 +159,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             background: url('assets/images/login.jpg') no-repeat center center / cover;
             display: flex;
             flex-direction: column;
-            justify-content: flex-end;
+            justify-content: space-between;
             padding: 3rem;
             box-sizing: border-box;
             overflow: hidden;
@@ -171,52 +172,155 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             left: 0;
             right: 0;
             bottom: 0;
-            background: linear-gradient(to top, rgba(15, 23, 42, 0.85) 0%, rgba(15, 23, 42, 0.2) 60%, rgba(15, 23, 42, 0.4) 100%);
+            background: linear-gradient(135deg, rgba(6, 78, 59, 0.88) 0%, rgba(15, 23, 42, 0.85) 60%, rgba(15, 23, 42, 0.95) 100%);
             z-index: 1;
+        }
+
+        .visual-top-brand {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .visual-top-brand img {
+            height: 52px;
+            width: auto;
+            filter: drop-shadow(0 4px 10px rgba(0,0,0,0.3));
+        }
+
+        .visual-brand-text h3 {
+            margin: 0;
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 1.35rem;
+            letter-spacing: 0.5px;
+        }
+
+        .visual-brand-text p {
+            margin: 0;
+            color: #a7f3d0;
+            font-size: 0.82rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: 600;
         }
 
         .visual-overlay-content {
             position: relative;
             z-index: 2;
             color: #ffffff;
-            max-width: 540px;
+            max-width: 580px;
+        }
+
+        .visual-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(16, 185, 129, 0.2);
+            border: 1px solid rgba(52, 211, 153, 0.4);
+            color: #6ee7b7;
+            padding: 6px 14px;
+            border-radius: 9999px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            margin-bottom: 1.2rem;
+            backdrop-filter: blur(8px);
         }
 
         .visual-title {
-            font-size: 2.2rem;
+            font-size: 2.4rem;
             font-weight: 800;
             line-height: 1.2;
-            margin-bottom: 0.8rem;
+            margin-bottom: 1rem;
+            color: #ffffff;
+        }
+
+        .visual-title span {
+            color: #34d399;
         }
 
         .visual-subtitle {
-            font-size: 1rem;
-            line-height: 1.6;
-            color: rgba(255, 255, 255, 0.85);
-            margin: 0;
+            font-size: 1.05rem;
+            color: #cbd5e1;
+            line-height: 1.65;
+            margin-bottom: 1.8rem;
         }
 
+        .visual-features-list {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 1.5rem;
+        }
+
+        .visual-feature-item {
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-size: 0.85rem;
+            color: #e2e8f0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .visual-feature-item i {
+            color: #34d399;
+            font-size: 1.1rem;
+        }
+
+        .visual-footer-info {
+            position: relative;
+            z-index: 2;
+            color: #94a3b8;
+            font-size: 0.82rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.15);
+            padding-top: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        /* BAHAGIAN KANAN (SPLIT SIZE 540px SAMA SEPERTI LOGIN PENIAGA & STAF) */
         .login-form-side {
-            flex: 0 0 440px;
-            width: 440px;
-            min-width: 440px;
-            max-width: 440px;
+            flex: 0 0 540px;
+            width: 540px;
+            min-width: 540px;
+            max-width: 540px;
             height: 100vh;
             max-height: 100vh;
             background: #ffffff;
             display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 2rem 2.2rem;
+            flex-direction: column;
+            justify-content: flex-start;
+            padding: 2.2rem 2.6rem;
             box-sizing: border-box;
             position: relative;
-            z-index: 2;
+            z-index: 10;
+            box-shadow: -10px 0 35px rgba(0, 0, 0, 0.05);
             overflow-y: auto;
+        }
+
+        .login-form-side::-webkit-scrollbar {
+            width: 6px;
+        }
+        .login-form-side::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        .login-form-side::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
         }
 
         .login-box {
             width: 100%;
-            max-width: 380px;
+            max-width: 440px;
+            margin: 0 auto;
+            padding: 1rem 0 2rem 0;
             box-sizing: border-box;
         }
 
@@ -230,15 +334,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         .side-brand img {
-            height: 60px;
+            height: 52px;
             width: auto;
-            margin-bottom: 0.5rem;
+            margin-bottom: 0.4rem;
+            display: block;
         }
 
         .side-brand-title {
-            font-size: 1.25rem;
+            font-size: 1.3rem;
             font-weight: 800;
             color: #0f172a;
+            letter-spacing: -0.3px;
         }
 
         .side-brand-title span {
@@ -246,8 +352,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         .side-brand-sub {
-            font-size: 0.75rem;
+            font-size: 0.74rem;
             font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-top: 2px;
+        }
             color: #64748b;
             text-transform: uppercase;
             letter-spacing: 0.08em;
@@ -474,17 +585,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 <body class="login-body">
     <div class="login-split-container">
-        <!-- Visual Side -->
+        <!-- Visual Side (Kiri) -->
         <div class="login-visual-side">
+            <div class="visual-top-brand">
+                <img src="assets/images/logo.png" alt="Logo MPM" onerror="this.src='logo.png'">
+                <div class="visual-brand-text">
+                    <h3>MAJLIS PERBANDARAN MUAR</h3>
+                    <p>Sistem Permohonan Peniaga</p>
+                </div>
+            </div>
+
             <div class="visual-overlay-content">
-                <h1 class="visual-title">SMART BAZAR@MUAR</h1>
+                <div class="visual-badge">
+                    <i class="bi bi-person-plus-fill"></i> Pendaftaran Baharu Peniaga
+                </div>
+                <h1 class="visual-title">
+                    SMART BAZAR<span>@MUAR</span>
+                </h1>
                 <p class="visual-subtitle">
-                    Daftar akaun peniaga anda hari ini untuk memohon petak bazar ramadan secara dalam talian dengan pantas, telus dan mudah.
+                    Daftar akaun peniaga anda hari ini untuk memohon petak bazar ramadan secara dalam talian dengan pantas, telus dan mudah di bawah pentadbiran Majlis Perbandaran Muar.
                 </p>
+
+                <div class="visual-features-list">
+                    <div class="visual-feature-item">
+                        <i class="bi bi-lightning-charge-fill"></i>
+                        <span>Pendaftaran Pantas &amp; Percuma</span>
+                    </div>
+                    <div class="visual-feature-item">
+                        <i class="bi bi-shield-check"></i>
+                        <span>Sokongan Log Masuk Google</span>
+                    </div>
+                    <div class="visual-feature-item">
+                        <i class="bi bi-file-earmark-medical"></i>
+                        <span>Suntikan Anti-Tifoid &amp; Permit</span>
+                    </div>
+                    <div class="visual-feature-item">
+                        <i class="bi bi-calendar2-check-fill"></i>
+                        <span>Peluang Cabutan Undi Petak</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="visual-footer-info">
+                <span>
+                    <a href="https://maps.app.goo.gl/LKwyMUFgF84gsLAr7" target="_blank" style="color: inherit; text-decoration: none;" title="Buka Google Maps">
+                        <i class="bi bi-geo-alt-fill me-1"></i> Majlis Perbandaran Muar, Jalan Pintasan Muar, 84000 Muar, Johor Darul Ta'zim
+                    </a>
+                </span>
+                <span>&copy; <?= date('Y') ?> Majlis Perbandaran Muar</span>
             </div>
         </div>
 
-        <!-- Form Side -->
+        <!-- Form Side (Kanan - 540px) -->
         <div class="login-form-side">
             <div class="login-box">
                 <a href="index.php" class="side-brand">

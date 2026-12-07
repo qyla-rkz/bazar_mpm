@@ -67,12 +67,20 @@ if ($userPeranan === 'Super Admin') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="referrer" content="no-referrer">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
     <style>
         /* =========================
-           NAVBAR
+           NAVBAR (SEBIJI GAMBAR 2)
         ========================= */
+
+        .navbar,
+        .navbar * {
+            font-family: 'Outfit', sans-serif !important;
+        }
 
         .navbar {
             position: fixed;
@@ -81,7 +89,9 @@ if ($userPeranan === 'Super Admin') {
             width: 100%;
             z-index: 1000;
 
-            padding: 18px 6%;
+            padding: 0.65rem 4%;
+            min-height: 64px;
+            box-sizing: border-box;
 
             display: flex;
             align-items: center;
@@ -208,59 +218,140 @@ if ($userPeranan === 'Super Admin') {
             display: flex;
             align-items: center;
             gap: 12px;
+            text-decoration: none;
+            color: #0f172a;
+            flex-shrink: 0;
         }
 
         .logo-group {
             display: flex;
             align-items: center;
             gap: 8px;
+            flex-shrink: 0;
         }
 
         .logo-group img {
-            width: 75px;
-            height: 75px;
-
+            height: 38px;
+            width: auto;
+            max-width: 44px;
             object-fit: contain;
+            display: inline-block;
+            vertical-align: middle;
+        }
+
+        .logo-group img.logo-mpm {
+            height: 42px;
         }
 
         .logo-text {
-            margin-left: 8px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            white-space: nowrap;
+            flex-shrink: 0;
+            font-family: 'Outfit', sans-serif !important;
         }
 
         .logo-text strong {
             display: block;
-            font-size: 16px;
+            font-size: 1.12rem;
+            font-weight: 800;
+            color: #0f172a;
+            letter-spacing: -0.2px;
+            white-space: nowrap;
+            line-height: 1.2;
+            margin: 0;
+            padding: 0;
+            font-family: 'Outfit', sans-serif !important;
         }
 
         .logo-text span {
-            font-size: 11px;
-            opacity: 0.85;
+            font-size: 0.74rem;
+            color: #64748b;
+            white-space: nowrap;
+            line-height: 1.3;
+            margin-top: 2px;
+            display: block;
+            font-family: 'Outfit', sans-serif !important;
         }
 
         .nav-links {
             display: flex;
             align-items: center;
-            gap: 30px;
+            gap: 4px;
         }
 
-        .nav-links a {
-            font-size: 14px;
-            font-weight: 500;
-            transition: 0.2s;
+        .nav-links .dash-nav-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            color: #475569 !important;
+            text-decoration: none;
+            background: transparent;
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            white-space: nowrap;
         }
 
-        .nav-links a:hover {
-            color: #168c83;
+        .nav-links .dash-nav-link:hover {
+            color: #00897b !important;
+            background: #f0fdfa !important;
+        }
+
+        .nav-links .dash-nav-link.active:not(.dash-nav-link-cta) {
+            color: #00897b !important;
+            background: #e6f4f2 !important;
+            font-weight: 700 !important;
+        }
+
+        .navbar .nav-links .dash-nav-link-cta,
+        .navbar .nav-links .dash-nav-link-cta.active,
+        .navbar.navbar-transparent .nav-links .dash-nav-link-cta,
+        .navbar.scrolled .nav-links .dash-nav-link-cta,
+        .navbar.navbar-solid .nav-links .dash-nav-link-cta {
+            background: #00897b !important;
+            color: #ffffff !important;
+            font-weight: 700 !important;
+            border-radius: 8px !important;
+            box-shadow: 0 2px 8px rgba(0, 137, 123, 0.25) !important;
+        }
+
+        .navbar .nav-links .dash-nav-link-cta:hover,
+        .navbar.navbar-transparent .nav-links .dash-nav-link-cta:hover,
+        .navbar.scrolled .nav-links .dash-nav-link-cta:hover,
+        .navbar.navbar-solid .nav-links .dash-nav-link-cta:hover {
+            background: #007267 !important;
+            color: #ffffff !important;
+            box-shadow: 0 3px 10px rgba(0, 137, 123, 0.35);
+        }
+
+        .navbar.navbar-transparent .nav-links .dash-nav-link {
+            color: rgba(255, 255, 255, 0.92) !important;
+        }
+
+        .navbar.navbar-transparent .nav-links .dash-nav-link:hover {
+            background: rgba(255, 255, 255, 0.15);
+            color: #ffffff !important;
+        }
+
+        .navbar.navbar-transparent .nav-links .dash-nav-link.active {
+            background: rgba(255, 255, 255, 0.22);
+            color: #ffffff !important;
         }
 
         .nav-button {
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            padding: 11px 20px;
-            border-radius: 25px;
+            padding: 9px 18px;
+            border-radius: 20px;
 
-            background: #168c83;
+            background: #00897b;
             color: #ffffff !important;
 
             font-weight: 600 !important;
@@ -269,7 +360,7 @@ if ($userPeranan === 'Super Admin') {
         }
 
         .nav-button:hover {
-            background: #11736c;
+            background: #007267;
             color: #ffffff !important;
         }
 
@@ -398,24 +489,29 @@ if ($userPeranan === 'Super Admin') {
         .user-profile {
             display: flex;
             align-items: center;
-            gap: 9px;
-            padding: 6px 12px;
-            border-radius: 25px;
+            gap: 8px;
+            padding: 4px 12px 4px 6px;
+            border: 1px solid #e2e8f0;
+            background: #ffffff;
+            border-radius: 30px;
             color: #263238;
-            font-size: 14px;
+            font-size: 13px;
             font-weight: 600;
+            cursor: pointer;
             transition: 0.2s ease;
-        }
-
-        .user-profile img {
-            width: 34px;
-            height: 34px;
-            border-radius: 50%;
-            object-fit: cover;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
         }
 
         .user-profile:hover {
-            background: #f1f5f4;
+            background: #f8fafc;
+            border-color: #cbd5e1;
+        }
+
+        .user-profile img {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            object-fit: cover;
         }
 
         .user-menu {
@@ -975,7 +1071,7 @@ if ($userPeranan === 'Super Admin') {
 
     <nav class="navbar <?php echo $isHomePage ? 'navbar-transparent' : 'scrolled navbar-solid'; ?>" id="navbar">
 
-        <a href="<?php echo $base_url; ?>/index.php" class="logo-area">
+        <a href="<?php echo ($userPeranan === 'Peniaga' || ($isLoggedIn && empty($userPeranan))) ? "$base_url/peniaga/dashboard.php" : "$base_url/index.php"; ?>" class="logo-area">
 
             <div class="logo-group">
 
@@ -983,7 +1079,7 @@ if ($userPeranan === 'Super Admin') {
                     alt="Majlis Perbandaran Muar">
 
                 <img src="<?php echo $base_url; ?>/assets/images/logo.png"
-                    alt="Logo">
+                    alt="Logo" class="logo-mpm">
 
                 <img src="<?php echo $base_url; ?>/assets/images/logo2.webp"
                     alt="Logo">
@@ -995,7 +1091,7 @@ if ($userPeranan === 'Super Admin') {
                 <strong>SMART BAZAR@MUAR</strong>
 
                 <span>
-                    Majlis Perbandaran Muar
+                    <?php echo ($userPeranan === 'Peniaga' || ($isLoggedIn && empty($userPeranan))) ? 'Portal Peniaga - Majlis Perbandaran Muar' : 'Majlis Perbandaran Muar'; ?>
                 </span>
 
             </div>
@@ -1004,17 +1100,55 @@ if ($userPeranan === 'Super Admin') {
 
 
         <div class="nav-links">
-            <a href="<?php echo $base_url; ?>/index.php#pengumuman">Maklumat Terkini</a>
+            <?php if ($userPeranan === 'Peniaga' || ($isLoggedIn && empty($userPeranan))): ?>
+                <a href="<?php echo $base_url; ?>/peniaga/dashboard.php" class="dash-nav-link <?php echo ($currentPage === 'dashboard.php') ? 'active' : ''; ?>">
+                    <i class="bi bi-grid-fill"></i> Ringkasan
+                </a>
 
-            <a href="<?php echo $base_url; ?>/index.php#tentang">Tentang</a>
+                <a href="<?php echo $base_url; ?>/peniaga/dashboard.php#maklumat" class="dash-nav-link">
+                    <i class="bi bi-megaphone"></i> Maklumat Terkini
+                </a>
 
-            <a href="<?php echo $base_url; ?>/index.php#lokasi">Lokasi</a>
+                <a href="<?php echo $base_url; ?>/peniaga/dashboard.php#tentang" class="dash-nav-link">
+                    <i class="bi bi-info-circle"></i> Tentang
+                </a>
 
-            <a href="<?php echo $base_url; ?>/index.php#panduan">Panduan</a>
+                <a href="<?php echo $base_url; ?>/peniaga/dashboard.php#lokasi" class="dash-nav-link">
+                    <i class="bi bi-geo-alt"></i> Lokasi
+                </a>
 
-            <a href="<?php echo $base_url; ?>/syarat.php">Syarat</a>
+                <a href="<?php echo $base_url; ?>/peniaga/dashboard.php#syarat" class="dash-nav-link <?php echo ($currentPage === 'syarat.php') ? 'active' : ''; ?>">
+                    <i class="bi bi-journal-text"></i> Syarat
+                </a>
 
-            <a href="<?php echo htmlspecialchars($permohonanLink); ?>">Permohonan</a>
+                <a href="<?php echo htmlspecialchars($permohonanLink); ?>" class="dash-nav-link dash-nav-link-cta <?php echo ($currentPage === 'permohonan.php') ? 'active' : ''; ?>">
+                    <i class="bi bi-pencil-square"></i> Permohonan
+                </a>
+            <?php else: ?>
+                <a href="<?php echo $base_url; ?>/index.php#pengumuman" class="dash-nav-link">
+                    <i class="bi bi-megaphone"></i> Maklumat Terkini
+                </a>
+
+                <a href="<?php echo $base_url; ?>/index.php#tentang" class="dash-nav-link">
+                    <i class="bi bi-info-circle"></i> Tentang
+                </a>
+
+                <a href="<?php echo $base_url; ?>/lokasi.php" class="dash-nav-link <?php echo ($currentPage === 'lokasi.php') ? 'active' : ''; ?>">
+                    <i class="bi bi-geo-alt"></i> Lokasi
+                </a>
+
+                <a href="<?php echo $base_url; ?>/index.php#panduan" class="dash-nav-link">
+                    <i class="bi bi-compass"></i> Panduan
+                </a>
+
+                <a href="<?php echo $base_url; ?>/syarat.php" class="dash-nav-link <?php echo ($currentPage === 'syarat.php') ? 'active' : ''; ?>">
+                    <i class="bi bi-journal-text"></i> Syarat
+                </a>
+
+                <a href="<?php echo htmlspecialchars($permohonanLink); ?>" class="dash-nav-link dash-nav-link-cta <?php echo ($currentPage === 'permohonan.php') ? 'active' : ''; ?>">
+                    <i class="bi bi-pencil-square"></i> Permohonan
+                </a>
+            <?php endif; ?>
 
             <?php if ($isLoggedIn): ?>
 
@@ -1037,11 +1171,14 @@ if ($userPeranan === 'Super Admin') {
                             </div>
                         <?php endif; ?>
 
-                        <span>
-                            <?php echo htmlspecialchars($userDisplayName); ?>
-                        </span>
+                        <div style="display:inline-flex; flex-direction:column; text-align:left; line-height:1.15; white-space:nowrap;">
+                            <span style="font-size:0.82rem; font-weight:700; color:#0f172a; white-space:nowrap;"><?php echo htmlspecialchars($userDisplayName); ?></span>
+                            <?php if ($userPeranan === 'Peniaga' || empty($userPeranan)): ?>
+                                <small style="font-size:0.7rem; color:#64748b; font-weight:600; white-space:nowrap;">Peniaga MPM</small>
+                            <?php endif; ?>
+                        </div>
 
-                        <i class="bi bi-chevron-down"></i>
+                        <i class="bi bi-chevron-down ms-1" style="font-size:0.8rem; color:#64748b;"></i>
 
                     </button>
 
@@ -1062,19 +1199,19 @@ if ($userPeranan === 'Super Admin') {
                         <div class="dropdown-divider"></div>
 
                         <a href="<?php echo htmlspecialchars($dashboardLink); ?>">
-                            <i class="bi bi-speedometer2"></i>
+                            <i class="bi bi-speedometer2 text-success" style="color:#10b981;"></i>
                             Papan Pemuka
                         </a>
 
                         <a href="<?php echo htmlspecialchars($profilLink); ?>">
-                            <i class="bi bi-person-circle"></i>
+                            <i class="bi bi-person-circle text-primary" style="color:#0d6efd;"></i>
                             Profil Saya
                         </a>
 
                         <div class="dropdown-divider"></div>
 
-                        <a href="#" onclick="confirmLogout(event);">
-                            <i class="bi bi-box-arrow-right"></i>
+                        <a href="#" class="text-danger" style="color:#dc2626 !important;" onclick="confirmLogout(event);">
+                            <i class="bi bi-box-arrow-right" style="color:#ef4444;"></i>
                             Log Keluar
                         </a>
 

@@ -48,6 +48,7 @@ $sql = "
         pb.id,
         pb.gmail,
         pb.username,
+        COALESCE(NULLIF(pb.gambar_pemohon, ''), NULLIF(pg.gambar_pemohon, ''), pg.google_picture, '') AS gambar_pemohon,
 
         pb.ssm_pdf,
         pb.buku_suntikan_tifoid_pdf,
@@ -61,6 +62,7 @@ $sql = "
         pb.tarikh_suntikan,
 
         pb.lokasi_bazar,
+        pb.pilihan_petak,
         pb.kategori_jualan,
         pb.jenis_kategori_jualan,
 
@@ -82,6 +84,9 @@ $sql = "
         j.nama_jabatan AS semak_jabatan
 
     FROM permohonan_bazar pb
+
+    LEFT JOIN peniaga pg
+        ON (pg.username = pb.username OR (pg.email = pb.gmail AND pb.gmail != ''))
 
     LEFT JOIN pengguna p
         ON pb.disemak_oleh = p.id_staf
@@ -211,7 +216,7 @@ function detailDate($value)
     }
 
     return date(
-        'd/m/Y H:i',
+        'd/m/Y H:i:s',
         $timestamp
     );
 }
@@ -326,6 +331,8 @@ $alamat =
 
 $lokasi_bazar =
     $permohonan['lokasi_bazar'] ?? '';
+$pilihan_petak =
+    $permohonan['pilihan_petak'] ?? '1 Petak';
 
 $kategori_jualan =
     $permohonan['kategori_jualan'] ?? '';
@@ -365,6 +372,8 @@ $semak_jawatan =
 $semak_jabatan =
     $permohonan['semak_jabatan'] ?? '';
 
+$gambar_pemohon =
+    $permohonan['gambar_pemohon'] ?? '';
 
 $ssm_pdf =
     $permohonan['ssm_pdf'] ?? '';
@@ -380,6 +389,8 @@ $sijil_makanan_pdf =
 
 ?>
 
+<!DOCTYPE html>
+<html lang="ms">
 <head>
 
     <meta charset="UTF-8">
@@ -389,7 +400,7 @@ $sijil_makanan_pdf =
         content="width=device-width, initial-scale=1.0">
 
     <title>
-        Dashboard | SMART BAZAR@MUAR
+        Borang Butiran Permohonan <?php echo htmlspecialchars(formatNoRujukan($permohonan)); ?> | SMART BAZAR@MUAR
     </title>
 
     <!-- =====================================================
@@ -713,6 +724,93 @@ $sijil_makanan_pdf =
         .info-item.full {
 
             grid-column: auto;
+        }
+
+        /* =========================================================
+           MAKLUMAT PEMOHON LAYOUT & FOTO CORNER
+        ========================================================= */
+
+        .pemohon-detail-flex {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 24px;
+        }
+
+        .pemohon-detail-flex .info-grid {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .pemohon-photo-corner {
+            flex-shrink: 0;
+            width: 125px;
+            text-align: center;
+            padding-top: 5px;
+        }
+
+        .pemohon-photo-frame {
+            width: 115px;
+            height: 145px;
+            border-radius: 8px;
+            border: 2px solid #0d9488;
+            overflow: hidden;
+            background: #f8fafc;
+            box-shadow: 0 4px 12px rgba(13, 148, 136, 0.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto;
+        }
+
+        .pemohon-photo-frame img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .pemohon-photo-frame.no-photo {
+            border: 2px dashed #cbd5e1;
+            color: #94a3b8;
+            background: #f1f5f9;
+        }
+
+        .pemohon-photo-caption {
+            font-size: 11px;
+            font-weight: 700;
+            color: #0f766e;
+            margin-top: 6px;
+            letter-spacing: 0.3px;
+            text-transform: uppercase;
+        }
+
+        @media (max-width: 680px) {
+            .pemohon-detail-flex {
+                flex-direction: column-reverse;
+                align-items: center;
+            }
+            .pemohon-photo-corner {
+                margin-bottom: 15px;
+                padding-top: 0;
+            }
+        }
+
+        @media print {
+            .pemohon-detail-flex {
+                display: flex !important;
+                flex-direction: row !important;
+            }
+            .pemohon-photo-corner {
+                display: block !important;
+            }
+            .pemohon-photo-frame {
+                border: 1.5px solid #000 !important;
+                box-shadow: none !important;
+            }
+            .no-print {
+                display: none !important;
+            }
         }
 
 
@@ -1291,8 +1389,143 @@ $sijil_makanan_pdf =
             border-bottom: 2px solid #263B3A;
             margin-bottom: 18px;
         }
-    </style>
 
+        /* TOP ACTION BAR (NON-PRINTABLE) */
+        .top-action-bar {
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            background: #ffffff;
+            border-bottom: 1px solid #cbd5e1;
+            padding: 10px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+        }
+
+        .bar-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 700;
+            font-size: 14px;
+            color: #0f172a;
+        }
+
+        .bar-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-print-bar {
+            background: #0d9488;
+            color: #ffffff;
+            border: 1px solid #0f766e;
+            padding: 8px 18px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s ease;
+        }
+
+        .btn-print-bar:hover {
+            background: #0f766e;
+            color: #ffffff;
+        }
+
+        .btn-close-bar {
+            background: #ffffff;
+            color: #475569;
+            border: 1px solid #cbd5e1;
+            padding: 8px 14px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-close-bar:hover {
+            background: #f1f5f9;
+        }
+
+        /* PRINT STYLES */
+        @media print {
+            @page {
+                size: A4 portrait;
+                margin: 10mm 12mm 12mm 12mm;
+            }
+
+            body {
+                background: #ffffff !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+
+            .top-action-bar,
+            .no-print {
+                display: none !important;
+            }
+
+            .detail-page {
+                width: 100% !important;
+                max-width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                box-shadow: none !important;
+                border: none !important;
+            }
+
+            .detail-card {
+                page-break-inside: avoid;
+                border: 1px solid #cbd5e1 !important;
+                box-shadow: none !important;
+                margin-bottom: 14px !important;
+            }
+
+            .borang-header {
+                page-break-inside: avoid;
+            }
+
+            .borang-pengesahan-print {
+                display: flex !important;
+                page-break-inside: avoid;
+            }
+
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- TOP BAR NON-PRINTABLE -->
+    <div class="top-action-bar no-print">
+        <div class="bar-left">
+            <i class="bi bi-file-earmark-text text-teal" style="font-size: 1.2rem;"></i>
+            <span>Borang Butiran Permohonan Bazar Ramadan (<?php echo htmlspecialchars(formatNoRujukan($permohonan)); ?>)</span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle ms-2">Diluluskan</span>
+        </div>
+        <div class="bar-right">
+            <button type="button" onclick="window.print()" class="btn-print-bar">
+                <i class="bi bi-printer-fill"></i> Cetak Borang
+            </button>
+            <a href="javascript:window.close();" class="btn-close-bar">
+                <i class="bi bi-x-lg"></i> Tutup
+            </a>
+        </div>
+    </div>
 
     <div class="detail-page">
 
@@ -1315,7 +1548,7 @@ $sijil_makanan_pdf =
 
                 <div class="borang-identity-info">
                     <h2>MAJLIS PERBANDARAN MUAR</h2>
-                    <p>Jalan Pintasan Muar, 84000 Muar, Johor</p>
+                    <p><a href="https://maps.app.goo.gl/LKwyMUFgF84gsLAr7" target="_blank" style="color: inherit; text-decoration: none;">Majlis Perbandaran Muar, Jalan Pintasan Muar, 84000 Muar, Johor Darul Ta'zim</a></p>
                 </div>
             </div>
 
@@ -1330,24 +1563,24 @@ $sijil_makanan_pdf =
 
 
 
-        <div class="detail-title-area">
+        <div class="detail-title-area d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
 
-            <h2>
-                Butiran Permohonan
-            </h2>
+            <div>
+                <h2 class="mb-1">
+                    Butiran Permohonan
+                </h2>
+                <p class="mb-0 text-muted">
+                    No. Rujukan:
+                    <strong><?php echo htmlspecialchars(formatNoRujukan($permohonan)); ?></strong>
+                </p>
+            </div>
 
-            <p>
+            <div class="no-print">
+                <button type="button" onclick="window.print()" class="btn btn-sm btn-outline-success fw-bold d-inline-flex align-items-center gap-1 shadow-sm px-3 py-2">
+                    <i class="bi bi-printer-fill"></i> Cetak Borang Ini
+                </button>
+            </div>
 
-                No. Rujukan:
-                BZ/<?php echo date('y'); ?>/<?php echo str_pad(
-                                                (int)$permohonan['id'],
-                                                4,
-                                                '0',
-                                                STR_PAD_LEFT
-                                            ); ?>
-
-            </p>
-            <br>
         </div>
 
 
@@ -1371,13 +1604,70 @@ $sijil_makanan_pdf =
 
             <div class="detail-card-body">
 
-                <div class="info-grid">
+                <?php
+                $photoUrl = '';
+                $photoSource = trim($gambar_pemohon ?? '');
+                
+                // Jika gambar permohonan kosong, semak gambar dalam profil peniaga
+                if (empty($photoSource) && !empty($conn)) {
+                    $pStmt = $conn->prepare("SELECT gambar_pemohon, google_picture FROM peniaga WHERE username = ? OR (email = ? AND email != '') LIMIT 1");
+                    if ($pStmt) {
+                        $pStmt->bind_param("ss", $username, $gmail);
+                        $pStmt->execute();
+                        $pRes = $pStmt->get_result();
+                        if ($pRow = $pRes->fetch_assoc()) {
+                            if (!empty($pRow['gambar_pemohon'])) {
+                                $photoSource = trim($pRow['gambar_pemohon']);
+                            } elseif (!empty($pRow['google_picture'])) {
+                                $photoUrl = trim($pRow['google_picture']);
+                            }
+                        }
+                        $pStmt->close();
+                    }
+                }
+
+                if (empty($photoUrl) && !empty($photoSource)) {
+                    if (strpos($photoSource, 'http://') === 0 || strpos($photoSource, 'https://') === 0) {
+                        $photoUrl = $photoSource;
+                    } else {
+                        $cleanPath = ltrim(str_replace('\\', '/', $photoSource), '/');
+                        while (strpos($cleanPath, '../') === 0) {
+                            $cleanPath = substr($cleanPath, 3);
+                        }
+                        $docRoot = dirname(__DIR__);
+                        $safeUser = preg_replace('/[^A-Za-z0-9_\-]/', '_', $username);
+                        
+                        $candidates = [
+                            $cleanPath,
+                            'uploads/permohonan/' . $safeUser . '/' . basename($photoSource),
+                            'uploads/permohonan/' . basename($photoSource),
+                            'uploads/profil/' . basename($photoSource)
+                        ];
+                        
+                        $found = false;
+                        foreach ($candidates as $cand) {
+                            if (file_exists($docRoot . '/' . $cand)) {
+                                $photoUrl = '../' . $cand;
+                                $found = true;
+                                break;
+                            }
+                        }
+                        if (!$found) {
+                            $photoUrl = '../' . $cleanPath;
+                        }
+                    }
+                }
+                ?>
+
+                <div class="pemohon-detail-flex">
+
+                    <div class="info-grid">
 
 
                     <div class="info-item">
 
                         <div class="info-label">
-                            Nama Penuh
+                            Nama Penuh (Seperti Dalam No. K/P)
                         </div>
 
                         <div class="info-value">
@@ -1472,7 +1762,7 @@ $sijil_makanan_pdf =
                     <div class="info-item">
 
                         <div class="info-label">
-                            Tarikh Suntikan Tifoid
+                            Tarikh Suntikan Anti-Tifoid
                         </div>
 
                         <div class="info-value">
@@ -1546,6 +1836,32 @@ $sijil_makanan_pdf =
 
                 </div>
 
+                    <!-- FOTO PEMOHON (PENJURU KANAN ATAS BERMULA BARIS NAMA) -->
+                    <div class="pemohon-photo-corner">
+                        <div class="pemohon-photo-frame <?php echo empty($photoUrl) ? 'no-photo' : ''; ?>">
+                            <?php if (!empty($photoUrl)): ?>
+                                <a href="<?php echo htmlspecialchars($photoUrl); ?>" target="_blank" title="Klik untuk lihat gambar penuh" style="display:block; width:100%; height:100%;">
+                                    <img src="<?php echo htmlspecialchars($photoUrl); ?>" alt="Gambar Pemohon" referrerpolicy="no-referrer">
+                                </a>
+                            <?php else: ?>
+                                <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; color:#94a3b8; height:100%;">
+                                    <i class="bi bi-person-fill" style="font-size: 44px; line-height:1;"></i>
+                                    <span style="font-size: 10px; font-weight:600; margin-top:2px;">Tiada Gambar</span>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                        <div class="pemohon-photo-caption">
+                            Gambar Pemohon
+                        </div>
+                        <?php if (!empty($photoUrl)): ?>
+                            <a href="<?php echo htmlspecialchars($photoUrl); ?>" target="_blank" class="no-print" style="font-size: 11px; color: #0d9488; text-decoration: none; display: inline-block; margin-top: 3px; font-weight:600;">
+                                <i class="bi bi-arrows-fullscreen"></i> Penuh
+                            </a>
+                        <?php endif; ?>
+                    </div>
+
+                </div>
+
             </div>
 
         </div>
@@ -1586,6 +1902,27 @@ $sijil_makanan_pdf =
                                 $lokasi_bazar
                             );
                             ?>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="info-item">
+
+                        <div class="info-label">
+                            Pilihan Petak
+                        </div>
+
+                        <div class="info-value">
+
+                            <span class="badge bg-primary-subtle text-primary border border-primary px-2 py-1" style="font-size:0.85rem;">
+                                <?php
+                                echo detailValue(
+                                    $pilihan_petak
+                                );
+                                ?>
+                            </span>
 
                         </div>
 
@@ -1681,6 +2018,15 @@ $sijil_makanan_pdf =
 
                 <div class="document-list">
 
+                    <?php
+                    if (!empty($gambar_pemohon)) {
+                        echo documentLink(
+                            $gambar_pemohon,
+                            'Gambar Pemohon',
+                            $username
+                        );
+                    }
+                    ?>
 
                     <?php
 
@@ -1713,7 +2059,7 @@ $sijil_makanan_pdf =
 
                     echo documentLink(
                         $buku_tifoid_pdf,
-                        'Buku Suntikan Tifoid',
+                        'Buku Suntikan Anti-Tifoid',
                         $username
                     );
 
@@ -1915,5 +2261,20 @@ $sijil_makanan_pdf =
         </div>
 
 
+        <!-- PENGESAHAN DOKUMEN CETAKAN -->
+        <div class="borang-pengesahan-print" style="margin-top: 30px; padding-top: 15px; border-top: 1px dashed #cbd5e1; display: flex; justify-content: space-between; page-break-inside: avoid;">
+            <div style="width: 220px; text-align: center;">
+                <div style="height: 55px; border-bottom: 1px dashed #475569; margin-bottom: 6px;"></div>
+                <div style="font-size: 11px; font-weight: 700; color: #1e293b;">Tandatangan Pemohon</div>
+                <div style="font-size: 10px; color: #64748b;"><?= htmlspecialchars($nama_penuh) ?></div>
+            </div>
+            <div style="width: 220px; text-align: center;">
+                <div style="height: 55px; border-bottom: 1px dashed #475569; margin-bottom: 6px;"></div>
+                <div style="font-size: 11px; font-weight: 700; color: #1e293b;">Disahkan Oleh (Pegawai MPM)</div>
+                <div style="font-size: 10px; color: #64748b;"><?= htmlspecialchars($semak_nama ?: 'Unit Pelesenan MPM') ?></div>
+            </div>
+        </div>
+
     </div>
-</head>
+</body>
+</html>

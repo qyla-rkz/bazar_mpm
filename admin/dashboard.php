@@ -1,4 +1,5 @@
 <?php
+ob_start();
 
 require_once __DIR__ . '/../api/config.php';
 
@@ -11,30 +12,48 @@ $action = $_GET['action'] ?? '';
 
 
 /* =========================================================
-   CHECK LOGIN
+   CHECK LOGIN & ROLE (RBAC) + SESSION TIMEOUT
 ========================================================= */
 
-if (!isset($_SESSION['user_id'])) {
+if (!isset($_SESSION['user_id']) || !in_array($_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? ''), ['Admin', 'Super Admin'], true)) {
     header('Location: ../login_administrator.php');
     exit;
 }
+
+enforceSessionTimeout(1800, '../login_administrator.php?timeout=1');
 
 /* =========================================================
    USER INFORMATION
 ========================================================= */
 
 if (!empty($_SESSION['user_id'])) {
-    $uStmt = $conn->prepare("SELECT nama, jawatan, emel, id_jabatan, id_staf FROM pengguna WHERE id_pengguna = ? LIMIT 1");
+    $uStmt = $conn->prepare("SELECT nama, jawatan, emel, id_jabatan, id_staf, gambar, peranan, status FROM pengguna WHERE id_pengguna = ? LIMIT 1");
     if ($uStmt) {
         $uStmt->bind_param("i", $_SESSION['user_id']);
         $uStmt->execute();
         $uRes = $uStmt->get_result();
         if ($uRes && $uRow = $uRes->fetch_assoc()) {
+            if (($uRow['status'] ?? '') !== 'Aktif' || !in_array($uRow['peranan'] ?? '', ['Admin', 'Super Admin'], true)) {
+                $uStmt->close();
+                session_unset();
+                session_destroy();
+                header('Location: ../login_administrator.php');
+                exit;
+            }
             $_SESSION['user_nama'] = $uRow['nama'];
             $_SESSION['user_jawatan'] = $uRow['jawatan'];
             $_SESSION['user_emel'] = $uRow['emel'];
             $_SESSION['user_jabatan'] = $uRow['id_jabatan'];
             $_SESSION['user_staf'] = $uRow['id_staf'];
+            $_SESSION['user_gambar'] = $uRow['gambar'] ?? '';
+            $_SESSION['user_peranan'] = $uRow['peranan'];
+            $_SESSION['peranan'] = $uRow['peranan'];
+        } else {
+            $uStmt->close();
+            session_unset();
+            session_destroy();
+            header('Location: ../login_administrator.php');
+            exit;
         }
         $uStmt->close();
     }
@@ -70,6 +89,20 @@ $row = $result->fetch_assoc();
 $jumlah_permohonan = $row['jumlah'] ?? 0;
 
 $stmt->close();
+
+/* =====================================================
+   STATUS MOHON BUKA KEMASKINI KEPADA SUPER ADMIN
+===================================================== */
+$badgeMohonBuka = 0;
+$cntBukaSedang = 0;
+$cResBuka = $conn->query("SELECT 
+    SUM(CASE WHEN mohon_buka_kemaskini = 1 AND status_buka_kemaskini = 'Menunggu Kelulusan' THEN 1 ELSE 0 END) AS jml_menunggu,
+    SUM(CASE WHEN mohon_buka_kemaskini = 1 AND status_buka_kemaskini = 'Diluluskan' AND status = 'Perlu Kemaskini' THEN 1 ELSE 0 END) AS jml_sedang
+FROM permohonan_bazar");
+if ($cResBuka && $cRowBuka = $cResBuka->fetch_assoc()) {
+    $badgeMohonBuka = (int)($cRowBuka['jml_menunggu'] ?? 0);
+    $cntBukaSedang = (int)($cRowBuka['jml_sedang'] ?? 0);
+}
 /* =====================================================
    STATUS PERMOHONAN TAHUN SEMASA
 ===================================================== */
@@ -112,6 +145,75 @@ $diluluskan = kiraStatusPermohonan(
     'Diluluskan',
     $tahun_semasa
 );
+
+/* =====================================================
+   DATA GRAF: JUMLAH PERMOHONAN DITERIMA MENGIKUT TAHUN
+===================================================== */
+$grafSql = "
+    SELECT 
+        COALESCE(NULLIF(tahun_bazar, ''), YEAR(created_at)) AS tahun_rekod,
+        COUNT(*) AS total_diterima,
+        SUM(CASE WHEN status = 'Diluluskan' THEN 1 ELSE 0 END) AS total_lulus,
+        SUM(CASE WHEN status = 'Menunggu Semakan' THEN 1 ELSE 0 END) AS total_menunggu,
+        SUM(CASE WHEN status IN ('Perlu Kemaskini', 'Kemaskini') THEN 1 ELSE 0 END) AS total_kemaskini,
+        SUM(CASE WHEN status IN ('Ditolak', 'Tidak Diluluskan') THEN 1 ELSE 0 END) AS total_tolak
+    FROM permohonan_bazar
+    WHERE (tahun_bazar IS NOT NULL AND tahun_bazar != '') OR (created_at IS NOT NULL AND created_at != '0000-00-00 00:00:00')
+    GROUP BY tahun_rekod
+    ORDER BY tahun_rekod ASC
+";
+$grafRes = $conn->query($grafSql);
+$yearlyStats = [];
+if ($grafRes) {
+    while ($gRow = $grafRes->fetch_assoc()) {
+        $yr = (string)($gRow['tahun_rekod'] ?? '');
+        if (!empty($yr) && is_numeric($yr)) {
+            $yearlyStats[$yr] = [
+                'tahun' => $yr,
+                'total' => (int)($gRow['total_diterima'] ?? 0),
+                'lulus' => (int)($gRow['total_lulus'] ?? 0),
+                'menunggu' => (int)($gRow['total_menunggu'] ?? 0),
+                'kemaskini' => (int)($gRow['total_kemaskini'] ?? 0),
+                'tolak' => (int)($gRow['total_tolak'] ?? 0),
+            ];
+        }
+    }
+}
+
+if (empty($yearlyStats)) {
+    $curY = date('Y');
+    $yearlyStats[$curY] = [
+        'tahun' => $curY,
+        'total' => $jumlah_permohonan,
+        'lulus' => $diluluskan,
+        'menunggu' => $menunggu_semakan,
+        'kemaskini' => $perlu_kemaskini,
+        'tolak' => 0
+    ];
+}
+
+$grandTotalPermohonan = 0;
+$grandTotalLulus = 0;
+$maxTahun = '';
+$maxVal = -1;
+
+foreach ($yearlyStats as $yr => $d) {
+    $grandTotalPermohonan += $d['total'];
+    $grandTotalLulus += $d['lulus'];
+    if ($d['total'] > $maxVal) {
+        $maxVal = $d['total'];
+        $maxTahun = $yr;
+    }
+}
+$avgPerYear = count($yearlyStats) > 0 ? round($grandTotalPermohonan / count($yearlyStats), 1) : 0;
+$overallRate = $grandTotalPermohonan > 0 ? round(($grandTotalLulus / $grandTotalPermohonan) * 100, 1) : 0;
+
+$chartLabels = array_values(array_map('strval', array_keys($yearlyStats)));
+$chartTotals = array_values(array_column($yearlyStats, 'total'));
+$chartLulus = array_values(array_column($yearlyStats, 'lulus'));
+$chartMenunggu = array_values(array_column($yearlyStats, 'menunggu'));
+$chartKemaskini = array_values(array_column($yearlyStats, 'kemaskini'));
+$chartTolak = array_values(array_column($yearlyStats, 'tolak'));
 ?>
 
 <!DOCTYPE html>
@@ -144,6 +246,11 @@ $diluluskan = kiraStatusPermohonan(
     <link
         rel="stylesheet"
         href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+    <!-- =====================================================
+         CHART.JS CDN
+    ====================================================== -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
 
     <style>
@@ -263,15 +370,36 @@ $diluluskan = kiraStatusPermohonan(
 
 
         .sidebar {
-            width: 245px;
+            width: 255px;
             background: #E8F0EF;
-            border: 1px solid #DCE6E4;
-            padding: 25px 15px;
+            border: none;
+            border-right: 1px solid #DCE6E4;
+            padding: 25px 16px;
             flex-shrink: 0;
-            margin: 20px 0 20px 20px;
-            border-radius: 16px;
-            height: fit-content;
-            min-height: calc(100vh - 140px);
+            margin: 0;
+            border-radius: 0;
+            position: sticky;
+            top: 100px;
+            height: calc(100vh - 100px);
+            overflow-y: auto;
+            z-index: 100;
+        }
+
+        .sidebar::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .sidebar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .sidebar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+
+        .sidebar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
         }
 
 
@@ -610,6 +738,180 @@ $diluluskan = kiraStatusPermohonan(
             color: #71807E;
         }
 
+        /* =====================================================
+           YEARLY CHART CARD & ANALYTICS
+        ===================================================== */
+        .yearly-chart-card {
+            background: #FFFFFF;
+            border: 1px solid #DCE6E4;
+            border-radius: 18px;
+            padding: 28px;
+            box-shadow: 0 4px 18px rgba(38, 59, 58, 0.05);
+            margin-top: 25px;
+            transition: box-shadow 0.2s ease;
+        }
+
+        .chart-header-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: #E6F4F1;
+            color: #0F766E;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            flex-shrink: 0;
+        }
+
+        .kpi-mini-card {
+            background: #F8FAFA;
+            border: 1px solid #E5EBEA;
+            border-radius: 14px;
+            padding: 16px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            height: 100%;
+            transition: all 0.2s ease;
+        }
+
+        .kpi-mini-card:hover {
+            background: #FFFFFF;
+            border-color: #0F766E;
+            box-shadow: 0 6px 16px rgba(15, 118, 110, 0.08);
+            transform: translateY(-2px);
+        }
+
+        .kpi-mini-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            flex-shrink: 0;
+        }
+
+        .kpi-mini-val {
+            font-size: 19px;
+            font-weight: 800;
+            color: #1E293B;
+            line-height: 1.2;
+        }
+
+        .kpi-mini-lbl {
+            font-size: 11px;
+            font-weight: 700;
+            color: #64748B;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-top: 3px;
+        }
+
+        .kpi-mini-sub {
+            font-size: 11px;
+            color: #94A3B8;
+        }
+
+        .chart-canvas-wrapper {
+            position: relative;
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 14px;
+            padding: 18px;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.02);
+        }
+
+        .print-only-header {
+            display: none;
+        }
+
+        @media print {
+            /* Sembunyikan semua elemen dashboard kecuali seksyen laporan graf */
+            .topbar,
+            .sidebar,
+            .welcome,
+            .main > .section-title,
+            .main > .row,
+            .btn-print-hide,
+            .mobile-menu-btn,
+            .footer {
+                display: none !important;
+                visibility: hidden !important;
+                height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                overflow: hidden !important;
+            }
+
+            body {
+                background: #FFFFFF !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                font-family: 'Segoe UI', Tahoma, Arial, sans-serif !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+
+            .page-wrapper {
+                display: block !important;
+                min-height: auto !important;
+                background: #FFFFFF !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+
+            .main {
+                display: block !important;
+                max-width: 100% !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+
+            .yearly-chart-card {
+                display: block !important;
+                border: none !important;
+                box-shadow: none !important;
+                padding: 5mm 10mm !important;
+                margin: 0 !important;
+                width: 100% !important;
+                background: #FFFFFF !important;
+            }
+
+            .print-only-header {
+                display: block !important;
+                margin-bottom: 24px !important;
+            }
+
+            .chart-canvas-wrapper {
+                border: 1px solid #CBD5E1 !important;
+                padding: 12px !important;
+                box-shadow: none !important;
+                height: 380px !important;
+                page-break-inside: avoid;
+            }
+
+            .kpi-mini-card {
+                border: 1px solid #CBD5E1 !important;
+                background: #F8FAFC !important;
+                box-shadow: none !important;
+                page-break-inside: avoid;
+            }
+
+            .table-responsive {
+                overflow: visible !important;
+                page-break-inside: avoid;
+            }
+
+            @page {
+                size: A4 portrait;
+                margin: 10mm 8mm;
+            }
+        }
+
 
         .footer {
             text-align: center;
@@ -884,18 +1186,15 @@ $diluluskan = kiraStatusPermohonan(
             </div>
 
 
-            <div class="user-avatar">
-
+            <div class="user-avatar" style="overflow: hidden; display: flex; align-items: center; justify-content: center;">
                 <?php
-
-                echo htmlspecialchars(
-                    strtoupper(
-                        substr($nama, 0, 1)
-                    )
-                );
-
+                $userGambar = $_SESSION['user_gambar'] ?? '';
+                if (!empty($userGambar) && file_exists(__DIR__ . '/../' . ltrim($userGambar, '/'))):
                 ?>
-
+                    <img src="../<?= htmlspecialchars(ltrim($userGambar, '/')) ?>" alt="Avatar" style="width: 100%; height: 100%; object-fit: cover;">
+                <?php else: ?>
+                    <?= htmlspecialchars(strtoupper(substr($nama, 0, 1))) ?>
+                <?php endif; ?>
             </div>
 
         </div>
@@ -939,6 +1238,11 @@ $diluluskan = kiraStatusPermohonan(
                     class="sidebar-link <?= ($page == 'semak' || $page == 'semak_detail' || $page == 'semak_action') ? 'active' : '' ?>">
                     <i class="bi bi-file-earmark-text"></i>
                     <span>Semak Permohonan</span>
+                    <?php if ($badgeMohonBuka > 0): ?>
+                        <span class="badge bg-warning text-dark ms-auto" style="font-size: 10px; font-weight: 700; border-radius: 8px; padding: 2px 6px;" title="<?= $badgeMohonBuka ?> permohonan sedang menunggu kelulusan Super Admin">
+                            <?= $badgeMohonBuka ?>
+                        </span>
+                    <?php endif; ?>
                 </a>
 
                 <!-- Laporan -->
@@ -947,6 +1251,21 @@ $diluluskan = kiraStatusPermohonan(
                     <i class="bi bi-bar-chart"></i>
                     <span>Laporan</span>
                 </a>
+
+                <!-- Tetapan Pengundian & Taklimat -->
+                <a href="dashboard.php?page=pengundian"
+                    class="sidebar-link <?= $page == 'pengundian' ? 'active' : '' ?>">
+                    <i class="bi bi-calendar2-check"></i>
+                    <span>Tetapan Pengundian</span>
+                </a>
+
+                <!-- Rekod Kehadiran & Undi Petak -->
+                <a href="dashboard.php?page=kehadiran_undi"
+                    class="sidebar-link <?= $page == 'kehadiran_undi' ? 'active' : '' ?>">
+                    <i class="bi bi-clipboard2-check"></i>
+                    <span>Kehadiran &amp; Undi Petak</span>
+                </a>
+
 
                 <div class="sidebar-divider"></div>
 
@@ -992,9 +1311,20 @@ $diluluskan = kiraStatusPermohonan(
                 if ($page == 'semak' || $page == 'semak_detail' || $page == 'semak_action') {
 
                     include 'semak.php';
+                } elseif ($page == 'senarai_kelulusan' || $page == 'kelulusan_kuota') {
+
+                    // Alihkan ke Laporan tab Senarai Keseluruhan
+                    header('Location: dashboard.php?page=laporan&tab=overall');
+                    exit;
                 } elseif ($page == 'laporan' || $page == 'laporan_permohonan' || $page == 'laporan_lokasi') {
 
                     include 'laporan.php';
+                } elseif ($page == 'pengundian') {
+
+                    include 'pengundian.php';
+                } elseif ($page == 'kehadiran_undi') {
+
+                    include 'kehadiran_undi.php';
                 } elseif ($page == 'profil') {
 
                     include 'profil.php';
@@ -1042,6 +1372,37 @@ $diluluskan = kiraStatusPermohonan(
                         Ringkasan Permohonan
 
                     </h2>
+
+                    <?php if ($badgeMohonBuka > 0 || $cntBukaSedang > 0): ?>
+                        <div class="alert alert-warning d-flex align-items-center justify-content-between p-3 mb-4 rounded-3 shadow-sm border-warning flex-wrap gap-2">
+                            <div class="d-flex align-items-center gap-3">
+                                <div style="font-size: 1.8rem; color: #b45309;"><i class="bi bi-hourglass-split"></i></div>
+                                <div>
+                                    <h5 class="mb-1 fw-bold text-dark" style="font-size: 0.95rem;">Penjejakan Permohonan Buka Kemas Kini</h5>
+                                    <p class="mb-0 text-muted small">
+                                        <?php if ($badgeMohonBuka > 0): ?>
+                                            Terdapat <strong><?= $badgeMohonBuka ?></strong> permohonan yang anda pohon sedang <strong>menunggu tindakan Super Admin</strong>.
+                                        <?php endif; ?>
+                                        <?php if ($cntBukaSedang > 0): ?>
+                                            <strong><?= $cntBukaSedang ?></strong> permohonan telah dibuka oleh Super Admin dan <strong>sedang dikemaskini oleh pemohon</strong>.
+                                        <?php endif; ?>
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <?php if ($badgeMohonBuka > 0): ?>
+                                    <a href="dashboard.php?page=semak&buka=menunggu" class="btn btn-sm btn-warning text-dark fw-bold px-3 py-1 shadow-sm rounded-2 text-nowrap">
+                                        <i class="bi bi-hourglass-split"></i> Menunggu Super Admin (<?= $badgeMohonBuka ?>)
+                                    </a>
+                                <?php endif; ?>
+                                <?php if ($cntBukaSedang > 0): ?>
+                                    <a href="dashboard.php?page=semak&buka=sedang" class="btn btn-sm btn-outline-dark fw-bold px-3 py-1 shadow-sm rounded-2 text-nowrap">
+                                        <i class="bi bi-pencil-square"></i> Sedang Dikemaskini Pemohon (<?= $cntBukaSedang ?>)
+                                    </a>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    <?php endif; ?>
 
 
                     <div class="row g-4 mb-4">
@@ -1170,84 +1531,169 @@ $diluluskan = kiraStatusPermohonan(
 
                     </div>
                     <!-- =============================================
-                     QUICK ACCESS
-                ============================================== -->
+                         GRAF JUMLAH PERMOHONAN MENGIKUT TAHUN
+                    ============================================== -->
+                    <div class="yearly-chart-card mb-4" id="sectionGrafTahunan">
 
-                    <h2 class="section-title">
-
-                        Akses Pantas
-
-                    </h2>
-
-
-                    <div class="row g-4">
-
-
-                        <!-- Semak Permohonan -->
-
-                        <div class="col-12 col-md-6">
-
-                            <a
-                                href="dashboard.php?page=semak"
-                                class="quick-card">
-
-                                <div class="quick-icon">
-
-                                    <i
-                                        class="bi bi-file-earmark-check">
-                                    </i>
-
-                                </div>
-
-                                <h3>
-
-                                    Semak Permohonan
-
-                                </h3>
-
-                                <p>
-
-                                    Semak dan urus permohonan
-                                    yang telah dihantar oleh pemohon.
-
-                                </p>
-
-                            </a>
-
+                        <!-- Print Only Letterhead -->
+                        <div class="print-only-header text-center mb-4 pb-3 border-bottom border-2 border-dark">
+                            <img src="../assets/images/logo.png" alt="MPM" style="height: 70px; margin-bottom: 8px; object-fit:contain;" onerror="this.src='../logo.png'">
+                            <h2 style="font-size: 16pt; font-weight: 800; margin: 0; text-transform: uppercase;">MAJLIS PERBANDARAN MUAR</h2>
+                            <h4 style="font-size: 13pt; font-weight: 700; color: #0f766e; margin: 4px 0 0; text-transform: uppercase;">LAPORAN JUMLAH PERMOHONAN BAZAR RAMADAN MENGIKUT TAHUN</h4>
+                            <p style="font-size: 10pt; color: #64748b; margin: 2px 0 0;">Unit Pelesenan &amp; Pengurusan Bazar Ramadan MPM | Tarikh Cetakan: <?= date('d/m/Y H:i:s') ?></p>
                         </div>
 
+                        <!-- Card Header -->
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 pb-3 border-bottom btn-print-hide">
+                            <div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="chart-header-icon">
+                                        <i class="bi bi-bar-chart-line-fill"></i>
+                                    </div>
+                                    <div>
+                                        <h2 class="section-title mb-0" style="font-size: 20px;">Graf Jumlah Permohonan Diterima Mengikut Tahun</h2>
+                                        <p class="text-muted mb-0 small" style="font-size: 12.5px;">Statistik perbandingan bilangan permohonan yang didaftarkan dalam sistem bagi setiap tahun</p>
+                                    </div>
+                                </div>
+                            </div>
 
-                        <!-- Laporan -->
-
-                        <div class="col-12 col-md-6">
-
-                            <a
-                                href="dashboard.php?page=laporan"
-                                class="quick-card">
-
-                                <div class="quick-icon">
-
-                                    <i class="bi bi-bar-chart"></i>
-
+                            <div class="d-flex align-items-center gap-2 flex-wrap btn-print-hide">
+                                <div class="btn-group btn-group-sm shadow-sm" role="group">
+                                    <button type="button" class="btn btn-outline-secondary active" id="btnChartLine" onclick="setChartType('line')">
+                                        <i class="bi bi-graph-up me-1"></i> Garisan
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary" id="btnChartBar" onclick="setChartType('bar')">
+                                        <i class="bi bi-bar-chart-fill me-1"></i> Bar
+                                    </button>
                                 </div>
 
-                                <h3>
+                                <button type="button" class="btn btn-sm btn-outline-success d-inline-flex align-items-center gap-2 px-3 py-2 shadow-sm rounded-3 fw-semibold" onclick="cetakGrafTahunan()" title="Cetak Graf Terus">
+                                    <i class="bi bi-printer-fill"></i> Cetak Graf
+                                </button>
 
-                                    Laporan
-
-                                </h3>
-
-                                <p>
-
-                                    Lihat ringkasan dan laporan
-                                    berkaitan permohonan.
-
-                                </p>
-
-                            </a>
-
+                                <a href="cetak_graf_permohonan.php" target="_blank" class="btn btn-sm text-white d-inline-flex align-items-center gap-2 px-3 py-2 shadow-sm rounded-3 fw-semibold" style="background:#0f766e;" title="Buka Dokumen Cetakan Rasmi">
+                                    <i class="bi bi-file-earmark-text-fill"></i> Cetak Dokumen Rasmi
+                                </a>
+                            </div>
                         </div>
 
+                        <!-- Mini KPI Cards -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-6 col-md-3">
+                                <div class="kpi-mini-card">
+                                    <div class="kpi-mini-icon" style="background: #e0f2fe; color: #0284c7;">
+                                        <i class="bi bi-folder2-open"></i>
+                                    </div>
+                                    <div>
+                                        <div class="kpi-mini-val"><?= number_format($grandTotalPermohonan) ?></div>
+                                        <div class="kpi-mini-lbl">Jumlah Rekod</div>
+                                        <div class="kpi-mini-sub">Semua Tahun</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-6 col-md-3">
+                                <div class="kpi-mini-card">
+                                    <div class="kpi-mini-icon" style="background: #fef3c7; color: #d97706;">
+                                        <i class="bi bi-trophy-fill"></i>
+                                    </div>
+                                    <div>
+                                        <div class="kpi-mini-val">Tahun <?= htmlspecialchars($maxTahun) ?></div>
+                                        <div class="kpi-mini-lbl">Tahun Tertinggi</div>
+                                        <div class="kpi-mini-sub"><?= number_format($maxVal) ?> Permohonan</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-6 col-md-3">
+                                <div class="kpi-mini-card">
+                                    <div class="kpi-mini-icon" style="background: #f1f5f9; color: #475569;">
+                                        <i class="bi bi-calculator"></i>
+                                    </div>
+                                    <div>
+                                        <div class="kpi-mini-val"><?= number_format($avgPerYear, 1) ?></div>
+                                        <div class="kpi-mini-lbl">Purata / Tahun</div>
+                                        <div class="kpi-mini-sub"><?= count($yearlyStats) ?> Tahun Direkodkan</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-6 col-md-3">
+                                <div class="kpi-mini-card">
+                                    <div class="kpi-mini-icon" style="background: #ecfdf5; color: #059669;">
+                                        <i class="bi bi-patch-check-fill"></i>
+                                    </div>
+                                    <div>
+                                        <div class="kpi-mini-val text-success"><?= $overallRate ?>%</div>
+                                        <div class="kpi-mini-lbl">Kadar Diluluskan</div>
+                                        <div class="kpi-mini-sub"><?= number_format($grandTotalLulus) ?> Layak</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Canvas Graf -->
+                        <div class="chart-canvas-wrapper p-3 mb-4 rounded-3" style="background:#ffffff; border:1px solid #e2e8f0;">
+                            <canvas id="grafPermohonanTahunan" style="max-height: 350px; width:100%;"></canvas>
+                        </div>
+
+                        <!-- Jadual Data Ringkasan Mengikut Tahun -->
+                        <div class="chart-table-section">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <h5 class="mb-0 fw-bold text-dark" style="font-size: 15px;">
+                                    <i class="bi bi-table text-teal me-1" style="color:#0f766e;"></i> Ringkasan Data Statistik Mengikut Tahun
+                                </h5>
+                                <span class="badge bg-light text-dark border"><?= count($yearlyStats) ?> Tahun</span>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="table table-bordered table-hover align-middle mb-0" style="font-size: 13px;">
+                                    <thead style="background: #f8fafc; color: #1e293b; text-align: center;">
+                                        <tr>
+                                            <th style="width: 100px;">Tahun</th>
+                                            <th>Jumlah Diterima</th>
+                                            <th>Lulus</th>
+                                            <th>Tolak</th>
+                                            <th style="width: 130px;">Kadar Lulus (%)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php foreach ($yearlyStats as $yr => $data): ?>
+                                            <?php
+                                            $rate = $data['total'] > 0 ? round(($data['lulus'] / $data['total']) * 100, 1) : 0;
+                                            ?>
+                                            <tr>
+                                                <td class="text-center fw-bold" style="background:#f8fafc;">
+                                                    <i class="bi bi-calendar3 me-1 text-primary"></i><?= htmlspecialchars($yr) ?>
+                                                </td>
+                                                <td class="text-center fw-bold text-dark">
+                                                    <span class="badge rounded-pill bg-light text-dark border px-3 py-1" style="font-size:13px;">
+                                                        <?= number_format($data['total']) ?>
+                                                    </span>
+                                                </td>
+                                                <td class="text-center">
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill">
+                                                        <?= number_format($data['lulus']) ?>
+                                                    </span>
+                                                </td>
+                                                <td class="text-center">
+                                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 rounded-pill">
+                                                        <?= number_format($data['tolak']) ?>
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    <div class="d-flex align-items-center gap-2">
+                                                        <div class="progress flex-grow-1" style="height: 6px;">
+                                                            <div class="progress-bar bg-success" role="progressbar" style="width: <?= $rate ?>%;" aria-valuenow="<?= $rate ?>" aria-valuemin="0" aria-valuemax="100"></div>
+                                                        </div>
+                                                        <span class="fw-bold text-dark small" style="min-width: 38px; text-align: right;"><?= $rate ?>%</span>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
 
                     </div>
 
@@ -1292,6 +1738,177 @@ $diluluskan = kiraStatusPermohonan(
 
             }
         );
+
+        // =====================================================
+        // INISIALISASI GRAF PERMOHONAN MENGIKUT TAHUN
+        // =====================================================
+        let yearlyChart = null;
+        let currentChartType = 'line';
+
+        const chartLabels = <?= json_encode($chartLabels) ?>;
+        const chartTotals = <?= json_encode($chartTotals) ?>;
+        const chartLulus = <?= json_encode($chartLulus) ?>;
+        const chartMenunggu = <?= json_encode($chartMenunggu) ?>;
+        const chartKemaskini = <?= json_encode($chartKemaskini) ?>;
+        const chartTolak = <?= json_encode($chartTolak) ?>;
+
+        function renderYearlyChart(type) {
+            const canvasEl = document.getElementById('grafPermohonanTahunan');
+            if (!canvasEl) return;
+
+            const ctx = canvasEl.getContext('2d');
+
+            if (yearlyChart) {
+                yearlyChart.destroy();
+            }
+
+            const datasets = type === 'line' ? [
+                {
+                    label: 'Total Pemohon',
+                    data: chartTotals,
+                    borderColor: '#2563eb',
+                    backgroundColor: 'rgba(37, 99, 235, 0.08)',
+                    fill: true,
+                    tension: 0.35,
+                    borderWidth: 3,
+                    pointBackgroundColor: '#2563eb',
+                    pointBorderColor: '#ffffff',
+                    pointBorderWidth: 2,
+                    pointRadius: 6,
+                    pointHoverRadius: 8
+                },
+                {
+                    label: 'Total Lulus',
+                    data: chartLulus,
+                    borderColor: '#10b981',
+                    backgroundColor: 'rgba(16, 185, 129, 0.06)',
+                    fill: false,
+                    tension: 0.35,
+                    borderWidth: 2.5,
+                    pointBackgroundColor: '#10b981',
+                    pointBorderColor: '#ffffff',
+                    pointBorderWidth: 2,
+                    pointRadius: 6,
+                    pointHoverRadius: 8
+                },
+                {
+                    label: 'Total Tolak',
+                    data: chartTolak,
+                    borderColor: '#ef4444',
+                    backgroundColor: 'rgba(239, 68, 68, 0.06)',
+                    fill: false,
+                    tension: 0.35,
+                    borderWidth: 2.5,
+                    pointBackgroundColor: '#ef4444',
+                    pointBorderColor: '#ffffff',
+                    pointBorderWidth: 2,
+                    pointRadius: 6,
+                    pointHoverRadius: 8
+                }
+            ] : [
+                {
+                    label: 'Total Pemohon',
+                    data: chartTotals,
+                    backgroundColor: '#2563eb',
+                    borderRadius: 6
+                },
+                {
+                    label: 'Total Lulus',
+                    data: chartLulus,
+                    backgroundColor: '#10b981',
+                    borderRadius: 6
+                },
+                {
+                    label: 'Total Tolak',
+                    data: chartTolak,
+                    backgroundColor: '#ef4444',
+                    borderRadius: 6
+                }
+            ];
+
+            yearlyChart = new Chart(ctx, {
+                type: type,
+                data: {
+                    labels: chartLabels.map(y => 'Tahun ' + y),
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                boxWidth: 14,
+                                font: { size: 12, weight: 'bold', family: 'Inter, system-ui, sans-serif' },
+                                color: '#334155',
+                                padding: 16
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(15, 23, 42, 0.92)',
+                            titleFont: { size: 13, weight: 'bold' },
+                            bodyFont: { size: 12 },
+                            padding: 12,
+                            cornerRadius: 8,
+                            callbacks: {
+                                footer: function(items) {
+                                    if (type === 'bar') {
+                                        let total = 0;
+                                        items.forEach(item => total += item.raw);
+                                        return 'Jumlah: ' + total + ' Permohonan';
+                                    }
+                                    return '';
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: {
+                                font: { size: 12, weight: '600' },
+                                color: '#475569'
+                            }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                stepSize: 1,
+                                font: { size: 12 },
+                                color: '#64748b'
+                            },
+                            grid: { color: '#f1f5f9' },
+                            title: {
+                                display: true,
+                                text: 'Bilangan Permohonan Diterima',
+                                font: { size: 11, weight: 'bold' },
+                                color: '#64748b'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function setChartType(type) {
+            currentChartType = type;
+            const bBar = document.getElementById('btnChartBar');
+            const bLine = document.getElementById('btnChartLine');
+            if (bBar && bLine) {
+                bBar.classList.toggle('active', type === 'bar');
+                bLine.classList.toggle('active', type === 'line');
+            }
+            renderYearlyChart(type);
+        }
+
+        function cetakGrafTahunan() {
+            window.print();
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            renderYearlyChart('line');
+        });
     </script>
 
 

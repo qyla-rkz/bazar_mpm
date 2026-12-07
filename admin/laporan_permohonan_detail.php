@@ -49,6 +49,8 @@ $sql = "
         pb.gmail,
         pb.username,
 
+        COALESCE(NULLIF(pb.gambar_pemohon, ''), NULLIF(pg.gambar_pemohon, ''), pg.google_picture, '') AS gambar_pemohon,
+
         pb.ssm_pdf,
         pb.buku_suntikan_tifoid_pdf,
         pb.sijil_pengendali_makanan_pdf,
@@ -61,6 +63,7 @@ $sql = "
         pb.tarikh_suntikan,
 
         pb.lokasi_bazar,
+        pb.pilihan_petak,
         pb.kategori_jualan,
         pb.jenis_kategori_jualan,
 
@@ -82,6 +85,9 @@ $sql = "
         j.nama_jabatan AS semak_jabatan
 
     FROM permohonan_bazar pb
+
+    LEFT JOIN peniaga pg
+        ON (pg.username = pb.username OR (pg.email = pb.gmail AND pb.gmail != ''))
 
     LEFT JOIN pengguna p
         ON pb.disemak_oleh = p.id_staf
@@ -211,7 +217,7 @@ function detailDate($value)
     }
 
     return date(
-        'd/m/Y H:i',
+        'd/m/Y H:i:s',
         $timestamp
     );
 }
@@ -326,6 +332,8 @@ $alamat =
 
 $lokasi_bazar =
     $permohonan['lokasi_bazar'] ?? '';
+$pilihan_petak =
+    $permohonan['pilihan_petak'] ?? '1 Petak';
 
 $kategori_jualan =
     $permohonan['kategori_jualan'] ?? '';
@@ -364,6 +372,9 @@ $semak_jawatan =
 
 $semak_jabatan =
     $permohonan['semak_jabatan'] ?? '';
+
+$gambar_pemohon =
+    $permohonan['gambar_pemohon'] ?? '';
 
 
 $ssm_pdf =
@@ -681,6 +692,90 @@ $sijil_makanan_pdf =
         /* =========================================================
    INFORMATION
 ========================================================= */
+
+        .pemohon-detail-flex {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 20px;
+            width: 100%;
+        }
+
+        .pemohon-detail-flex .info-grid {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .pemohon-photo-corner {
+            flex-shrink: 0;
+            width: 125px;
+            text-align: center;
+            padding-top: 4px;
+        }
+
+        .pemohon-photo-frame {
+            width: 115px;
+            height: 145px;
+            border-radius: 8px;
+            border: 2px solid #0d9488;
+            overflow: hidden;
+            background: #f8fafc;
+            box-shadow: 0 4px 12px rgba(13, 148, 136, 0.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto;
+        }
+
+        .pemohon-photo-frame img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .pemohon-photo-frame.no-photo {
+            border: 2px dashed #cbd5e1;
+            color: #94a3b8;
+            background: #f1f5f9;
+        }
+
+        .pemohon-photo-caption {
+            font-size: 11px;
+            font-weight: 700;
+            color: #0f766e;
+            margin-top: 6px;
+            letter-spacing: 0.3px;
+            text-transform: uppercase;
+        }
+
+        @media (max-width: 680px) {
+            .pemohon-detail-flex {
+                flex-direction: column-reverse;
+                align-items: center;
+            }
+            .pemohon-photo-corner {
+                margin-bottom: 15px;
+                padding-top: 0;
+            }
+        }
+
+        @media print {
+            .pemohon-detail-flex {
+                display: flex !important;
+                flex-direction: row !important;
+            }
+            .pemohon-photo-corner {
+                display: block !important;
+            }
+            .pemohon-photo-frame {
+                border: 1.5px solid #000 !important;
+                box-shadow: none !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
 
         .info-grid {
 
@@ -1315,7 +1410,7 @@ $sijil_makanan_pdf =
 
                 <div class="borang-identity-info">
                     <h2>MAJLIS PERBANDARAN MUAR</h2>
-                    <p>Jalan Pintasan Muar, 84000 Muar, Johor</p>
+                    <p><a href="https://maps.app.goo.gl/LKwyMUFgF84gsLAr7" target="_blank" style="color: inherit; text-decoration: none;">Majlis Perbandaran Muar, Jalan Pintasan Muar, 84000 Muar, Johor Darul Ta'zim</a></p>
                 </div>
             </div>
 
@@ -1339,12 +1434,7 @@ $sijil_makanan_pdf =
             <p>
 
                 No. Rujukan:
-                BZ/<?php echo date('y'); ?>/<?php echo str_pad(
-                                                (int)$permohonan['id'],
-                                                4,
-                                                '0',
-                                                STR_PAD_LEFT
-                                            ); ?>
+                <?php echo htmlspecialchars(formatNoRujukan($permohonan)); ?>
 
             </p>
             <br>
@@ -1371,7 +1461,44 @@ $sijil_makanan_pdf =
 
             <div class="detail-card-body">
 
-                <div class="info-grid">
+                <?php
+                // Cari laluan fail gambar pemohon
+                $photoUrl = '';
+                $photoSource = $gambar_pemohon;
+
+                if (!empty($photoSource)) {
+                    if (filter_var($photoSource, FILTER_VALIDATE_URL) || strpos($photoSource, 'googleusercontent.com') !== false || strpos($photoSource, 'http://') === 0 || strpos($photoSource, 'https://') === 0) {
+                        $photoUrl = $photoSource;
+                    } else {
+                        $cleanPath = ltrim(str_replace(['../', './'], '', $photoSource), '/\\');
+                        $docRoot = realpath(__DIR__ . '/..');
+                        $safeUser = preg_replace('/[^A-Za-z0-9_\-]/', '_', $username);
+
+                        $candidates = [
+                            $cleanPath,
+                            'uploads/permohonan/' . $safeUser . '/' . basename($photoSource),
+                            'uploads/permohonan/' . basename($photoSource),
+                            'uploads/profil/' . basename($photoSource)
+                        ];
+                        
+                        $found = false;
+                        foreach ($candidates as $cand) {
+                            if (file_exists($docRoot . '/' . $cand)) {
+                                $photoUrl = '../' . $cand;
+                                $found = true;
+                                break;
+                            }
+                        }
+                        if (!$found) {
+                            $photoUrl = '../' . $cleanPath;
+                        }
+                    }
+                }
+                ?>
+
+                <div class="pemohon-detail-flex">
+
+                    <div class="info-grid">
 
 
                     <div class="info-item">
@@ -1472,7 +1599,7 @@ $sijil_makanan_pdf =
                     <div class="info-item">
 
                         <div class="info-label">
-                            Tarikh Suntikan Tifoid
+                            Tarikh Suntikan Anti-Tifoid
                         </div>
 
                         <div class="info-value">
@@ -1546,6 +1673,32 @@ $sijil_makanan_pdf =
 
                 </div>
 
+                    <!-- FOTO PEMOHON (PENJURU KANAN ATAS BERMULA BARIS NAMA) -->
+                    <div class="pemohon-photo-corner">
+                        <div class="pemohon-photo-frame <?php echo empty($photoUrl) ? 'no-photo' : ''; ?>">
+                            <?php if (!empty($photoUrl)): ?>
+                                <a href="<?php echo htmlspecialchars($photoUrl); ?>" target="_blank" title="Klik untuk lihat gambar penuh" style="display:block; width:100%; height:100%;">
+                                    <img src="<?php echo htmlspecialchars($photoUrl); ?>" alt="Gambar Pemohon" referrerpolicy="no-referrer">
+                                </a>
+                            <?php else: ?>
+                                <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; color:#94a3b8; height:100%;">
+                                    <i class="bi bi-person-fill" style="font-size: 44px; line-height:1;"></i>
+                                    <span style="font-size: 10px; font-weight:600; margin-top:2px;">Tiada Gambar</span>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                        <div class="pemohon-photo-caption">
+                            Gambar Pemohon
+                        </div>
+                        <?php if (!empty($photoUrl)): ?>
+                            <a href="<?php echo htmlspecialchars($photoUrl); ?>" target="_blank" class="no-print" style="font-size: 11px; color: #0d9488; text-decoration: none; display: inline-block; margin-top: 3px; font-weight:600;">
+                                <i class="bi bi-arrows-fullscreen"></i> Penuh
+                            </a>
+                        <?php endif; ?>
+                    </div>
+
+                </div>
+
             </div>
 
         </div>
@@ -1586,6 +1739,27 @@ $sijil_makanan_pdf =
                                 $lokasi_bazar
                             );
                             ?>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="info-item">
+
+                        <div class="info-label">
+                            Pilihan Petak
+                        </div>
+
+                        <div class="info-value">
+
+                            <span class="badge bg-primary-subtle text-primary border border-primary px-2 py-1" style="font-size:0.85rem;">
+                                <?php
+                                echo detailValue(
+                                    $pilihan_petak
+                                );
+                                ?>
+                            </span>
 
                         </div>
 
@@ -1713,7 +1887,7 @@ $sijil_makanan_pdf =
 
                     echo documentLink(
                         $buku_tifoid_pdf,
-                        'Buku Suntikan Tifoid',
+                        'Buku Suntikan Anti-Tifoid',
                         $username
                     );
 

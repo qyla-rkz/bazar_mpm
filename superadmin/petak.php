@@ -19,8 +19,27 @@ require_once __DIR__ . '/../api/config.php';
    SEMAK ADMIN LOGIN
 ========================================================= */
 
-if (empty($_SESSION['user_staf'])) {
-    exit('Akses tidak dibenarkan. Sila log masuk sebagai pentadbir.');
+if (empty($_SESSION['user_staf']) && !empty($_SESSION['id_staf'])) {
+    $_SESSION['user_staf'] = $_SESSION['id_staf'];
+}
+if (empty($_SESSION['user_staf']) && !empty($_SESSION['user_id'])) {
+    $sStmt = $conn->prepare("SELECT id_staf, nama, peranan FROM pengguna WHERE id_pengguna = ? LIMIT 1");
+    if ($sStmt) {
+        $sStmt->bind_param("i", $_SESSION['user_id']);
+        $sStmt->execute();
+        $sRes = $sStmt->get_result();
+        if ($sRow = $sRes->fetch_assoc()) {
+            $_SESSION['user_staf'] = $sRow['id_staf'];
+            $_SESSION['id_staf'] = $sRow['id_staf'];
+            if (empty($_SESSION['user_nama'])) $_SESSION['user_nama'] = $sRow['nama'];
+            if (empty($_SESSION['user_peranan'])) $_SESSION['user_peranan'] = $sRow['peranan'];
+        }
+        $sStmt->close();
+    }
+}
+if (empty($_SESSION['user_staf']) && empty($_SESSION['user_id'])) {
+    header('Location: ../login_administrator.php');
+    exit('Akses tidak dibenarkan. Sila log masuk sebagai staf.');
 }
 
 /* =========================================================
@@ -175,7 +194,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             /* =============================================
-               3. AKTIF / NYAH AKTIF LOKASI
+               3. PADAM / DELETE LOKASI
+            ============================================= */ elseif ($action === 'padam_lokasi' || $action === 'delete_lokasi') {
+
+                $lokasiID = (int) (
+                    $_POST['lokasi_id'] ?? 0
+                );
+
+                if ($lokasiID <= 0) {
+                    throw new Exception(
+                        'Maklumat lokasi tidak sah.'
+                    );
+                }
+
+                // Semak jika lokasi digunakan dalam permohonan peniaga
+                $chkApp = $conn->prepare(
+                    "SELECT COUNT(*) AS total FROM permohonan_bazar WHERE lokasi_id = ?"
+                );
+                $chkApp->bind_param('i', $lokasiID);
+                $chkApp->execute();
+                $appRes = $chkApp->get_result()->fetch_assoc();
+                $appCount = (int) ($appRes['total'] ?? 0);
+                $chkApp->close();
+
+                if ($appCount > 0) {
+                    throw new Exception(
+                        "Lokasi ini tidak boleh dipadam kerana terdapat {$appCount} permohonan peniaga yang menggunakan tapak lokasi ini."
+                    );
+                }
+
+                // Padam rekod kuota tahunan petak berkaitan
+                $delPetak = $conn->prepare(
+                    "DELETE FROM petak_tahunan WHERE lokasi_id = ?"
+                );
+                $delPetak->bind_param('i', $lokasiID);
+                $delPetak->execute();
+                $delPetak->close();
+
+                // Padam lokasi bazar
+                $delLok = $conn->prepare(
+                    "DELETE FROM lokasi_bazar WHERE id = ?"
+                );
+                $delLok->bind_param('i', $lokasiID);
+                $delLok->execute();
+
+                if ($delLok->affected_rows < 1) {
+                    throw new Exception('Gagal memadam lokasi atau lokasi tidak dijumpai.');
+                }
+                $delLok->close();
+
+                $successMessage = 'Lokasi dan kuota petak berkaitan telah berjaya dipadam.';
+
+            } /* =============================================
+               3B. AKTIF / NYAH AKTIF LOKASI (LEGACY FALLBACK)
             ============================================= */ elseif ($action === 'status_lokasi') {
 
                 $lokasiID = (int) (
@@ -216,7 +287,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             /* =============================================
-               4. SIMPAN KUOTA TAHUNAN
+               4. SIMPAN KUOTA TAHUNAN & KATEGORI
             ============================================= */ elseif ($action === 'simpan_petak') {
 
                 $lokasiID = (int) (
@@ -227,20 +298,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $_POST['tahun'] ?? 0
                 );
 
-                $jumlahPetak = filter_var(
-                    $_POST['jumlah_petak'] ?? null,
-                    FILTER_VALIDATE_INT
-                );
+                $kuota1Petak = max(0, (int)($_POST['kuota_1petak'] ?? 0));
+                $kuota2Petak = max(0, (int)($_POST['kuota_2petak'] ?? 0));
+                $kuotaBerbakar = max(0, (int)($_POST['kuota_berbakar'] ?? 0));
+
+                if (isset($_POST['jumlah_petak']) && trim((string)$_POST['jumlah_petak']) !== '' && !isset($_POST['kuota_1petak'])) {
+                    $jumlahPetak = max(0, (int)$_POST['jumlah_petak']);
+                    $kuota1Petak = $jumlahPetak;
+                } else {
+                    $jumlahPetak = $kuota1Petak + ($kuota2Petak * 2) + $kuotaBerbakar;
+                }
 
                 if (
                     $lokasiID <= 0 ||
                     $tahun < 2000 ||
                     $tahun > 2155 ||
-                    $jumlahPetak === false ||
                     $jumlahPetak < 0
                 ) {
                     throw new Exception(
-                        'Maklumat tahun atau jumlah petak tidak sah.'
+                        'Maklumat tahun atau kuota petak tidak sah.'
                     );
                 }
 
@@ -274,7 +350,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     /* Kira permohonan yang telah diluluskan */
 
                     $stmt = $conn->prepare(
-                        "SELECT COUNT(*) AS jumlah
+                        "SELECT COALESCE(SUM(CASE WHEN pilihan_petak LIKE '%2%' THEN 2 ELSE 1 END), 0) AS jumlah
                          FROM permohonan_bazar
                          WHERE lokasi_id = ?
                            AND tahun_bazar = ?
@@ -297,28 +373,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     if ($jumlahPetak < $approvedCount) {
                         throw new Exception(
-                            'Jumlah petak tidak boleh kurang daripada ' .
+                            'Jumlah petak (' . $jumlahPetak . ') tidak boleh kurang daripada ' .
                                 $approvedCount .
-                                ' permohonan yang telah diluluskan.'
+                                ' petak permohonan yang telah diluluskan.'
                         );
                     }
 
-                    /* Simpan atau kemaskini kuota */
-
-                    /* Simpan kuota tahunan */
+                    /* Simpan atau kemaskini kuota tahunan & kategori */
                     $stmt = $conn->prepare(
                         "INSERT INTO petak_tahunan
-        (lokasi_id, tahun, jumlah_petak)
-     VALUES (?, ?, ?)
-     ON DUPLICATE KEY UPDATE
-        jumlah_petak = VALUES(jumlah_petak)"
+                            (lokasi_id, tahun, jumlah_petak, kuota_1petak, kuota_2petak, kuota_berbakar)
+                         VALUES (?, ?, ?, ?, ?, ?)
+                         ON DUPLICATE KEY UPDATE
+                            jumlah_petak = VALUES(jumlah_petak),
+                            kuota_1petak = VALUES(kuota_1petak),
+                            kuota_2petak = VALUES(kuota_2petak),
+                            kuota_berbakar = VALUES(kuota_berbakar)"
                     );
 
                     $stmt->bind_param(
-                        'iii',
+                        'iiiiii',
                         $lokasiID,
                         $tahun,
-                        $jumlahPetak
+                        $jumlahPetak,
+                        $kuota1Petak,
+                        $kuota2Petak,
+                        $kuotaBerbakar
                     );
 
                     $stmt->execute();
@@ -327,8 +407,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     /* Kemaskini bil_petak_mpm dalam lokasi_bazar */
                     $stmt = $conn->prepare(
                         "UPDATE lokasi_bazar
-     SET bil_petak_mpm = ?
-     WHERE id = ?"
+                         SET bil_petak_mpm = ?
+                         WHERE id = ?"
                     );
 
                     $stmt->bind_param(
@@ -343,9 +423,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $conn->commit();
 
                     $successMessage =
-                        'Jumlah petak tahun ' .
-                        $tahun .
-                        ' berjaya disimpan.';
+                        'Had kuota petak tahun ' . $tahun . ' (1 Petak: ' . $kuota1Petak . ', 2 Petak: ' . $kuota2Petak . ', Berbakar: ' . $kuotaBerbakar . ', Jumlah: ' . $jumlahPetak . ') berjaya disimpan.';
 
                     $selectedYear = $tahun;
                 } catch (Throwable $e) {
@@ -410,11 +488,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     $stmt = $conn->prepare(
                         "INSERT IGNORE INTO petak_tahunan
-                            (lokasi_id, tahun, jumlah_petak)
+                            (lokasi_id, tahun, jumlah_petak, kuota_1petak, kuota_2petak, kuota_berbakar)
                          SELECT
                             p.lokasi_id,
                             ?,
-                            p.jumlah_petak
+                            p.jumlah_petak,
+                            p.kuota_1petak,
+                            p.kuota_2petak,
+                            p.kuota_berbakar
                          FROM petak_tahunan p
                          INNER JOIN lokasi_bazar l
                             ON l.id = p.lokasi_id
@@ -617,6 +698,9 @@ $stmt = $conn->prepare(
         l.nama_lokasi,
         l.aktif,
         p.jumlah_petak,
+        COALESCE(p.kuota_1petak, 0) AS kuota_1petak,
+        COALESCE(p.kuota_2petak, 0) AS kuota_2petak,
+        COALESCE(p.kuota_berbakar, 0) AS kuota_berbakar,
         COALESCE(a.jumlah_diluluskan, 0) AS jumlah_diluluskan
      FROM lokasi_bazar l
 
@@ -627,7 +711,7 @@ $stmt = $conn->prepare(
      LEFT JOIN (
         SELECT
             lokasi_id,
-            COUNT(*) AS jumlah_diluluskan
+            COALESCE(SUM(CASE WHEN pilihan_petak LIKE '%2%' THEN 2 ELSE 1 END), 0) AS jumlah_diluluskan
         FROM permohonan_bazar
         WHERE tahun_bazar = ?
           AND status = 'Diluluskan'
@@ -783,6 +867,23 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
 
     .petak-page .btn-outline-petak:hover {
         background: #eaf7f2;
+    }
+
+    .petak-page .btn-outline-danger-petak {
+        background: #fff;
+        color: #dc2626;
+        border: 1px solid #dc2626;
+        border-radius: 8px;
+        padding: 8px 12px;
+        font-size: 13px;
+        font-weight: 600;
+        transition: all 0.2s ease;
+    }
+
+    .petak-page .btn-outline-danger-petak:hover {
+        background: #fef2f2;
+        color: #b91c1c;
+        border-color: #b91c1c;
     }
 
     /* 滚动表格容器 */
@@ -1329,12 +1430,15 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
 
                 <thead>
                     <tr>
-                        <th style="width:55px;">Bil.</th>
+                        <th style="width:45px;">Bil.</th>
                         <th>Nama Lokasi</th>
-                        <th>Status Lokasi</th>
-                        <th>Jumlah Petak</th>
-                        <th>Kemaskini Kuota</th>
-                        <th>Tindakan Lokasi</th>
+                        <th>Status</th>
+                        <th style="text-align:center;">Had 1 Petak</th>
+                        <th style="text-align:center;">Had 2 Petak</th>
+                        <th style="text-align:center;">Had Berbakar</th>
+                        <th style="text-align:center;">Jumlah Petak</th>
+                        <th style="text-align:center;">Tetapan Had Kuota</th>
+                        <th style="text-align:center;">Tindakan</th>
                     </tr>
                 </thead>
 
@@ -1343,7 +1447,7 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
                     <?php if (empty($lokasiList)): ?>
 
                         <tr>
-                            <td colspan="6" class="petak-empty">
+                            <td colspan="9" class="petak-empty">
                                 Tiada lokasi dijumpai.
                             </td>
                         </tr>
@@ -1356,6 +1460,9 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
                             $jumlahPetak = $lokasi['jumlah_petak'] !== null
                                 ? (int) $lokasi['jumlah_petak']
                                 : null;
+                            $k1 = (int) ($lokasi['kuota_1petak'] ?? 0);
+                            $k2 = (int) ($lokasi['kuota_2petak'] ?? 0);
+                            $kb = (int) ($lokasi['kuota_berbakar'] ?? 0);
 
                             $aktif = (int) $lokasi['aktif'] === 1;
                             ?>
@@ -1390,7 +1497,25 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
 
                                 </td>
 
-                                <td>
+                                <td style="text-align:center;">
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 fw-bold" style="font-size:0.85rem;">
+                                        <?= $k1 ?>
+                                    </span>
+                                </td>
+
+                                <td style="text-align:center;">
+                                    <span class="badge bg-info-subtle text-info border border-info-subtle px-2 py-1 fw-bold" style="font-size:0.85rem;">
+                                        <?= $k2 ?>
+                                    </span>
+                                </td>
+
+                                <td style="text-align:center;">
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 fw-bold" style="font-size:0.85rem;">
+                                        <?= $kb ?>
+                                    </span>
+                                </td>
+
+                                <td style="text-align:center;">
 
                                     <?php if ($jumlahPetak === null): ?>
 
@@ -1400,7 +1525,7 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
 
                                     <?php else: ?>
 
-                                        <span class="petak-number">
+                                        <span class="petak-number fw-bold text-success" style="font-size:1.05rem;">
                                             <?= number_format($jumlahPetak) ?>
                                         </span>
 
@@ -1408,50 +1533,22 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
 
                                 </td>
 
-                                <td>
+                                <td style="text-align:center;">
 
-                                    <form method="POST"
-                                        class="petak-inline-form"
-                                        onsubmit="return confirm(
-                                          'Simpan jumlah petak bagi lokasi ini untuk tahun <?= $selectedYear ?>?'
-                                      );">
-
-                                        <input type="hidden"
-                                            name="csrf_token"
-                                            value="<?= petak_h($_SESSION['petak_csrf']) ?>">
-
-                                        <input type="hidden"
-                                            name="action"
-                                            value="simpan_petak">
-
-                                        <input type="hidden"
-                                            name="lokasi_id"
-                                            value="<?= (int) $lokasi['id'] ?>">
-
-                                        <input type="hidden"
-                                            name="tahun"
-                                            value="<?= $selectedYear ?>">
-
-                                        <input type="number"
-                                            name="jumlah_petak"
-                                            class="form-control"
-                                            min="0"
-                                            step="1"
-                                            value="<?= $jumlahPetak !== null
-                                                        ? $jumlahPetak
-                                                        : '' ?>"
-                                            placeholder="Jumlah"
-                                            aria-label="Jumlah petak"
-                                            required>
-
-                                        <button type="submit"
-                                            class="btn btn-petak petak-small-btn">
-
-                                            Simpan
-
-                                        </button>
-
-                                    </form>
+                                    <button type="button"
+                                        class="btn btn-sm btn-outline-primary fw-semibold px-2 py-1"
+                                        style="font-size:0.82rem; border-radius:6px;"
+                                        onclick="petakEditKuota(
+                                            <?= (int) $lokasi['id'] ?>,
+                                            <?= htmlspecialchars(json_encode($lokasi['nama_lokasi']), ENT_QUOTES, 'UTF-8') ?>,
+                                            <?= $k1 ?>,
+                                            <?= $k2 ?>,
+                                            <?= $kb ?>,
+                                            <?= (int)$jumlahPetak ?>
+                                        )"
+                                        title="Tetapkan Had Kuota Mengikut Kategori">
+                                        <i class="bi bi-sliders me-1"></i> Tetapkan Had
+                                    </button>
 
                                 </td>
 
@@ -1482,11 +1579,7 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
                                         </button>
 
                                         <form method="POST"
-                                            onsubmit="return confirm(
-                                              '<?= $aktif
-                                                    ? 'Nyahaktifkan lokasi ini?'
-                                                    : 'Aktifkan semula lokasi ini?' ?>'
-                                          );">
+                                            onsubmit="return confirm('Adakah anda pasti mahu memadam lokasi <?= petak_h($lokasi['nama_lokasi']) ?>? Tindakan ini tidak boleh dibatalkan.');">
 
                                             <input type="hidden"
                                                 name="csrf_token"
@@ -1494,23 +1587,16 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
 
                                             <input type="hidden"
                                                 name="action"
-                                                value="status_lokasi">
+                                                value="padam_lokasi">
 
                                             <input type="hidden"
                                                 name="lokasi_id"
                                                 value="<?= (int) $lokasi['id'] ?>">
 
-                                            <input type="hidden"
-                                                name="status_baru"
-                                                value="<?= $aktif ? 0 : 1 ?>">
-
                                             <button type="submit"
-                                                class="btn btn-outline-petak petak-small-btn">
-
-                                                <?= $aktif
-                                                    ? 'Nyahaktif'
-                                                    : 'Aktifkan' ?>
-
+                                                class="btn btn-outline-danger-petak petak-small-btn"
+                                                title="Padam Lokasi">
+                                                <i class="bi bi-trash"></i> Delete
                                             </button>
 
                                         </form>
@@ -1639,4 +1725,162 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
 
         modal.show();
     }
+
+    function petakEditKuota(id, nama, k1, k2, kb, jml) {
+        document.getElementById('kuotaLokasiID').value = id;
+        document.getElementById('kuotaLokasiNama').textContent = nama;
+        document.getElementById('inputKuota1Petak').value = k1;
+        document.getElementById('inputKuota2Petak').value = k2;
+        document.getElementById('inputKuotaBerbakar').value = kb;
+        calcTotalPetak();
+
+        const modalElement = document.getElementById('petakModalKuota');
+        if (typeof bootstrap === 'undefined') {
+            alert('Bootstrap JavaScript belum dimuatkan.');
+            return;
+        }
+        const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+        modal.show();
+    }
+
+    function calcTotalPetak() {
+        const k1 = parseInt(document.getElementById('inputKuota1Petak').value) || 0;
+        const k2 = parseInt(document.getElementById('inputKuota2Petak').value) || 0;
+        const kb = parseInt(document.getElementById('inputKuotaBerbakar').value) || 0;
+        const total = k1 + (k2 * 2) + kb;
+        const prev = document.getElementById('previewTotalPetak');
+        if (prev) {
+            prev.textContent = total.toLocaleString();
+        }
+    }
 </script>
+
+<!-- =========================================================
+     MODAL TETAPAN HAD KUOTA MENGIKUT KATEGORI
+========================================================== -->
+
+<div class="modal fade"
+    id="petakModalKuota"
+    tabindex="-1"
+    aria-labelledby="petakModalKuotaLabel"
+    aria-hidden="true">
+
+    <div class="modal-dialog modal-dialog-centered">
+
+        <div class="modal-content">
+
+            <form method="POST">
+
+                <div class="modal-header">
+
+                    <h5 class="modal-title" id="petakModalKuotaLabel">
+                        <i class="bi bi-sliders me-2 text-primary"></i>
+                        Tetapan Had Kuota: <span id="kuotaLokasiNama" class="text-dark fw-bold"></span>
+                    </h5>
+
+                    <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal"></button>
+
+                </div>
+
+                <div class="modal-body">
+
+                    <input type="hidden"
+                        name="csrf_token"
+                        value="<?= petak_h($_SESSION['petak_csrf']) ?>">
+
+                    <input type="hidden"
+                        name="action"
+                        value="simpan_petak">
+
+                    <input type="hidden"
+                        name="lokasi_id"
+                        id="kuotaLokasiID">
+
+                    <input type="hidden"
+                        name="tahun"
+                        value="<?= $selectedYear ?>">
+
+                    <div class="alert alert-info py-2 px-3 small mb-3" style="font-size:0.83rem;">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Tetapkan had permohonan bagi setiap kategori petak untuk tahun <strong><?= $selectedYear ?></strong>. Had ini menentukan senarai kelayakan automatik mengikut masa pendaftaran pemohon di portal Staf/Admin.
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold d-flex justify-content-between mb-1" style="font-size:0.9rem;">
+                            <span><i class="bi bi-shop text-primary me-1"></i> Had 1 Petak (Biasa)</span>
+                            <span class="text-muted small">Unit: 1 Petak</span>
+                        </label>
+                        <input type="number"
+                            name="kuota_1petak"
+                            id="inputKuota1Petak"
+                            class="form-control"
+                            min="0"
+                            step="1"
+                            required
+                            oninput="calcTotalPetak()">
+                        <div class="form-text small" style="font-size:0.75rem;">Jumlah kuota permohonan 1 petak yang layak diluluskan.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold d-flex justify-content-between mb-1" style="font-size:0.9rem;">
+                            <span><i class="bi bi-shop-window text-info me-1"></i> Had 2 Petak (Berkembar)</span>
+                            <span class="text-muted small">Unit: 2 Petak</span>
+                        </label>
+                        <input type="number"
+                            name="kuota_2petak"
+                            id="inputKuota2Petak"
+                            class="form-control"
+                            min="0"
+                            step="1"
+                            required
+                            oninput="calcTotalPetak()">
+                        <div class="form-text small" style="font-size:0.75rem;">Jumlah permohonan 2 petak (1 permohonan menggunakan 2 petak fizikal).</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold d-flex justify-content-between mb-1" style="font-size:0.9rem;">
+                            <span><i class="bi bi-fire text-warning me-1"></i> Had Petak Berbakar</span>
+                            <span class="text-muted small">Unit: 1 Petak Berbakar</span>
+                        </label>
+                        <input type="number"
+                            name="kuota_berbakar"
+                            id="inputKuotaBerbakar"
+                            class="form-control"
+                            min="0"
+                            step="1"
+                            required
+                            oninput="calcTotalPetak()">
+                        <div class="form-text small" style="font-size:0.75rem;">Khas bagi jualan makanan berunsur pembakaran/asap.</div>
+                    </div>
+
+                    <div class="p-3 bg-light rounded-3 border d-flex align-items-center justify-content-between mt-3">
+                        <span class="fw-bold text-dark" style="font-size:0.88rem;">Anggaran Jumlah Petak Fizikal Lokasi:</span>
+                        <span id="previewTotalPetak" class="fw-bold text-success fs-5">0</span>
+                    </div>
+
+                </div>
+
+                <div class="modal-footer">
+
+                    <button type="button"
+                        class="btn btn-light"
+                        data-bs-dismiss="modal">
+                        Batal
+                    </button>
+
+                    <button type="submit"
+                        class="btn btn-petak">
+                        <i class="bi bi-check2-circle me-1"></i> Simpan Had Kuota
+                    </button>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+</div>

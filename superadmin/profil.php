@@ -10,10 +10,26 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-if (
-    !isset($_SESSION['user_staf']) ||
-    empty($_SESSION['user_staf'])
-) {
+if (empty($_SESSION['user_staf']) && !empty($_SESSION['id_staf'])) {
+    $_SESSION['user_staf'] = $_SESSION['id_staf'];
+}
+if (empty($_SESSION['user_staf']) && !empty($_SESSION['user_id'])) {
+    $sStmt = $conn->prepare("SELECT id_staf, nama, peranan FROM pengguna WHERE id_pengguna = ? LIMIT 1");
+    if ($sStmt) {
+        $sStmt->bind_param("i", $_SESSION['user_id']);
+        $sStmt->execute();
+        $sRes = $sStmt->get_result();
+        if ($sRow = $sRes->fetch_assoc()) {
+            $_SESSION['user_staf'] = $sRow['id_staf'];
+            $_SESSION['id_staf'] = $sRow['id_staf'];
+            if (empty($_SESSION['user_nama'])) $_SESSION['user_nama'] = $sRow['nama'];
+            if (empty($_SESSION['user_peranan'])) $_SESSION['user_peranan'] = $sRow['peranan'];
+        }
+        $sStmt->close();
+    }
+}
+if (empty($_SESSION['user_staf']) && empty($_SESSION['user_id'])) {
+    header('Location: ../login_administrator.php');
     exit('Akses tidak dibenarkan.');
 }
 
@@ -37,6 +53,7 @@ SELECT
     p.peranan,
     p.status,
     p.id_jabatan,
+    p.gambar,
     j.nama_jabatan
 
 FROM pengguna p
@@ -76,6 +93,87 @@ if (!$admin) {
 ========================================================= */
 
 $id_pengguna = (int)$admin['id_pengguna'];
+
+
+/* =========================================================
+   PENGENDALIAN MUAT NAIK / PADAM GAMBAR PROFIL
+========================================================= */
+$msgAvatarSuccess = '';
+$msgAvatarError = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'kemaskini_gambar') {
+    if (isset($_POST['padam_gambar']) && $_POST['padam_gambar'] === '1') {
+        if (!empty($admin['gambar'])) {
+            $oldFile = __DIR__ . '/../' . ltrim($admin['gambar'], '/');
+            if (file_exists($oldFile)) {
+                @unlink($oldFile);
+            }
+        }
+        $upStmt = $conn->prepare("UPDATE pengguna SET gambar = NULL WHERE id_staf = ?");
+        if ($upStmt) {
+            $upStmt->bind_param("s", $currentStaffID);
+            $upStmt->execute();
+            $upStmt->close();
+        }
+        $admin['gambar'] = null;
+        $_SESSION['user_gambar'] = null;
+        $msgAvatarSuccess = 'Gambar profil telah berjaya dipadam.';
+    } elseif (isset($_FILES['gambar_profil']) && $_FILES['gambar_profil']['error'] !== UPLOAD_ERR_NO_FILE) {
+        $file = $_FILES['gambar_profil'];
+
+        if ($file['error'] !== UPLOAD_ERR_OK) {
+            $msgAvatarError = 'Ralat semasa memuat naik fail gambar. Sila cuba lagi.';
+        } else {
+            $allowedMimes = ['image/jpeg', 'image/png', 'image/jpg', 'image/webp'];
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            $mime = finfo_file($finfo, $file['tmp_name']);
+            finfo_close($finfo);
+
+            $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+            $allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
+
+            if (!in_array($mime, $allowedMimes) || !in_array($ext, $allowedExts)) {
+                $msgAvatarError = 'Format fail tidak sah. Sila muat naik fail gambar (JPG, JPEG, PNG, WEBP) sahaja.';
+            } elseif ($file['size'] > 5 * 1024 * 1024) {
+                $msgAvatarError = 'Saiz fail gambar melebihi had 5MB.';
+            } else {
+                $targetDir = __DIR__ . '/../uploads/profil/';
+                if (!is_dir($targetDir)) {
+                    mkdir($targetDir, 0755, true);
+                }
+
+                $safeStaff = preg_replace('/[^a-zA-Z0-9_-]/', '', $currentStaffID ?: 'staf');
+                $newFilename = 'profil_' . $safeStaff . '_' . time() . '.' . $ext;
+                $targetPath = $targetDir . $newFilename;
+                $dbPath = 'uploads/profil/' . $newFilename;
+
+                if (move_uploaded_file($file['tmp_name'], $targetPath)) {
+                    if (!empty($admin['gambar'])) {
+                        $oldFile = __DIR__ . '/../' . ltrim($admin['gambar'], '/');
+                        if (file_exists($oldFile)) {
+                            @unlink($oldFile);
+                        }
+                    }
+
+                    $upStmt = $conn->prepare("UPDATE pengguna SET gambar = ? WHERE id_staf = ?");
+                    if ($upStmt) {
+                        $upStmt->bind_param("ss", $dbPath, $currentStaffID);
+                        $upStmt->execute();
+                        $upStmt->close();
+                    }
+
+                    $admin['gambar'] = $dbPath;
+                    $_SESSION['user_gambar'] = $dbPath;
+                    $msgAvatarSuccess = 'Gambar profil anda telah berjaya dikemaskini!';
+                } else {
+                    $msgAvatarError = 'Gagal menyimpan fail gambar ke pelayan.';
+                }
+            }
+        }
+    } else {
+        $msgAvatarError = 'Sila pilih fail gambar untuk dimuat naik.';
+    }
+}
 
 
 /* =========================================================
@@ -495,6 +593,12 @@ unset($_SESSION['profil_error']);
         gap: 22px;
     }
 
+    .profile-avatar-wrapper {
+        position: relative;
+        display: inline-block;
+        flex-shrink: 0;
+    }
+
     .profile-avatar {
         width: 92px;
         height: 92px;
@@ -508,6 +612,61 @@ unset($_SESSION['profil_error']);
         font-size: 38px;
         font-weight: 800;
         box-shadow: 0 8px 20px rgba(0, 0, 0, .12);
+        cursor: pointer;
+        overflow: hidden;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .profile-avatar:hover {
+        transform: scale(1.03);
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.2);
+    }
+
+    .avatar-camera-badge {
+        position: absolute;
+        bottom: 2px;
+        right: 2px;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: #0f766e;
+        color: #ffffff;
+        border: 2px solid #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+        cursor: pointer;
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+        transition: all 0.2s ease;
+    }
+
+    .avatar-camera-badge:hover {
+        background: #0d9488;
+        transform: scale(1.15);
+    }
+
+    .upload-photo-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 10px 18px;
+        border-radius: 9px;
+        background: rgba(255, 255, 255, 0.18);
+        color: #ffffff;
+        border: 1.5px solid rgba(255, 255, 255, 0.45);
+        font-size: 12.5px;
+        font-weight: 700;
+        cursor: pointer;
+        backdrop-filter: blur(4px);
+        transition: all 0.2s ease;
+    }
+
+    .upload-photo-btn:hover {
+        background: rgba(255, 255, 255, 0.32);
+        border-color: #ffffff;
+        color: #ffffff;
+        transform: translateY(-1px);
     }
 
     .profile-hero-text h1 {
@@ -1230,6 +1389,18 @@ unset($_SESSION['profil_error']);
 
 <div class="profile-page">
 
+    <?php if (!empty($msgAvatarSuccess)): ?>
+        <div class="alert alert-success d-flex align-items-center mb-4 shadow-sm" style="border-radius:12px; border:none; background:#ecfdf5; color:#065f46; padding:14px 18px;">
+            <i class="bi bi-check-circle-fill me-2 fs-5 text-success"></i>
+            <div><?= htmlspecialchars($msgAvatarSuccess) ?></div>
+        </div>
+    <?php endif; ?>
+    <?php if (!empty($msgAvatarError)): ?>
+        <div class="alert alert-danger d-flex align-items-center mb-4 shadow-sm" style="border-radius:12px; border:none; background:#fef2f2; color:#991b1b; padding:14px 18px;">
+            <i class="bi bi-exclamation-triangle-fill me-2 fs-5 text-danger"></i>
+            <div><?= htmlspecialchars($msgAvatarError) ?></div>
+        </div>
+    <?php endif; ?>
 
     <!-- =====================================================
          PROFILE HERO
@@ -1241,16 +1412,23 @@ unset($_SESSION['profil_error']);
         <div class="profile-hero-left">
 
 
-            <div class="profile-avatar">
-
-                <?= strtoupper(
-                    substr(
-                        trim($admin['nama']),
-                        0,
-                        1
-                    )
-                ) ?>
-
+            <div class="profile-avatar-wrapper">
+                <div class="profile-avatar" onclick="openAvatarModal()" title="Klik untuk tukar gambar profil">
+                    <?php if (!empty($admin['gambar']) && file_exists(__DIR__ . '/../' . ltrim($admin['gambar'], '/'))): ?>
+                        <img src="../<?= htmlspecialchars(ltrim($admin['gambar'], '/')) ?>" alt="Avatar" style="width: 100%; height: 100%; object-fit: cover;">
+                    <?php else: ?>
+                        <?= strtoupper(
+                            substr(
+                                trim($admin['nama']),
+                                0,
+                                1
+                            )
+                        ) ?>
+                    <?php endif; ?>
+                </div>
+                <button type="button" class="avatar-camera-badge" onclick="openAvatarModal()" title="Muat Naik / Tukar Gambar Profil">
+                    <i class="bi bi-camera-fill"></i>
+                </button>
             </div>
 
 
@@ -1312,6 +1490,14 @@ unset($_SESSION['profil_error']);
 
             <button
                 type="button"
+                class="upload-photo-btn"
+                onclick="openAvatarModal()">
+                <i class="bi bi-camera-fill"></i>
+                Kemaskini Gambar
+            </button>
+
+            <button
+                type="button"
                 class="password-button"
                 id="openEditProfileBtn"
                 style="background: #ffffff; color: #164e47; border: 1px solid rgba(255,255,255,0.9); font-weight: 700; box-shadow: 0 4px 12px rgba(0,0,0,0.08);"
@@ -1345,7 +1531,7 @@ unset($_SESSION['profil_error']);
         <h2>Maklumat Akaun</h2>
 
         <p>
-            Maklumat yang didaftarkan untuk akaun pentadbir anda.
+            Maklumat yang didaftarkan untuk akaun staf anda.
         </p>
 
     </div>
@@ -1545,7 +1731,7 @@ unset($_SESSION['profil_error']);
                 </div>
                 <div>
                     <h3 style="margin: 0; font-size: 19px; font-weight: 800; color: #164e47;">Kemaskini Profil</h3>
-                    <p style="margin: 3px 0 0; font-size: 12px; color: #71807e;">Ubah maklumat akaun pentadbir anda.</p>
+                    <p style="margin: 3px 0 0; font-size: 12px; color: #71807e;">Ubah maklumat akaun staf anda.</p>
                 </div>
             </div>
             <button type="button" onclick="closeEditProfileModal()" style="background: none; border: none; font-size: 26px; color: #94a3b8; cursor: pointer; line-height: 1;">&times;</button>
@@ -1923,5 +2109,121 @@ unset($_SESSION['profil_error']);
         if (mPw && e.target === mPw) {
             closeChangePasswordModal();
         }
+        const mAv = document.getElementById('avatarModal');
+        if (mAv && e.target === mAv) {
+            closeAvatarModal();
+        }
     });
+
+    // PENGENDALIAN MODAL GAMBAR PROFIL
+    function openAvatarModal() {
+        const modal = document.getElementById('avatarModal');
+        if (modal) modal.style.display = 'flex';
+    }
+
+    function closeAvatarModal() {
+        const modal = document.getElementById('avatarModal');
+        if (modal) modal.style.display = 'none';
+    }
+
+    function previewStaffAvatar(input) {
+        if (input.files && input.files[0]) {
+            const file = input.files[0];
+            if (file.size > 5 * 1024 * 1024) {
+                alert('Saiz fail gambar melebihi had 5MB. Sila pilih gambar yang lebih kecil.');
+                input.value = '';
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = document.getElementById('modalAvatarImg');
+                const initial = document.getElementById('modalAvatarInitial');
+                if (img) {
+                    img.src = e.target.result;
+                    img.style.display = 'block';
+                }
+                if (initial) {
+                    initial.style.display = 'none';
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+
+    function confirmDeleteAvatar() {
+        if (confirm('Adakah anda pasti ingin memadam gambar profil ini?')) {
+            document.getElementById('deleteAvatarForm').submit();
+        }
+    }
 </script>
+
+<!-- MODAL MUAT NAIK GAMBAR PROFIL -->
+<div class="otp-modal-overlay" id="avatarModal" style="display:none;">
+    <div class="otp-modal" style="max-width: 460px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <div style="width: 40px; height: 40px; border-radius: 10px; background: #ecfdf5; color: #0f766e; display: flex; align-items: center; justify-content: center; font-size: 20px;">
+                    <i class="bi bi-camera-fill"></i>
+                </div>
+                <div>
+                    <h3 style="margin: 0; font-size: 18px; font-weight: 700; color: #1e293b;">Kemaskini Gambar Profil</h3>
+                    <p style="margin: 0; font-size: 12px; color: #64748b;">Pilih gambar profil baharu untuk akaun anda</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeAvatarModal()" style="border: none; background: transparent; font-size: 22px; color: #94a3b8; cursor: pointer;">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+
+        <form method="POST" action="dashboard.php?page=profil" enctype="multipart/form-data" id="avatarUploadForm">
+            <input type="hidden" name="action" value="kemaskini_gambar">
+
+            <!-- Pratonton Gambar -->
+            <div style="display: flex; flex-direction: column; align-items: center; margin-bottom: 22px;">
+                <div id="modalAvatarPreviewBox" style="width: 120px; height: 120px; border-radius: 50%; border: 3px solid #0f766e; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #f8fafc; box-shadow: 0 4px 14px rgba(0,0,0,0.1); margin-bottom: 12px; position: relative;">
+                    <?php if (!empty($admin['gambar']) && file_exists(__DIR__ . '/../' . ltrim($admin['gambar'], '/'))): ?>
+                        <img id="modalAvatarImg" src="../<?= htmlspecialchars(ltrim($admin['gambar'], '/')) ?>" alt="Avatar" style="width: 100%; height: 100%; object-fit: cover;">
+                        <span id="modalAvatarInitial" style="display: none; font-size: 42px; font-weight: 800; color: #0f766e;"><?= strtoupper(substr(trim($admin['nama']), 0, 1)) ?></span>
+                    <?php else: ?>
+                        <img id="modalAvatarImg" src="" alt="Avatar" style="width: 100%; height: 100%; object-fit: cover; display: none;">
+                        <span id="modalAvatarInitial" style="font-size: 42px; font-weight: 800; color: #0f766e;"><?= strtoupper(substr(trim($admin['nama']), 0, 1)) ?></span>
+                    <?php endif; ?>
+                </div>
+                <div style="font-size: 11.5px; color: #64748b; text-align: center;">
+                    Pratonton gambar profil semasa / baharu
+                </div>
+            </div>
+
+            <!-- Input Fail -->
+            <div style="margin-bottom: 18px;">
+                <label for="inputGambarProfil" style="display: block; font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 6px;">
+                    Pilih Fail Gambar
+                </label>
+                <input type="file" name="gambar_profil" id="inputGambarProfil" accept="image/jpeg,image/png,image/jpg,image/webp" class="form-control" onchange="previewStaffAvatar(this)" style="font-size: 13px; border-radius: 8px; border: 1.5px solid #cbd5e1; padding: 8px 12px; width: 100%;">
+                <div style="font-size: 11px; color: #64748b; margin-top: 5px;">
+                    <i class="bi bi-info-circle me-1"></i> Format: <b>JPG, JPEG, PNG atau WEBP</b> sahaja. Saiz maks: <b>5MB</b>.
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 24px; flex-wrap: wrap;">
+                <?php if (!empty($admin['gambar'])): ?>
+                    <button type="button" onclick="confirmDeleteAvatar()" style="background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; padding: 9px 16px; border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                        <i class="bi bi-trash"></i> Padam
+                    </button>
+                <?php endif; ?>
+                <button type="button" onclick="closeAvatarModal()" style="background: #f1f5f9; color: #475569; border: none; padding: 9px 18px; border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer;">
+                    Batal
+                </button>
+                <button type="submit" id="btnSubmitAvatar" style="background: #0f766e; color: #ffffff; border: none; padding: 9px 20px; border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                    <i class="bi bi-check-lg"></i> Simpan Gambar
+                </button>
+            </div>
+        </form>
+
+        <!-- Form Tersembunyi untuk Padam Gambar -->
+        <form method="POST" action="dashboard.php?page=profil" id="deleteAvatarForm" style="display:none;">
+            <input type="hidden" name="action" value="kemaskini_gambar">
+            <input type="hidden" name="padam_gambar" value="1">
+        </form>
+    </div>
+</div>

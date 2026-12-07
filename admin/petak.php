@@ -19,8 +19,27 @@ require_once __DIR__ . '/../api/config.php';
    SEMAK ADMIN LOGIN
 ========================================================= */
 
-if (empty($_SESSION['user_staf'])) {
-    exit('Akses tidak dibenarkan. Sila log masuk sebagai pentadbir.');
+if (empty($_SESSION['user_staf']) && !empty($_SESSION['id_staf'])) {
+    $_SESSION['user_staf'] = $_SESSION['id_staf'];
+}
+if (empty($_SESSION['user_staf']) && !empty($_SESSION['user_id'])) {
+    $sStmt = $conn->prepare("SELECT id_staf, nama, peranan FROM pengguna WHERE id_pengguna = ? LIMIT 1");
+    if ($sStmt) {
+        $sStmt->bind_param("i", $_SESSION['user_id']);
+        $sStmt->execute();
+        $sRes = $sStmt->get_result();
+        if ($sRow = $sRes->fetch_assoc()) {
+            $_SESSION['user_staf'] = $sRow['id_staf'];
+            $_SESSION['id_staf'] = $sRow['id_staf'];
+            if (empty($_SESSION['user_nama'])) $_SESSION['user_nama'] = $sRow['nama'];
+            if (empty($_SESSION['user_peranan'])) $_SESSION['user_peranan'] = $sRow['peranan'];
+        }
+        $sStmt->close();
+    }
+}
+if (empty($_SESSION['user_staf']) && empty($_SESSION['user_id'])) {
+    header('Location: ../login_administrator.php');
+    exit('Akses tidak dibenarkan. Sila log masuk sebagai staf.');
 }
 
 /* =========================================================
@@ -175,7 +194,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             /* =============================================
-               3. AKTIF / NYAH AKTIF LOKASI
+               3. PADAM / DELETE LOKASI
+            ============================================= */ elseif ($action === 'padam_lokasi' || $action === 'delete_lokasi') {
+
+                $lokasiID = (int) (
+                    $_POST['lokasi_id'] ?? 0
+                );
+
+                if ($lokasiID <= 0) {
+                    throw new Exception(
+                        'Maklumat lokasi tidak sah.'
+                    );
+                }
+
+                // Semak jika lokasi digunakan dalam permohonan peniaga
+                $chkApp = $conn->prepare(
+                    "SELECT COUNT(*) AS total FROM permohonan_bazar WHERE lokasi_id = ?"
+                );
+                $chkApp->bind_param('i', $lokasiID);
+                $chkApp->execute();
+                $appRes = $chkApp->get_result()->fetch_assoc();
+                $appCount = (int) ($appRes['total'] ?? 0);
+                $chkApp->close();
+
+                if ($appCount > 0) {
+                    throw new Exception(
+                        "Lokasi ini tidak boleh dipadam kerana terdapat {$appCount} permohonan peniaga yang menggunakan tapak lokasi ini."
+                    );
+                }
+
+                // Padam rekod kuota tahunan petak berkaitan
+                $delPetak = $conn->prepare(
+                    "DELETE FROM petak_tahunan WHERE lokasi_id = ?"
+                );
+                $delPetak->bind_param('i', $lokasiID);
+                $delPetak->execute();
+                $delPetak->close();
+
+                // Padam lokasi bazar
+                $delLok = $conn->prepare(
+                    "DELETE FROM lokasi_bazar WHERE id = ?"
+                );
+                $delLok->bind_param('i', $lokasiID);
+                $delLok->execute();
+
+                if ($delLok->affected_rows < 1) {
+                    throw new Exception('Gagal memadam lokasi atau lokasi tidak dijumpai.');
+                }
+                $delLok->close();
+
+                $successMessage = 'Lokasi dan kuota petak berkaitan telah berjaya dipadam.';
+
+            } /* =============================================
+               3B. AKTIF / NYAH AKTIF LOKASI (LEGACY FALLBACK)
             ============================================= */ elseif ($action === 'status_lokasi') {
 
                 $lokasiID = (int) (
@@ -274,7 +345,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     /* Kira permohonan yang telah diluluskan */
 
                     $stmt = $conn->prepare(
-                        "SELECT COUNT(*) AS jumlah
+                        "SELECT COALESCE(SUM(CASE WHEN pilihan_petak LIKE '%2%' THEN 2 ELSE 1 END), 0) AS jumlah
                          FROM permohonan_bazar
                          WHERE lokasi_id = ?
                            AND tahun_bazar = ?
@@ -482,7 +553,7 @@ $stmt = $conn->prepare(
      LEFT JOIN (
         SELECT
             lokasi_id,
-            COUNT(*) AS jumlah_diluluskan
+            COALESCE(SUM(CASE WHEN pilihan_petak LIKE '%2%' THEN 2 ELSE 1 END), 0) AS jumlah_diluluskan
         FROM permohonan_bazar
         WHERE tahun_bazar = ?
           AND status = 'Diluluskan'
@@ -624,6 +695,23 @@ for (
 
     .petak-page .btn-outline-petak:hover {
         background: #eaf7f2;
+    }
+
+    .petak-page .btn-outline-danger-petak {
+        background: #fff;
+        color: #dc2626;
+        border: 1px solid #dc2626;
+        border-radius: 8px;
+        padding: 8px 12px;
+        font-size: 13px;
+        font-weight: 600;
+        transition: all 0.2s ease;
+    }
+
+    .petak-page .btn-outline-danger-petak:hover {
+        background: #fef2f2;
+        color: #b91c1c;
+        border-color: #b91c1c;
     }
 
     /* 滚动表格容器 */
@@ -1173,11 +1261,7 @@ for (
                                         </button>
 
                                         <form method="POST"
-                                            onsubmit="return confirm(
-                                              '<?= $aktif
-                                                    ? 'Nyahaktifkan lokasi ini?'
-                                                    : 'Aktifkan semula lokasi ini?' ?>'
-                                          );">
+                                            onsubmit="return confirm('Adakah anda pasti mahu memadam lokasi <?= petak_h($lokasi['nama_lokasi']) ?>? Tindakan ini tidak boleh dibatalkan.');">
 
                                             <input type="hidden"
                                                 name="csrf_token"
@@ -1185,23 +1269,16 @@ for (
 
                                             <input type="hidden"
                                                 name="action"
-                                                value="status_lokasi">
+                                                value="padam_lokasi">
 
                                             <input type="hidden"
                                                 name="lokasi_id"
                                                 value="<?= (int) $lokasi['id'] ?>">
 
-                                            <input type="hidden"
-                                                name="status_baru"
-                                                value="<?= $aktif ? 0 : 1 ?>">
-
                                             <button type="submit"
-                                                class="btn btn-outline-petak petak-small-btn">
-
-                                                <?= $aktif
-                                                    ? 'Nyahaktif'
-                                                    : 'Aktifkan' ?>
-
+                                                class="btn btn-outline-danger-petak petak-small-btn"
+                                                title="Padam Lokasi">
+                                                <i class="bi bi-trash"></i> Delete
                                             </button>
 
                                         </form>

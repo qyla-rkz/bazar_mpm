@@ -44,6 +44,64 @@ if (!$peniaga && !empty($userEmail)) {
 $successMsg = '';
 $errorMsg = '';
 
+function resolveProfilePic($pic) {
+    if (empty($pic)) return '';
+    if (strpos($pic, 'http://') === 0 || strpos($pic, 'https://') === 0) return $pic;
+    $clean = ltrim($pic, '/');
+    if (strpos($clean, '../') === 0) return $clean;
+    return '../' . $clean;
+}
+
+// 0. KEMASKINI GAMBAR PROFIL & GAMBAR PEMOHON (TERUS DARI AVATAR BANNER)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_avatar') {
+    $curId = $peniaga ? (int)$peniaga['id_peniaga'] : 0;
+    if ($curId > 0 && isset($_FILES['gambar_pemohon']) && $_FILES['gambar_pemohon']['error'] !== UPLOAD_ERR_NO_FILE) {
+        $file = $_FILES['gambar_pemohon'];
+        if ($file['error'] !== UPLOAD_ERR_OK) {
+            $errorMsg = 'Ralat semasa memuat naik gambar. Sila cuba lagi.';
+        } else {
+            $fileSize = $file['size'];
+            $fileTmp  = $file['tmp_name'];
+            $fileName = $file['name'];
+            $fileExt  = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+            $allowedExts = ['jpg', 'jpeg', 'png'];
+
+            if (!in_array($fileExt, $allowedExts, true)) {
+                $errorMsg = 'Format gambar tidak sah. Sila muat naik fail JPG, JPEG atau PNG sahaja.';
+            } elseif ($fileSize > 5 * 1024 * 1024) {
+                $errorMsg = 'Saiz gambar melebihi had maksimum 5MB.';
+            } else {
+                $curUsername = trim($peniaga['username'] ?? '');
+                $safeUser = preg_replace('/[^a-zA-Z0-9_-]/', '_', $curUsername);
+                if (empty($safeUser)) $safeUser = 'user_' . $curId;
+                $uploadDir = __DIR__ . '/../uploads/permohonan/' . $safeUser . '/';
+                if (!is_dir($uploadDir)) {
+                    mkdir($uploadDir, 0777, true);
+                }
+                $newFileName = 'gambar_pemohon_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $fileExt;
+                $targetPath = $uploadDir . $newFileName;
+                if (move_uploaded_file($fileTmp, $targetPath)) {
+                    $gambarPemohonPath = '../uploads/permohonan/' . $safeUser . '/' . $newFileName;
+                    $upImg = $conn->prepare("UPDATE peniaga SET gambar_pemohon = ? WHERE id_peniaga = ?");
+                    $upImg->bind_param("si", $gambarPemohonPath, $curId);
+                    if ($upImg->execute()) {
+                        $_SESSION['peniaga_gambar_pemohon'] = $gambarPemohonPath;
+                        $peniaga['gambar_pemohon'] = $gambarPemohonPath;
+                        $successMsg = 'Gambar profil & gambar pemohon anda telah berjaya dikemaskini!';
+                    } else {
+                        $errorMsg = 'Ralat pangkalan data: ' . $conn->error;
+                    }
+                    $upImg->close();
+                } else {
+                    $errorMsg = 'Gagal menyimpan fail gambar ke pelayan.';
+                }
+            }
+        }
+    } else {
+        $errorMsg = 'Sila pilih fail gambar untuk dimuat naik.';
+    }
+}
+
 // 1. KEMASKINI MAKLUMAT DIRI
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_profile') {
     $nama = trim($_POST['nama'] ?? '');
@@ -76,24 +134,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $up = $conn->prepare("UPDATE peniaga SET nama = ?, no_kp = ?, no_tel = ?, email = ?, username = ?, alamat = ? WHERE id_peniaga = ?");
             $up->bind_param("ssssssi", $nama, $no_kp, $no_tel, $email, $username, $alamat, $curId);
             if ($up->execute()) {
-                $_SESSION['peniaga_nama']     = $nama;
-                $_SESSION['user_nama']        = $nama;
-                $_SESSION['google_name']      = $nama;
-                $_SESSION['peniaga_no_kp']    = $no_kp;
-                $_SESSION['user_no_kp']       = $no_kp;
-                $_SESSION['peniaga_username'] = $username;
-                $_SESSION['peniaga_tel']      = $no_tel;
-                $_SESSION['peniaga_alamat']   = $alamat;
-                $_SESSION['user_emel']        = $email;
-                $_SESSION['google_email']     = $email;
+                $_SESSION['peniaga_nama']           = $nama;
+                $_SESSION['user_nama']              = $nama;
+                $_SESSION['google_name']            = $nama;
+                $_SESSION['peniaga_no_kp']          = $no_kp;
+                $_SESSION['user_no_kp']             = $no_kp;
+                $_SESSION['peniaga_username']       = $username;
+                $_SESSION['peniaga_tel']            = $no_tel;
+                $_SESSION['peniaga_alamat']         = $alamat;
+                $_SESSION['user_emel']              = $email;
+                $_SESSION['google_email']           = $email;
                 $successMsg = 'Maklumat profil anda telah berjaya dikemaskini!';
 
-                $peniaga['nama'] = $nama;
-                $peniaga['no_kp'] = $no_kp;
-                $peniaga['no_tel'] = $no_tel;
-                $peniaga['email'] = $email;
-                $peniaga['username'] = $username;
-                $peniaga['alamat'] = $alamat;
+                $peniaga['nama']           = $nama;
+                $peniaga['no_kp']          = $no_kp;
+                $peniaga['no_tel']         = $no_tel;
+                $peniaga['email']          = $email;
+                $peniaga['username']       = $username;
+                $peniaga['alamat']         = $alamat;
             } else {
                 $errorMsg = 'Ralat pangkalan data: ' . $conn->error;
             }
@@ -149,7 +207,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $upDel = $conn->prepare("UPDATE peniaga SET mohon_padam = 1, tarikh_mohon_padam = NOW(), sebab_padam = ?, status_akaun = 'Memohon Padam' WHERE id_peniaga = ?");
         $upDel->bind_param("si", $sebabPadam, $curId);
         if ($upDel->execute()) {
-            $successMsg = 'Permohonan padam akaun anda telah berjaya dihantar kepada Super Admin. Akaun anda akan disemak dan dipadamkan oleh pihak pentadbir.';
+            $successMsg = 'Permohonan padam akaun anda telah berjaya dihantar kepada Super Admin. Akaun anda akan disemak dan dipadamkan oleh pihak staf MPM.';
             $peniaga['mohon_padam'] = 1;
             $peniaga['tarikh_mohon_padam'] = date('Y-m-d H:i:s');
             $peniaga['sebab_padam'] = $sebabPadam;
@@ -182,7 +240,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 $userName = $peniaga['nama'] ?? ($_SESSION['google_name'] ?? 'Peniaga');
 $userEmail = $peniaga['email'] ?? ($_SESSION['google_email'] ?? '');
-$userPic = $peniaga['google_picture'] ?? ($_SESSION['google_picture'] ?? '');
+$userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gambar_pemohon']) : ($peniaga['google_picture'] ?? ($_SESSION['google_picture'] ?? ''));
 $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_picture']);
 ?>
 <!DOCTYPE html>
@@ -203,150 +261,6 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
             background: #f8fafc;
             color: #1e293b;
             min-height: 100vh;
-        }
-
-        .staff-navbar {
-            background: #ffffff;
-            border-bottom: 1px solid #e2e8f0;
-            padding: 0.9rem 5%;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            position: sticky;
-            top: 0;
-            z-index: 100;
-        }
-
-        .staff-brand {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            text-decoration: none;
-            color: #0f172a;
-        }
-
-        .staff-brand img {
-            height: 46px;
-            width: auto;
-        }
-
-        .staff-brand-text h2 {
-            font-size: 1.15rem;
-            font-weight: 800;
-            margin: 0;
-            color: #0f172a;
-        }
-
-        .staff-brand-text span {
-            font-size: 0.78rem;
-            color: #64748b;
-        }
-
-        .user-dropdown-wrapper {
-            position: relative;
-        }
-
-        .user-chip-btn {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            background: #f1f5f9;
-            border: 1px solid #e2e8f0;
-            padding: 6px 14px 6px 8px;
-            border-radius: 9999px;
-            cursor: pointer;
-            transition: all 0.2s ease;
-        }
-
-        .user-chip-btn:hover {
-            background: #e2e8f0;
-            border-color: #cbd5e1;
-        }
-
-        .user-avatar-img {
-            width: 36px;
-            height: 36px;
-            border-radius: 50%;
-            object-fit: cover;
-            border: 2px solid #00897b;
-        }
-
-        .user-chip-avatar {
-            width: 36px;
-            height: 36px;
-            border-radius: 50%;
-            background: #00897b;
-            color: #ffffff;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 700;
-            font-size: 0.95rem;
-        }
-
-        .user-chip-details {
-            text-align: left;
-            line-height: 1.2;
-        }
-
-        .user-chip-name {
-            font-size: 0.85rem;
-            font-weight: 700;
-            color: #0f172a;
-            max-width: 150px;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-            display: block;
-        }
-
-        .user-chip-role {
-            font-size: 0.72rem;
-            color: #00897b;
-            font-weight: 600;
-        }
-
-        .peniaga-dropdown-menu {
-            position: absolute;
-            right: 0;
-            top: calc(100% + 8px);
-            width: 260px;
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-radius: 14px;
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
-            padding: 8px 0;
-            display: none;
-            z-index: 1050;
-            animation: fadeInMenu 0.15s ease-out;
-        }
-
-        .peniaga-dropdown-menu.show {
-            display: block !important;
-        }
-
-        @keyframes fadeInMenu {
-            from { opacity: 0; transform: translateY(-6px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        .peniaga-menu-header {
-            padding: 10px 16px;
-        }
-
-        .peniaga-dropdown-menu .dropdown-item {
-            padding: 9px 16px;
-            font-size: 0.88rem;
-            color: #334155;
-            display: flex;
-            align-items: center;
-            text-decoration: none;
-            transition: background 0.15s ease;
-        }
-
-        .peniaga-dropdown-menu .dropdown-item:hover {
-            background: #f1f5f9;
-            color: #0f172a;
         }
 
         .dashboard-container {
@@ -394,26 +308,85 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
             flex-wrap: wrap;
         }
 
-        .profile-avatar-large {
-            width: 80px;
-            height: 80px;
+        .profile-avatar-upload-wrap {
+            position: relative;
+            width: 88px;
+            height: 88px;
             border-radius: 50%;
-            border: 4px solid rgba(255, 255, 255, 0.3);
+            cursor: pointer;
+            flex-shrink: 0;
+            display: inline-block;
+        }
+
+        .profile-avatar-large {
+            width: 88px;
+            height: 88px;
+            border-radius: 50%;
+            border: 4px solid rgba(255, 255, 255, 0.35);
             object-fit: cover;
+            display: block;
+            transition: filter 0.2s ease;
         }
 
         .profile-placeholder-large {
-            width: 80px;
-            height: 80px;
+            width: 88px;
+            height: 88px;
             border-radius: 50%;
             background: #ffffff;
             color: #0f766e;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 2rem;
+            font-size: 2.1rem;
             font-weight: 800;
-            border: 4px solid rgba(255, 255, 255, 0.3);
+            border: 4px solid rgba(255, 255, 255, 0.35);
+        }
+
+        .avatar-hover-overlay {
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: rgba(15, 23, 42, 0.58);
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.7rem;
+            font-weight: 700;
+            gap: 2px;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            pointer-events: none;
+        }
+
+        .profile-avatar-upload-wrap:hover .avatar-hover-overlay {
+            opacity: 1;
+        }
+
+        .avatar-camera-badge {
+            position: absolute;
+            right: -2px;
+            bottom: -2px;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            background: #ffffff;
+            color: #0f766e;
+            border: 2px solid #0f766e;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.85rem;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+            transition: transform 0.2s ease, background 0.2s ease, color 0.2s ease;
+        }
+
+        .profile-avatar-upload-wrap:hover .avatar-camera-badge {
+            transform: scale(1.08);
+            background: #0f766e;
+            color: #ffffff;
+            border-color: #ffffff;
         }
 
         .profile-banner-info h1 {
@@ -697,59 +670,7 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
 <body>
 
     <!-- Header Navbar -->
-    <header class="staff-navbar">
-        <a href="dashboard.php" class="staff-brand">
-            <img src="../assets/images/logo.png" alt="Logo" onerror="this.src='../logo.png'">
-            <div class="staff-brand-text">
-                <h2>SMART BAZAR@MUAR</h2>
-                <span>Portal Peniaga - Majlis Perbandaran Muar</span>
-            </div>
-        </a>
-
-        <!-- Profile Dropdown Box -->
-        <div class="user-dropdown-wrapper">
-            <button class="user-chip-btn" id="userMenuBtn" type="button" onclick="togglePeniagaDropdown(event)">
-                <?php if (!empty($userPic)): ?>
-                    <img src="<?= htmlspecialchars($userPic) ?>" alt="Avatar" class="user-avatar-img" referrerpolicy="no-referrer" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
-                    <div class="user-chip-avatar" style="display: none;"><?= htmlspecialchars(strtoupper(substr($userName, 0, 1))) ?></div>
-                <?php else: ?>
-                    <div class="user-chip-avatar"><?= htmlspecialchars(strtoupper(substr($userName, 0, 1))) ?></div>
-                <?php endif; ?>
-                <div class="user-chip-details">
-                    <span class="user-chip-name"><?= htmlspecialchars($userName) ?></span>
-                    <span class="user-chip-role">Peniaga MPM</span>
-                </div>
-                <i class="bi bi-chevron-down ms-1" style="font-size:0.8rem; color:#64748b;"></i>
-            </button>
-
-            <!-- Dropdown Menu Box -->
-            <div class="peniaga-dropdown-menu" id="peniagaDropdownMenu">
-                <div class="peniaga-menu-header">
-                    <div class="fw-bold text-dark text-truncate"><?= htmlspecialchars($userName) ?></div>
-                    <div class="text-muted small text-truncate"><?= htmlspecialchars($userEmail) ?></div>
-                    <?php if (!empty($peniaga['google_id']) || !empty($userPic)): ?>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle mt-1" style="font-size:0.7rem;">
-                            <i class="bi bi-google me-1"></i> Google Diselaraskan
-                        </span>
-                    <?php endif; ?>
-                </div>
-                <div class="dropdown-divider my-1"></div>
-                <a href="dashboard.php" class="dropdown-item">
-                    <i class="bi bi-speedometer2 me-2 text-success"></i> Papan Pemuka
-                </a>
-                <a href="profil.php" class="dropdown-item">
-                    <i class="bi bi-person-circle me-2 text-primary"></i> Profil Saya
-                </a>
-                <button type="button" class="dropdown-item text-danger border-0 bg-transparent w-100 text-start" data-bs-toggle="modal" data-bs-target="#modalRequestDelete">
-                    <i class="bi bi-trash3 me-2"></i> Mohon Padam Akaun
-                </button>
-                <div class="dropdown-divider my-1"></div>
-                <a href="logout.php" class="dropdown-item text-danger" onclick="return confirm('Adakah anda pasti mahu log keluar?');">
-                    <i class="bi bi-box-arrow-right me-2"></i> Log Keluar
-                </a>
-            </div>
-        </div>
-    </header>
+    <?php include 'header.php'; ?>
 
     <div class="dashboard-container">
 
@@ -777,24 +698,50 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
 
         <!-- Profile Top Banner -->
         <div class="profile-header-banner">
-            <?php if (!empty($userPic)): ?>
-                <img src="<?= htmlspecialchars($userPic) ?>" alt="Avatar" class="profile-avatar-large" referrerpolicy="no-referrer" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
-                <div class="profile-placeholder-large" style="display: none;"><?= htmlspecialchars(strtoupper(substr($userName, 0, 1))) ?></div>
-            <?php else: ?>
-                <div class="profile-placeholder-large"><?= htmlspecialchars(strtoupper(substr($userName, 0, 1))) ?></div>
-            <?php endif; ?>
+            <form method="POST" action="profil.php" enctype="multipart/form-data" id="avatarUploadForm" style="margin:0;">
+                <input type="hidden" name="action" value="update_avatar">
+                <input type="file" name="gambar_pemohon" id="avatarFileInput" accept="image/jpeg,image/png,image/jpg" style="display:none;" onchange="handleAvatarUpload(this)">
+                <div class="profile-avatar-upload-wrap" onclick="document.getElementById('avatarFileInput').click();" title="Klik untuk tukar Gambar Profil / Gambar Pemohon (JPG/PNG, maks 5MB)">
+                    <?php if (!empty($userPic)): ?>
+                        <img id="bannerAvatarPreview" src="<?= htmlspecialchars($userPic) ?>" alt="Avatar" class="profile-avatar-large" referrerpolicy="no-referrer" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+                        <div id="bannerAvatarPlaceholder" class="profile-placeholder-large" style="display: none;"><?= htmlspecialchars(strtoupper(substr($userName, 0, 1))) ?></div>
+                    <?php else: ?>
+                        <img id="bannerAvatarPreview" src="" alt="Avatar" class="profile-avatar-large" style="display: none;">
+                        <div id="bannerAvatarPlaceholder" class="profile-placeholder-large"><?= htmlspecialchars(strtoupper(substr($userName, 0, 1))) ?></div>
+                    <?php endif; ?>
+                    <div class="avatar-hover-overlay">
+                        <i class="bi bi-camera-fill" style="font-size:1.1rem;"></i>
+                        <span>Tukar Gambar</span>
+                    </div>
+                    <span class="avatar-camera-badge" aria-label="Tukar Gambar Profil">
+                        <i class="bi bi-camera-fill"></i>
+                    </span>
+                </div>
+            </form>
             <div class="profile-banner-info">
                 <h1><?= htmlspecialchars($userName) ?></h1>
                 <p><i class="bi bi-envelope me-1"></i> <?= htmlspecialchars($userEmail) ?> &bull; <i class="bi bi-person-badge me-1"></i> <?= htmlspecialchars($peniaga['username'] ?? '-') ?></p>
-                <?php if ($isGoogleSynced): ?>
-                    <div class="sync-badge">
-                        <i class="bi bi-google"></i> Akaun Google Diselaraskan
-                    </div>
-                <?php else: ?>
-                    <div class="sync-badge" style="background: rgba(0,0,0,0.2);">
-                        <i class="bi bi-shield-lock"></i> Akaun Peniaga MPM
-                    </div>
-                <?php endif; ?>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <?php if ($isGoogleSynced): ?>
+                        <div class="sync-badge">
+                            <i class="bi bi-google"></i> Akaun Google Diselaraskan
+                        </div>
+                    <?php else: ?>
+                        <div class="sync-badge" style="background: rgba(0,0,0,0.2);">
+                            <i class="bi bi-shield-lock"></i> Akaun Peniaga MPM
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if (!empty($peniaga['gambar_pemohon'])): ?>
+                        <button type="button" class="sync-badge border-0 text-white" style="background: rgba(16, 185, 129, 0.28); cursor:pointer;" onclick="document.getElementById('avatarFileInput').click();">
+                            <i class="bi bi-camera-fill"></i> Tukar Gambar Pemohon
+                        </button>
+                    <?php else: ?>
+                        <button type="button" class="sync-badge border-0 text-white" style="background: rgba(245, 158, 11, 0.45); cursor:pointer;" onclick="document.getElementById('avatarFileInput').click();">
+                            <i class="bi bi-exclamation-circle-fill"></i> Muat Naik Gambar Pemohon (Wajib)
+                        </button>
+                    <?php endif; ?>
+                </div>
 
                 <div class="mt-2 d-flex align-items-center gap-2 flex-wrap">
                     <?php if (!empty($peniaga['mohon_padam'])): ?>
@@ -815,6 +762,21 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
                 </div>
             </div>
         </div>
+
+        <?php if (empty($peniaga['gambar_pemohon']) || empty($peniaga['no_kp']) || empty($peniaga['no_tel']) || empty($peniaga['alamat'])): ?>
+            <div class="alert alert-warning border-0 rounded-4 p-3 mb-4 d-flex align-items-center gap-3 shadow-sm" style="background: #fffbeb; border: 1.5px solid #fde68a !important; border-left: 5px solid #f59e0b !important;">
+                <div style="width: 44px; height: 44px; border-radius: 50%; background: #fef3c7; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                    <i class="bi bi-exclamation-triangle-fill text-warning fs-4"></i>
+                </div>
+                <div>
+                    <strong style="color: #92400e; font-size: 0.98rem; display: block; margin-bottom: 2px;">Peringatan: Lengkapkan Profil &amp; Muat Naik Gambar Pemohon</strong>
+                    <span style="color: #b45309; font-size: 0.86rem; line-height: 1.5;">
+                        Sila pastikan <strong>No. Kad Pengenalan (12 digit)</strong>, <strong>No. Telefon</strong>, <strong>Alamat Kediaman</strong>, dan <strong>Gambar Pemohon</strong> (klik pada gambar profil bulat di atas) anda dimuat naik dan lengkap di profil ini.
+                        Maklumat ini akan diambil terus dan dikunci secara automatik di borang permohonan petak Bazar Ramadan. <strong>Wajib bagi semua peniaga (sama ada akaun berdaftar melalui Username atau Google).</strong>
+                    </span>
+                </div>
+            </div>
+        <?php endif; ?>
 
         <div class="row g-4">
             <!-- 1. MAKLUMAT PENIAGA (BOLEH EDIT) -->
@@ -1074,24 +1036,6 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        function togglePeniagaDropdown(event) {
-            if (event) event.stopPropagation();
-            const menu = document.getElementById('peniagaDropdownMenu');
-            if (menu) {
-                menu.classList.toggle('show');
-            }
-        }
-
-        document.addEventListener('click', function(event) {
-            const menu = document.getElementById('peniagaDropdownMenu');
-            const btn = document.getElementById('userMenuBtn');
-            if (menu && menu.classList.contains('show')) {
-                if (!btn || (!btn.contains(event.target) && !menu.contains(event.target))) {
-                    menu.classList.remove('show');
-                }
-            }
-        });
-
         // Toggle Password Visibility
         function togglePasswordVisibility(inputId, btn) {
             const input = document.getElementById(inputId);
@@ -1287,6 +1231,39 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
                 const text = (e.clipboardData || window.clipboardData).getData('text');
                 this.value = text.replace(/\D/g, '').slice(0, 12);
             });
+        }
+
+        // Live preview & auto-submit for banner avatar upload (Gambar Profil & Gambar Pemohon)
+        function handleAvatarUpload(input) {
+            if (input.files && input.files[0]) {
+                const file = input.files[0];
+                const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
+                if (file.type && !allowedTypes.includes(file.type.toLowerCase())) {
+                    alert('Format gambar tidak sah. Sila muat naik fail JPG, JPEG atau PNG sahaja.');
+                    input.value = '';
+                    return;
+                }
+                if (file.size > 5 * 1024 * 1024) {
+                    alert('Saiz fail gambar melebihi 5MB. Sila pilih gambar yang lebih kecil.');
+                    input.value = '';
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = document.getElementById('bannerAvatarPreview');
+                    const placeholder = document.getElementById('bannerAvatarPlaceholder');
+                    if (img) {
+                        img.src = e.target.result;
+                        img.style.display = 'block';
+                    }
+                    if (placeholder) {
+                        placeholder.style.display = 'none';
+                    }
+                    const form = document.getElementById('avatarUploadForm');
+                    if (form) form.submit();
+                };
+                reader.readAsDataURL(file);
+            }
         }
     </script>
 </body>

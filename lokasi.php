@@ -14,7 +14,7 @@ if ($userPeranan === 'Super Admin') {
     $loginText = "Dashboard";
     $loginLink = "admin/dashboard.php";
 } elseif ($userPeranan === 'Peniaga' || $isLoggedIn) {
-    $loginText = "Dashboard";
+    $loginText = "Papan Pemuka";
     $loginLink = "peniaga/dashboard.php";
 } else {
     $loginText = "Log Masuk";
@@ -47,7 +47,7 @@ $sql = "
     LEFT JOIN (
         SELECT
             lokasi_id,
-            COUNT(*) AS jumlah_diluluskan
+            COALESCE(SUM(CASE WHEN pilihan_petak LIKE '%2%' THEN 2 ELSE 1 END), 0) AS jumlah_diluluskan
         FROM permohonan_bazar
         WHERE status = 'Diluluskan'
           AND tahun_bazar = ?
@@ -448,21 +448,7 @@ if (!$result) {
          LOKASI SECTION
     ========================= -->
 
-    <section class="lokasi-page">
-
-        <div class="breadcrumb-container">
-            <div class="breadcrumb">
-                <span class="breadcrumb-title">Anda berada di sini:</span>
-
-                <a href="index.php">Utama</a>
-                <span>/</span>
-
-                <a href="index.php#lokasi">Lokasi</a>
-                <span>/</span>
-
-                <span class="current">Butiran Lokasi</span>
-            </div>
-        </div>
+    <section class="lokasi-page" style="padding-top: 100px;">
 
         <div class="lokasi-container">
 
@@ -555,6 +541,12 @@ if (!$result) {
                                     <?php else: ?>
                                         <span class="text-danger"><i class="bi bi-x-circle"></i> Semua petak telah penuh diisi</span>
                                     <?php endif; ?>
+                                </div>
+
+                                <div class="mt-3 pt-2 border-top d-flex justify-content-end">
+                                    <a href="peniaga/permohonan.php?lokasi_id=<?php echo (int)$row['id']; ?>" style="display:inline-flex; align-items:center; gap:5px; font-size:12.5px; font-weight:700; color:#00897b; text-decoration:none; padding:4px 12px; border:1px solid #00897b; border-radius:20px; transition:all 0.2s;">
+                                        <i class="bi bi-pencil-square"></i> Mohon Tapak Ini &raquo;
+                                    </a>
                                 </div>
 
                             </div>
