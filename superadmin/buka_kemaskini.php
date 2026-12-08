@@ -9,34 +9,11 @@
  * mana yang DIKUNCI (tidak boleh diubah oleh peniaga).
  */
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
 require_once __DIR__ . '/../api/config.php';
 require_once __DIR__ . '/../api/email_function.php';
 
 // Semak peranan pengguna (Hanya Super Admin)
-$currentRole = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
-if ($currentRole !== 'Super Admin' && !empty($_SESSION['user_id'])) {
-    $cStmt = $conn->prepare("SELECT peranan FROM pengguna WHERE id_pengguna = ? LIMIT 1");
-    if ($cStmt) {
-        $cStmt->bind_param("i", $_SESSION['user_id']);
-        $cStmt->execute();
-        $cRes = $cStmt->get_result();
-        if ($cRow = $cRes->fetch_assoc()) {
-            $currentRole = $cRow['peranan'];
-            $_SESSION['user_peranan'] = $currentRole;
-            $_SESSION['peranan'] = $currentRole;
-        }
-        $cStmt->close();
-    }
-}
-
-if ($currentRole !== 'Super Admin') {
-    echo '<div class="alert alert-danger m-4">Akses tidak dibenarkan. Halaman ini hanya untuk Super Admin.</div>';
-    return;
-}
+requireStaffRole(['Super Admin']);
 
 $successMsg = '';
 $errorMsg = '';

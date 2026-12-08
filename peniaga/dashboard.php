@@ -6,16 +6,13 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Semak log masuk peniaga
-if (!isset($_SESSION['google_email']) && !isset($_SESSION['user_id']) && !isset($_SESSION['peniaga_id'])) {
-    header('Location: ../login_peniaga.php');
-    exit;
-}
+// Semak log masuk peniaga (RBAC)
+requirePeniagaAuth('../login_peniaga.php');
 
 $userEmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? '');
 $userName  = $_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? 'Pemohon');
 $userPic   = $_SESSION['google_picture'] ?? '';
-$peniagaId = $_SESSION['peniaga_id'] ?? ($_SESSION['user_id'] ?? 0);
+$peniagaId = (int)($_SESSION['peniaga_id'] ?? 0);
 $peniagaUsername = $_SESSION['peniaga_username'] ?? '';
 
 // Ambil rekod peniaga terkini
@@ -162,7 +159,7 @@ if ($appStmt) {
         if ($row['status'] === 'Menunggu Semakan') $pending++;
         elseif ($row['status'] === 'Perlu Kemaskini' || $row['status'] === 'Kemaskini') $needUpdate++;
         elseif ($row['status'] === 'Diluluskan') $approved++;
-        elseif ($row['status'] === 'Ditolak' || $row['status'] === 'Tidak Diluluskan') $rejected++;
+        elseif ($row['status'] === 'Ditolak') $rejected++;
     }
     $appStmt->close();
 }
@@ -253,6 +250,7 @@ function resolveDocUrl($docPath, $username = '') {
 <html lang="ms">
 
 <head>
+    <?php renderTabSessionGuard('logout.php'); ?>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="referrer" content="no-referrer">
@@ -981,7 +979,7 @@ function resolveDocUrl($docPath, $username = '') {
             $openBeforeCloseList = [];
 
             foreach ($applications as $app) {
-                if ($app['status'] === 'Diluluskan' || $app['status'] === 'Dibatalkan') {
+                if ($app['status'] === 'Diluluskan') {
                     continue;
                 }
 
@@ -1140,6 +1138,109 @@ function resolveDocUrl($docPath, $username = '') {
                 </div>
             <?php endif; ?>
 
+            <!-- Keputusan Cabutan Undi Petak bagi Peniaga yang Berjaya -->
+            <?php
+            $approvedApps = array_filter($applications, function($a) {
+                return $a['status'] === 'Diluluskan';
+            });
+            ?>
+            <?php if (!empty($approvedApps)): ?>
+                <?php foreach ($approvedApps as $app): ?>
+                    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4" style="background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%); border: 1.5px solid #86efac !important;">
+                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
+                            <div class="d-flex align-items-center gap-3">
+                                <div style="width: 54px; height: 54px; border-radius: 14px; background: #059669; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 1.65rem; flex-shrink: 0; box-shadow: 0 4px 12px rgba(5, 150, 105, 0.25);">
+                                    <i class="bi bi-award-fill"></i>
+                                </div>
+                                <div>
+                                    <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                                        <span class="badge bg-success text-white px-2 py-1 rounded-pill" style="font-size: 0.75rem;">
+                                            <i class="bi bi-check-circle-fill me-1"></i> Permohonan Diluluskan
+                                        </span>
+                                        <span class="badge bg-white text-secondary border px-2 py-1" style="font-size: 0.75rem;">
+                                            Tahun <?= htmlspecialchars($app['tahun_bazar'] ?? date('Y')) ?>
+                                        </span>
+                                    </div>
+                                    <h4 class="fw-bold text-dark mb-1" style="font-size: 1.15rem;">
+                                        Tahniah! Permohonan Bazar Anda Telah Berjaya
+                                    </h4>
+                                    <p class="text-secondary small mb-0">
+                                        <i class="bi bi-geo-alt-fill text-danger me-1"></i><strong><?= htmlspecialchars($app['lokasi_bazar']) ?></strong>
+                                        &bull; Kategori: <strong><?= htmlspecialchars($app['kategori_jualan']) ?></strong>
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div>
+                                <?php if (!empty($app['no_undi'])): ?>
+                                    <div class="p-3 rounded-3 bg-white border border-success text-center shadow-sm" style="min-width: 190px;">
+                                        <span class="text-muted d-block small text-uppercase fw-bold" style="letter-spacing: 0.5px; font-size: 11px;">
+                                            <i class="bi bi-ticket-perforated text-success me-1"></i> No. Petak Undian Anda
+                                        </span>
+                                        <div class="fw-bold text-success font-monospace" style="font-size: 1.85rem; letter-spacing: 1px; line-height: 1.2; margin: 4px 0;">
+                                            Petak <?= htmlspecialchars($app['no_undi']) ?>
+                                        </div>
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1" style="font-size: 10.5px;">
+                                            <i class="bi bi-lock-fill me-1"></i> Disahkan Kekal MPM
+                                        </span>
+                                    </div>
+                                <?php else: ?>
+                                    <div class="p-3 rounded-3 bg-white border border-warning text-center shadow-sm" style="min-width: 190px;">
+                                        <span class="text-muted d-block small text-uppercase fw-bold" style="letter-spacing: 0.5px; font-size: 11px;">
+                                            <i class="bi bi-clock-history text-warning me-1"></i> Cabutan Undi
+                                        </span>
+                                        <div class="fw-bold text-warning" style="font-size: 1.1rem; margin: 4px 0;">
+                                            Menunggu Sesi Undi
+                                        </div>
+                                        <span class="text-muted" style="font-size: 10.5px; display: block;">
+                                            Nombor petak akan dikemas kini selepas sesi cabutan selesai
+                                        </span>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            <?php endif; ?>
+
+            <!-- Peringatan Semakan & Kemas Kini Permohonan (dipaparkan jika tiada banner aktif di atas) -->
+            <?php if ($totalApp > 0 && empty($hasActiveNotice)): ?>
+                <div class="alert alert-warning border-warning-subtle shadow-sm rounded-4 d-flex align-items-center justify-content-between flex-wrap gap-3 mb-4 p-3" style="background:#fffbeb; border:1.5px solid #fde68a;">
+                    <div class="d-flex align-items-center gap-3">
+                        <div style="width:42px; height:42px; border-radius:10px; background:#fef3c7; color:#d97706; display:flex; align-items:center; justify-content:center; font-size:1.35rem; flex-shrink:0;">
+                            <i class="bi bi-bell-fill"></i>
+                        </div>
+                        <div>
+                            <div class="fw-bold text-dark" style="font-size:0.95rem;">Peringatan Semakan Permohonan Petak Bazar</div>
+                            <div class="text-secondary small">Sila semak status dan dokumen sokongan permohonan anda di <strong>Sejarah Laporan</strong>.</div>
+                        </div>
+                    </div>
+                    <a href="sejarah.php" class="btn btn-sm btn-warning fw-bold text-dark d-inline-flex align-items-center gap-1 shadow-sm px-3 py-2" style="border-radius:8px;">
+                        <i class="bi bi-clock-history"></i> Sejarah Laporan
+                    </a>
+                </div>
+            <?php endif; ?>
+
+            <!-- Stats Overview -->
+            <div class="stat-grid mb-4">
+                <div class="stat-card">
+                    <div class="stat-card-title">Jumlah Permohonan</div>
+                    <div class="stat-card-val"><?= $totalApp ?></div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-card-title">Menunggu Semakan</div>
+                    <div class="stat-card-val" style="color:#d97706;"><?= $pending ?></div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-card-title">Diluluskan</div>
+                    <div class="stat-card-val" style="color:#16a34a;"><?= $approved ?></div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-card-title">Tidak Diluluskan</div>
+                    <div class="stat-card-val" style="color:#dc2626;"><?= $rejected ?></div>
+                </div>
+            </div>
+
             <!-- Panduan Permohonan: 3 Langkah Mudah (Menggantikan 3 Kad Asas) -->
             <div id="panduan-permohonan-box" class="onboarding-guide-card p-4 rounded-4 shadow-sm mb-4" style="background: #ffffff; border: 1.5px solid #e2e8f0;">
                 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3 pb-3 border-bottom">
@@ -1244,109 +1345,6 @@ function resolveDocUrl($docPath, $username = '') {
                     </div>
                 </div>
             </div>
-
-            <!-- Peringatan Semakan & Kemas Kini Permohonan (dipaparkan jika tiada banner aktif di atas) -->
-            <?php if ($totalApp > 0 && empty($hasActiveNotice)): ?>
-                <div class="alert alert-warning border-warning-subtle shadow-sm rounded-4 d-flex align-items-center justify-content-between flex-wrap gap-3 mb-4 p-3" style="background:#fffbeb; border:1.5px solid #fde68a;">
-                    <div class="d-flex align-items-center gap-3">
-                        <div style="width:42px; height:42px; border-radius:10px; background:#fef3c7; color:#d97706; display:flex; align-items:center; justify-content:center; font-size:1.35rem; flex-shrink:0;">
-                            <i class="bi bi-bell-fill"></i>
-                        </div>
-                        <div>
-                            <div class="fw-bold text-dark" style="font-size:0.95rem;">Peringatan Semakan Permohonan Petak Bazar</div>
-                            <div class="text-secondary small">Sila semak status dan dokumen sokongan permohonan anda di <strong>Sejarah Laporan</strong>.</div>
-                        </div>
-                    </div>
-                    <a href="sejarah.php" class="btn btn-sm btn-warning fw-bold text-dark d-inline-flex align-items-center gap-1 shadow-sm px-3 py-2" style="border-radius:8px;">
-                        <i class="bi bi-clock-history"></i> Sejarah Laporan
-                    </a>
-                </div>
-            <?php endif; ?>
-
-            <!-- Stats Overview -->
-            <div class="stat-grid mb-4">
-                <div class="stat-card">
-                    <div class="stat-card-title">Jumlah Permohonan</div>
-                    <div class="stat-card-val"><?= $totalApp ?></div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-card-title">Menunggu Semakan</div>
-                    <div class="stat-card-val" style="color:#d97706;"><?= $pending ?></div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-card-title">Diluluskan</div>
-                    <div class="stat-card-val" style="color:#16a34a;"><?= $approved ?></div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-card-title">Tidak Diluluskan</div>
-                    <div class="stat-card-val" style="color:#dc2626;"><?= $rejected ?></div>
-                </div>
-            </div>
-
-            <!-- Keputusan Cabutan Undi Petak bagi Peniaga yang Berjaya -->
-            <?php
-            $approvedApps = array_filter($applications, function($a) {
-                return $a['status'] === 'Diluluskan';
-            });
-            ?>
-            <?php if (!empty($approvedApps)): ?>
-                <?php foreach ($approvedApps as $app): ?>
-                    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4" style="background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%); border: 1.5px solid #86efac !important;">
-                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
-                            <div class="d-flex align-items-center gap-3">
-                                <div style="width: 54px; height: 54px; border-radius: 14px; background: #059669; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 1.65rem; flex-shrink: 0; box-shadow: 0 4px 12px rgba(5, 150, 105, 0.25);">
-                                    <i class="bi bi-award-fill"></i>
-                                </div>
-                                <div>
-                                    <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
-                                        <span class="badge bg-success text-white px-2 py-1 rounded-pill" style="font-size: 0.75rem;">
-                                            <i class="bi bi-check-circle-fill me-1"></i> Permohonan Diluluskan
-                                        </span>
-                                        <span class="badge bg-white text-secondary border px-2 py-1" style="font-size: 0.75rem;">
-                                            Tahun <?= htmlspecialchars($app['tahun_bazar'] ?? date('Y')) ?>
-                                        </span>
-                                    </div>
-                                    <h4 class="fw-bold text-dark mb-1" style="font-size: 1.15rem;">
-                                        Tahniah! Permohonan Bazar Anda Telah Berjaya
-                                    </h4>
-                                    <p class="text-secondary small mb-0">
-                                        <i class="bi bi-geo-alt-fill text-danger me-1"></i><strong><?= htmlspecialchars($app['lokasi_bazar']) ?></strong>
-                                        &bull; Kategori: <strong><?= htmlspecialchars($app['kategori_jualan']) ?></strong>
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div>
-                                <?php if (!empty($app['no_undi'])): ?>
-                                    <div class="p-3 rounded-3 bg-white border border-success text-center shadow-sm" style="min-width: 190px;">
-                                        <span class="text-muted d-block small text-uppercase fw-bold" style="letter-spacing: 0.5px; font-size: 11px;">
-                                            <i class="bi bi-ticket-perforated text-success me-1"></i> No. Petak Undian Anda
-                                        </span>
-                                        <div class="fw-bold text-success font-monospace" style="font-size: 1.85rem; letter-spacing: 1px; line-height: 1.2; margin: 4px 0;">
-                                            Petak <?= htmlspecialchars($app['no_undi']) ?>
-                                        </div>
-                                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1" style="font-size: 10.5px;">
-                                            <i class="bi bi-lock-fill me-1"></i> Disahkan Kekal MPM
-                                        </span>
-                                    </div>
-                                <?php else: ?>
-                                    <div class="p-3 rounded-3 bg-white border border-warning text-center shadow-sm" style="min-width: 190px;">
-                                        <span class="text-muted d-block small text-uppercase fw-bold" style="letter-spacing: 0.5px; font-size: 11px;">
-                                            <i class="bi bi-clock-history text-warning me-1"></i> Cabutan Undi
-                                        </span>
-                                        <div class="fw-bold text-warning" style="font-size: 1.1rem; margin: 4px 0;">
-                                            Menunggu Sesi Undi
-                                        </div>
-                                        <span class="text-muted" style="font-size: 10.5px; display: block;">
-                                            Nombor petak akan dikemas kini selepas sesi cabutan selesai
-                                        </span>
-                                    </div>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            <?php endif; ?>
 
         </div>
 

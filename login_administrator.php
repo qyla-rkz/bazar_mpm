@@ -80,7 +80,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ]);
                 } else {
                     clearFailedLogins($conn, $id_staf, 'admin');
+                    session_unset();
                     session_regenerate_id(true);
+                    initTabSessionToken();
+                    $_SESSION['account_type'] = 'staff';
                     $_SESSION['last_activity'] = time();
 
                     $_SESSION['user_id']      = $user['id_pengguna'];
@@ -596,7 +599,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <div class="auth-form-group">
                         <label class="auth-label" id="usernameLabel">ID Staf / E-mel Staf</label>
                         <div class="auth-input-wrap">
-                            <input type="text" name="id_staf" class="auth-input" placeholder="cth: superadmin atau ict@mpm.gov.my" required autocomplete="username" value="<?= htmlspecialchars($_POST['id_staf'] ?? '') ?>">
+                            <input type="text" name="id_staf" class="auth-input" placeholder="cth: 10000" required autocomplete="username" value="<?= htmlspecialchars($_POST['id_staf'] ?? '') ?>">
                         </div>
                     </div>
 

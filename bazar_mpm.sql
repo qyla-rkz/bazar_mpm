@@ -259,7 +259,6 @@ CREATE TABLE `permohonan_bazar` (
   `email_content` text DEFAULT NULL,
   `sebab_ditolak` text DEFAULT NULL,
   `lokasi_id` int(11) NOT NULL,
-  `petak_ditolak_deduct` tinyint(1) NOT NULL DEFAULT 0,
   `tahun_bazar` year(4) DEFAULT NULL,
   `mohon_buka_kemaskini` tinyint(1) DEFAULT 0,
   `status_buka_kemaskini` varchar(50) DEFAULT 'Tiada',
@@ -329,7 +328,7 @@ INSERT INTO `system_settings` (`setting_key`, `setting_value`, `updated_at`) VAL
 
 CREATE TABLE `tetapan_pengundian` (
   `id` int(11) NOT NULL,
-  `tahun` varchar(10) NOT NULL,
+  `tahun` year(4) NOT NULL,
   `lokasi_bazar` varchar(255) NOT NULL DEFAULT 'Semua Lokasi',
   `tarikh_undi` date NOT NULL,
   `masa_mula` time NOT NULL DEFAULT '09:00:00',

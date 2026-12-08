@@ -8,16 +8,9 @@
 
 require_once __DIR__ . '/../api/config.php';
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
+requireStaffRole(['Admin', 'Super Admin']);
 if (empty($_SESSION['user_staf']) && !empty($_SESSION['id_staf'])) {
     $_SESSION['user_staf'] = $_SESSION['id_staf'];
-}
-if (empty($_SESSION['user_staf']) && empty($_SESSION['user_id'])) {
-    header("Location: ../login_administrator.php");
-    exit;
 }
 
 date_default_timezone_set('Asia/Kuala_Lumpur');

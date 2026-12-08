@@ -11,10 +11,7 @@ if (session_status() === PHP_SESSION_NONE) {
    CHECK LOGIN
 ========================================================= */
 
-if (!isset($_SESSION['google_email']) && !isset($_SESSION['peniaga_id']) && !isset($_SESSION['user_id'])) {
-    header('Location: ../login_peniaga.php');
-    exit;
-}
+requirePeniagaAuth('../login_peniaga.php');
 
 
 /* =========================================================
@@ -23,7 +20,7 @@ if (!isset($_SESSION['google_email']) && !isset($_SESSION['peniaga_id']) && !iss
 
 $gmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? '');
 $username = $_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? '');
-$peniagaId = (int)($_SESSION['peniaga_id'] ?? ($_SESSION['user_id'] ?? 0));
+$peniagaId = (int)($_SESSION['peniaga_id'] ?? 0);
 
 // Dapatkan maklumat akaun peniaga untuk auto-isi borang
 $peniagaData = null;
@@ -439,7 +436,7 @@ if (
 
                 mkdir(
                     $uploadDir,
-                    0777,
+                    0755,
                     true
                 );
             }
@@ -561,6 +558,7 @@ if (
 
                     $uploadedFiles[$field] =
                         '../uploads/permohonan/' .
+                        $safeUsername . '/' .
                         $newFileName;
                 }
             }
@@ -735,7 +733,7 @@ if (
                         $stmt->close();
 
                         // Kemaskini rekod peniaga jika no_kp atau no_tel belum disimpan dalam profil
-                        $pId = (int)($peniagaData['id_peniaga'] ?? ($_SESSION['peniaga_id'] ?? ($_SESSION['user_id'] ?? 0)));
+                        $pId = (int)($peniagaData['id_peniaga'] ?? ($_SESSION['peniaga_id'] ?? 0));
                         if ($pId > 0 || !empty($gmail)) {
                             $upP = $conn->prepare("
                                 UPDATE peniaga 

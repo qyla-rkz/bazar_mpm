@@ -64,14 +64,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         unset($_SESSION['pending_google_user']);
 
         // Log masuk sesi peniaga
+        session_unset();
         session_regenerate_id(true);
+        initTabSessionToken();
+        $_SESSION['account_type']     = 'peniaga';
+        $_SESSION['last_activity']    = time();
         $_SESSION['peniaga_id']       = $peniagaId;
         $_SESSION['peniaga_username'] = $finalUsername;
         $_SESSION['peniaga_nama']     = $name;
         $_SESSION['peniaga_no_kp']    = '';
         $_SESSION['user_no_kp']       = '';
         $_SESSION['peniaga_tel']      = '';
-        $_SESSION['user_id']          = $peniagaId;
         $_SESSION['user_nama']        = $name;
         $_SESSION['user_emel']        = $email;
         $_SESSION['google_email']     = $email;

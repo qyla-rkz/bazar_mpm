@@ -39,6 +39,11 @@ $client->addScope('email');
 $client->addScope('profile');
 $client->setPrompt('select_account');
 
+// Jana parameter state OAuth untuk pencegahan Login CSRF
+$oauthState = bin2hex(random_bytes(32));
+$_SESSION['oauth_state'] = $oauthState;
+$client->setState($oauthState);
+
 $authUrl = $client->createAuthUrl();
 
 header('Location: ' . $authUrl);

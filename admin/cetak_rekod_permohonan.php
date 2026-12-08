@@ -17,17 +17,10 @@ if (!isset($conn) || !($conn instanceof mysqli)) {
     die('Sambungan database tidak tersedia. Sila semak config.php.');
 }
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
-// Semak log masuk admin / pentadbir
+// Semak log masuk admin / pentadbir (RBAC)
+requireStaffRole(['Admin', 'Super Admin']);
 if (empty($_SESSION['user_staf']) && !empty($_SESSION['id_staf'])) {
     $_SESSION['user_staf'] = $_SESSION['id_staf'];
-}
-if (empty($_SESSION['user_staf']) && empty($_SESSION['user_id'])) {
-    header("Location: ../login_administrator.php");
-    exit;
 }
 
 date_default_timezone_set('Asia/Kuala_Lumpur');
@@ -81,7 +74,7 @@ $stLower = strtolower($statusParam);
 if ($isOverallMode) {
     // Senarai Keseluruhan: semua status (Layak & Tidak Layak)
 } elseif ($stLower === 'ditolak' || $stLower === 'tolak' || $stLower === 'tidak diluluskan') {
-    $sql .= " AND (status = 'Ditolak' OR status = 'Tidak Diluluskan') ";
+    $sql .= " AND status = 'Ditolak' ";
 } elseif ($stLower === 'simpanan' || $stLower === 'tidak_layak' || $stLower === '' || $stLower === 'diluluskan' || $stLower === 'lulus' || $stLower === 'layak') {
     $sql .= " AND status = 'Diluluskan' ";
 } else {
@@ -267,11 +260,11 @@ $stmt->close();
 
         /* PRINT CONTAINER */
         .sheet-container {
-            width: 100%;
-            max-width: 1100px;
+            width: calc(100% - 32px);
+            max-width: 1400px;
             margin: 20px auto;
             background: #ffffff;
-            padding: 24px 30px;
+            padding: 24px 26px;
             border-radius: 8px;
             box-shadow: 0 4px 20px rgba(0,0,0,0.08);
             border: 1px solid #e2e8f0;
@@ -353,17 +346,23 @@ $stmt->close();
         }
 
         /* DATA TABLE */
+        .table-responsive-wrap {
+            width: 100%;
+            overflow-x: auto;
+            margin-bottom: 20px;
+        }
+
         .report-table {
             width: 100%;
             border-collapse: collapse;
-            font-size: 11px;
-            margin-bottom: 20px;
+            font-size: 10.5px;
+            margin-bottom: 0;
         }
 
         .report-table th,
         .report-table td {
             border: 1px solid #cbd5e1;
-            padding: 8px 10px;
+            padding: 6px 7px;
             vertical-align: middle;
             text-align: left;
         }
@@ -373,8 +372,8 @@ $stmt->close();
             color: #ffffff;
             font-weight: 700;
             text-transform: uppercase;
-            font-size: 10.5px;
-            letter-spacing: 0.3px;
+            font-size: 9.8px;
+            letter-spacing: 0.2px;
         }
 
         .report-table tbody tr:nth-child(even) {
@@ -471,11 +470,16 @@ $stmt->close();
             }
 
             .sheet-container {
+                width: 100% !important;
                 max-width: 100% !important;
                 margin: 0 !important;
                 padding: 0 !important;
                 box-shadow: none !important;
                 border: none !important;
+            }
+
+            .table-responsive-wrap {
+                overflow: visible !important;
             }
 
             .report-table th {
@@ -567,6 +571,7 @@ $stmt->close();
         </div>
 
         <!-- TABLE -->
+        <div class="table-responsive-wrap">
         <table class="report-table">
             <thead>
                 <tr>
@@ -606,7 +611,7 @@ $stmt->close();
                             <td>
                                 <div><?= htmlspecialchars($row['no_telefon'] ?? '-') ?></div>
                                 <?php if ($stLower !== 'simpanan'): ?>
-                                    <div style="font-size: 10px; color: #64748b;"><?= htmlspecialchars($row['gmail'] ?? '-') ?></div>
+                                    <div style="font-size: 10px; color: #64748b; overflow-wrap: anywhere;"><?= htmlspecialchars($row['gmail'] ?? '-') ?></div>
                                 <?php endif; ?>
                             </td>
                             <td>
@@ -652,7 +657,7 @@ $stmt->close();
                                 if ($st === 'Diluluskan') {
                                     $stColor = '#15803d';
                                     $stText = 'Lulus';
-                                } elseif ($st === 'Ditolak' || $st === 'Tidak Diluluskan') {
+                                } elseif ($st === 'Ditolak') {
                                     $stColor = '#b91c1c';
                                     $stText = 'Tolak';
                                 } elseif ($st === 'Menunggu Semakan') {
@@ -724,6 +729,7 @@ $stmt->close();
                 <?php endif; ?>
             </tbody>
         </table>
+        </div>
 
         <!-- FOOTER SIGNATURE -->
         <div class="report-footer">

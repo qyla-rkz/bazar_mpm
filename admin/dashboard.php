@@ -156,7 +156,7 @@ $grafSql = "
         SUM(CASE WHEN status = 'Diluluskan' THEN 1 ELSE 0 END) AS total_lulus,
         SUM(CASE WHEN status = 'Menunggu Semakan' THEN 1 ELSE 0 END) AS total_menunggu,
         SUM(CASE WHEN status IN ('Perlu Kemaskini', 'Kemaskini') THEN 1 ELSE 0 END) AS total_kemaskini,
-        SUM(CASE WHEN status IN ('Ditolak', 'Tidak Diluluskan') THEN 1 ELSE 0 END) AS total_tolak
+        SUM(CASE WHEN status = 'Ditolak' THEN 1 ELSE 0 END) AS total_tolak
     FROM permohonan_bazar
     WHERE (tahun_bazar IS NOT NULL AND tahun_bazar != '') OR (created_at IS NOT NULL AND created_at != '0000-00-00 00:00:00')
     GROUP BY tahun_rekod
@@ -220,6 +220,7 @@ $chartTolak = array_values(array_column($yearlyStats, 'tolak'));
 <html lang="ms">
 
 <head>
+    <?php renderTabSessionGuard('logout.php'); ?>
 
     <meta charset="UTF-8">
 

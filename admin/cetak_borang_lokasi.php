@@ -30,6 +30,8 @@ if (!isset($conn) || !($conn instanceof mysqli)) {
     die('Sambungan database tidak tersedia. Sila semak config.php.');
 }
 
+requireStaffRole(['Admin', 'Super Admin']);
+
 
 // ============================================================
 // 2. FUNGSI ESCAPE

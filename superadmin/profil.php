@@ -6,35 +6,13 @@ require_once __DIR__ . '/../vendor/autoload.php';
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+requireStaffRole(['Super Admin']);
 
 if (empty($_SESSION['user_staf']) && !empty($_SESSION['id_staf'])) {
     $_SESSION['user_staf'] = $_SESSION['id_staf'];
 }
-if (empty($_SESSION['user_staf']) && !empty($_SESSION['user_id'])) {
-    $sStmt = $conn->prepare("SELECT id_staf, nama, peranan FROM pengguna WHERE id_pengguna = ? LIMIT 1");
-    if ($sStmt) {
-        $sStmt->bind_param("i", $_SESSION['user_id']);
-        $sStmt->execute();
-        $sRes = $sStmt->get_result();
-        if ($sRow = $sRes->fetch_assoc()) {
-            $_SESSION['user_staf'] = $sRow['id_staf'];
-            $_SESSION['id_staf'] = $sRow['id_staf'];
-            if (empty($_SESSION['user_nama'])) $_SESSION['user_nama'] = $sRow['nama'];
-            if (empty($_SESSION['user_peranan'])) $_SESSION['user_peranan'] = $sRow['peranan'];
-        }
-        $sStmt->close();
-    }
-}
-if (empty($_SESSION['user_staf']) && empty($_SESSION['user_id'])) {
-    header('Location: ../login_administrator.php');
-    exit('Akses tidak dibenarkan.');
-}
 
-
-$currentStaffID = $_SESSION['user_staf'];
+$currentStaffID = $_SESSION['user_staf'] ?? '';
 
 date_default_timezone_set("Asia/Kuala_Lumpur");
 

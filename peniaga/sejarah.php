@@ -6,16 +6,13 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Semak log masuk peniaga
-if (!isset($_SESSION['google_email']) && !isset($_SESSION['user_id']) && !isset($_SESSION['peniaga_id'])) {
-    header('Location: ../login_peniaga.php');
-    exit;
-}
+// Semak log masuk peniaga (RBAC)
+requirePeniagaAuth('../login_peniaga.php');
 
 $userEmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? '');
 $userName  = $_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? 'Pemohon');
 $userPic   = $_SESSION['google_picture'] ?? '';
-$peniagaId = $_SESSION['peniaga_id'] ?? ($_SESSION['user_id'] ?? 0);
+$peniagaId = (int)($_SESSION['peniaga_id'] ?? 0);
 $peniagaUsername = $_SESSION['peniaga_username'] ?? '';
 
 // Ambil rekod peniaga terkini
@@ -125,7 +122,7 @@ if ($countStmt) {
         if ($s === 'Menunggu Semakan') $pending += $c;
         elseif ($s === 'Perlu Kemaskini' || $s === 'Kemaskini') $needUpdate += $c;
         elseif ($s === 'Diluluskan') $approved += $c;
-        elseif ($s === 'Ditolak' || $s === 'Tidak Diluluskan') $rejected += $c;
+        elseif ($s === 'Ditolak') $rejected += $c;
     }
     $countStmt->close();
 }

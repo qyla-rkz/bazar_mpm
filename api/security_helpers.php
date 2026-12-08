@@ -325,6 +325,134 @@ if (!function_exists('logAuditActivity')) {
     }
 }
 
+if (!function_exists('requireStaffRole')) {
+    /**
+     * Kuatkuasakan kawalan akses peranan (RBAC) bagi halaman / API Staf (Admin & Super Admin).
+     * Menyekat sesi Peniaga walaupun berlaku pertindihan ID antara jadual peniaga dan pengguna.
+     */
+    function requireStaffRole(array $allowedRoles = ['Admin', 'Super Admin'], string $redirectUrl = '../login_administrator.php', bool $isJson = false) {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+        $accountType = $_SESSION['account_type'] ?? '';
+        $role = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
+        $isValidStaff = (
+            $accountType !== 'peniaga'
+            && !empty($_SESSION['user_id'])
+            && in_array($role, $allowedRoles, true)
+        );
+        if (!$isValidStaff) {
+            if ($isJson) {
+                http_response_code(403);
+                header('Content-Type: application/json');
+                echo json_encode(['success' => false, 'message' => 'Akses ditolak. Peranan tidak dibenarkan.']);
+                exit;
+            }
+            header('Location: ' . $redirectUrl);
+            exit;
+        }
+    }
+}
+
+if (!function_exists('requirePeniagaAuth')) {
+    /**
+     * Kuatkuasakan kawalan akses bagi halaman Peniaga.
+     * Menyekat sesi Staf (Admin / Super Admin) daripada membuka halaman Peniaga secara tidak sengaja.
+     */
+    function requirePeniagaAuth(string $redirectUrl = '../login_peniaga.php') {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+        $accountType = $_SESSION['account_type'] ?? '';
+        $role = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
+        $isStaffSession = ($accountType === 'staff' || in_array($role, ['Admin', 'Super Admin'], true));
+        $hasPeniagaIdentity = (!empty($_SESSION['peniaga_id']) || !empty($_SESSION['google_email']));
+        if ($isStaffSession || !$hasPeniagaIdentity) {
+            header('Location: ' . $redirectUrl);
+            exit;
+        }
+        global $conn;
+        if (isset($conn) && function_exists('enforceMaintenanceMode')) {
+            enforceMaintenanceMode($conn, '../maintenance.php');
+        }
+    }
+}
+
+if (!function_exists('isMaintenanceMode')) {
+    /**
+     * Semak sama ada mod penyelenggaraan diaktifkan dalam jadual system_settings.
+     */
+    function isMaintenanceMode($conn): bool {
+        if (!$conn) {
+            return false;
+        }
+        try {
+            $res = @$conn->query("SELECT setting_value FROM system_settings WHERE setting_key = 'maintenance_mode' LIMIT 1");
+            if ($res && $row = $res->fetch_assoc()) {
+                return trim((string)($row['setting_value'] ?? '0')) === '1';
+            }
+        } catch (Throwable $e) {
+            // Abaikan jika jadual belum wujud
+        }
+        return false;
+    }
+}
+
+if (!function_exists('enforceMaintenanceMode')) {
+    /**
+     * Arahkan pengguna awam & Peniaga ke halaman penyelenggaraan jika maintenance_mode = 1.
+     * Staf (Admin / Super Admin) dikecualikan.
+     */
+    function enforceMaintenanceMode($conn, string $maintenanceUrl = 'maintenance.php') {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+        $role = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
+        if (in_array($role, ['Admin', 'Super Admin'], true) && ($_SESSION['account_type'] ?? '') !== 'peniaga') {
+            return;
+        }
+        if (isMaintenanceMode($conn)) {
+            header('Location: ' . $maintenanceUrl);
+            exit;
+        }
+    }
+}
+
+if (!function_exists('initTabSessionToken')) {
+    /**
+     * Jana token sesi khas untuk tab semasa ketika log masuk.
+     */
+    function initTabSessionToken() {
+        $_SESSION['tab_token'] = bin2hex(random_bytes(16));
+        $_SESSION['tab_token_init'] = true;
+    }
+}
+
+if (!function_exists('renderTabSessionGuard')) {
+    /**
+     * Paksa log keluar & kembali ke halaman login jika pengguna membuka halaman sistem dalam tab baharu.
+     * sessionStorage hanya wujud dalam tab asal log masuk; halaman cetak (cetak_*.php) dikecualikan.
+     */
+    function renderTabSessionGuard(string $logoutUrl = 'logout.php') {
+        if (empty($_SESSION['tab_token'])) {
+            $_SESSION['tab_token'] = bin2hex(random_bytes(16));
+            $_SESSION['tab_token_init'] = true;
+        }
+        $token = (string)$_SESSION['tab_token'];
+        $isInit = !empty($_SESSION['tab_token_init']);
+        if ($isInit) {
+            $_SESSION['tab_token_init'] = false;
+        }
+        $jsToken = json_encode($token);
+        $jsLogout = json_encode($logoutUrl);
+        if ($isInit) {
+            echo "<script>(function(){try{sessionStorage.setItem('bazar_tab_token',{$jsToken});}catch(e){}})();</script>\n";
+        } else {
+            echo "<script>(function(){try{if(sessionStorage.getItem('bazar_tab_token')!=={$jsToken}){window.location.replace({$jsLogout});}}catch(e){}})();</script>\n";
+        }
+    }
+}
+
 // Laksanakan header keselamatan dan parameter kuki sesi secara automatik
 applySecurityHeaders();
 configureSecureSession();

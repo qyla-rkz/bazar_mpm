@@ -43,6 +43,15 @@ if (!isset($_GET['code'])) {
     exit;
 }
 
+// Sahkan parameter state OAuth untuk pencegahan Login CSRF
+$expectedState = $_SESSION['oauth_state'] ?? '';
+$receivedState = (string)($_GET['state'] ?? '');
+unset($_SESSION['oauth_state']);
+if ($expectedState === '' || $receivedState === '' || !hash_equals($expectedState, $receivedState)) {
+    header("Location: $base_url/login_peniaga.php?error=login_failed&reason=" . urlencode('Sesi pengesahan Google tidak sah. Sila cuba semula.'));
+    exit;
+}
+
 try {
     $token = $client->fetchAccessTokenWithAuthCode($_GET['code']);
 
@@ -59,6 +68,11 @@ try {
     $googleUser = $googleService->userinfo->get();
 
     $email = $googleUser->email;
+    $verifiedEmail = $googleUser->verifiedEmail ?? false;
+    if (empty($email) || !$verifiedEmail) {
+        header("Location: $base_url/login_peniaga.php?error=login_failed&reason=" . urlencode('E-mel Google anda belum disahkan oleh Google.'));
+        exit;
+    }
     $name = $googleUser->name ?? explode('@', $email)[0];
     $picture = $googleUser->picture ?? '';
     $googleId = $googleUser->id ?? '';
@@ -84,13 +98,17 @@ try {
             }
         } catch (Throwable $ignore) {}
 
+        session_unset();
+        session_regenerate_id(true);
+        initTabSessionToken();
+        $_SESSION['account_type']     = 'peniaga';
+        $_SESSION['last_activity']    = time();
         $_SESSION['peniaga_id']       = $peniagaId;
         $_SESSION['peniaga_username'] = $pRow['username'];
         $_SESSION['peniaga_nama']     = $pRow['nama'];
         $_SESSION['peniaga_no_kp']    = $pRow['no_kp'] ?? '';
         $_SESSION['user_no_kp']       = $pRow['no_kp'] ?? '';
         $_SESSION['peniaga_tel']      = $pRow['no_tel'];
-        $_SESSION['user_id']          = $peniagaId;
         $_SESSION['user_nama']        = $pRow['nama'];
         $_SESSION['user_emel']        = $pRow['email'];
         $_SESSION['google_email']     = $email;
@@ -116,6 +134,7 @@ try {
     }
 } catch (Throwable $e) {
     error_log("Google OAuth Error: " . $e->getMessage());
-    header("Location: $base_url/login_peniaga.php?error=login_failed&reason=" . urlencode($e->getMessage()));
+    $reasonParam = isAppDebug() ? ('&reason=' . urlencode($e->getMessage())) : '';
+    header("Location: $base_url/login_peniaga.php?error=login_failed" . $reasonParam);
     exit;
 }

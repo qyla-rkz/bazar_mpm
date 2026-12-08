@@ -10,10 +10,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-if (!isset($_SESSION['google_email']) && !isset($_SESSION['peniaga_id']) && !isset($_SESSION['user_id'])) {
-    header('Location: ../login_peniaga.php');
-    exit;
-}
+requirePeniagaAuth('../login_peniaga.php');
 
 $edit_id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['id'])) {
@@ -41,10 +38,7 @@ if (session_status() === PHP_SESSION_NONE) {
    CHECK LOGIN
 ========================================================= */
 
-if (!isset($_SESSION['google_email']) && !isset($_SESSION['peniaga_id']) && !isset($_SESSION['user_id'])) {
-    header('Location: ../login_peniaga.php');
-    exit;
-}
+requirePeniagaAuth('../login_peniaga.php');
 
 
 /* =========================================================
@@ -55,7 +49,7 @@ $userEmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? ($_SESSION[
 $userName  = $_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? ($_SESSION['peniaga_nama'] ?? 'Pemohon'));
 $peniagaUsername = $_SESSION['peniaga_username'] ?? '';
 $userNoKp  = $_SESSION['peniaga_no_kp'] ?? ($_SESSION['user_no_kp'] ?? '');
-$peniagaId = (int)($_SESSION['peniaga_id'] ?? ($_SESSION['user_id'] ?? 0));
+$peniagaId = (int)($_SESSION['peniaga_id'] ?? 0);
 
 $peniagaData = null;
 if ($peniagaId > 0 || !empty($userEmail)) {
@@ -110,22 +104,17 @@ if ($edit_id > 0) {
             } else {
                 $candEmail = strtolower(trim($candidateApp['gmail'] ?? ''));
                 $candUser = strtolower(trim($candidateApp['username'] ?? ''));
-                $candKp = preg_replace('/\D/', '', $candidateApp['no_kp'] ?? '');
                 
                 $currEmail = strtolower(trim($userEmail));
                 $currUser = strtolower(trim($peniagaUsername));
-                $currKp = preg_replace('/\D/', '', $userNoKp);
                 
+                // Semakan pemilikan ketat berdasarkan identiti akaun (elak IDOR melalui nama/No. KP yang boleh diubah)
                 $matched = false;
-                if (!empty($currEmail) && ($candEmail === $currEmail || $candUser === $currEmail)) {
+                if (!empty($peniagaId) && isset($candidateApp['id_peniaga']) && (int)$candidateApp['id_peniaga'] === $peniagaId) {
+                    $matched = true;
+                } elseif (!empty($currEmail) && ($candEmail === $currEmail || $candUser === $currEmail)) {
                     $matched = true;
                 } elseif (!empty($currUser) && ($candUser === $currUser || $candEmail === $currUser)) {
-                    $matched = true;
-                } elseif (!empty($currKp) && !empty($candKp) && $candKp === $currKp) {
-                    $matched = true;
-                } elseif (!empty($peniagaId) && isset($candidateApp['id_peniaga']) && (int)$candidateApp['id_peniaga'] === $peniagaId) {
-                    $matched = true;
-                } elseif (!empty($userName) && strcasecmp(trim($candidateApp['nama_penuh'] ?? ''), trim($userName)) === 0) {
                     $matched = true;
                 }
                 
@@ -149,7 +138,6 @@ if ($edit_id > 0) {
             OR (? != '' AND username = ?)
             OR (? != '' AND (REPLACE(no_kp, '-', '') = ? OR no_kp = ?))
         )
-          AND (status != 'Dibatalkan')
         ORDER BY id DESC
         LIMIT 1
     ");
@@ -336,7 +324,7 @@ if (!$canEditApplication) {
     exit;
 }
 
-$peniagaId = (int)($_SESSION['peniaga_id'] ?? ($_SESSION['user_id'] ?? 0));
+$peniagaId = (int)($_SESSION['peniaga_id'] ?? 0);
 $peniagaData = null;
 if ($peniagaId > 0 || !empty($gmail)) {
     $pStmt = $conn->prepare("SELECT * FROM peniaga WHERE id_peniaga = ? OR (email = ? AND email != '') LIMIT 1");
@@ -2799,10 +2787,7 @@ if (session_status() === PHP_SESSION_NONE) {
    CHECK LOGIN
 ========================================================= */
 
-if (!isset($_SESSION['google_email']) && !isset($_SESSION['peniaga_id']) && !isset($_SESSION['user_id'])) {
-    header('Location: ../login_peniaga.php');
-    exit;
-}
+requirePeniagaAuth('../login_peniaga.php');
 
 
 /* =========================================================
@@ -2813,7 +2798,7 @@ $userEmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? ($_SESSION[
 $userName  = $_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? ($_SESSION['peniaga_nama'] ?? ''));
 $peniagaUsername = $_SESSION['peniaga_username'] ?? '';
 $userNoKp  = $_SESSION['peniaga_no_kp'] ?? ($_SESSION['user_no_kp'] ?? '');
-$peniagaId = (int)($_SESSION['peniaga_id'] ?? ($_SESSION['user_id'] ?? 0));
+$peniagaId = (int)($_SESSION['peniaga_id'] ?? 0);
 
 $peniagaData = null;
 if ($peniagaId > 0 || !empty($userEmail)) {
@@ -2869,12 +2854,11 @@ $stmt = $conn->prepare("
         OR (? != '' AND username = ?)
         OR (? != '' AND (REPLACE(no_kp, '-', '') = ? OR no_kp = ?))
     )
-      AND status != 'Dibatalkan'
     ORDER BY id DESC
 ");
 
 if (!$stmt) {
-    die('Database error: ' . $conn->error);
+    die(htmlspecialchars(safeErrorMessage('Ralat pangkalan data. Sila cuba sebentar lagi.', $conn->error), ENT_QUOTES, 'UTF-8'));
 }
 
 $stmt->bind_param(
@@ -3482,7 +3466,7 @@ $stmt->close();
                                 $curSt = $application['status'] ?? 'Menunggu Semakan';
                                 if ($curSt === 'Diluluskan') {
                                     echo '<span style="display:inline-block; background:#10b981; color:#fff; padding:3px 10px; border-radius:12px; font-size:11.5px; font-weight:bold;">Lulus</span>';
-                                } elseif ($curSt === 'Ditolak' || $curSt === 'Tidak Diluluskan') {
+                                } elseif ($curSt === 'Ditolak') {
                                     echo '<span style="display:inline-block; background:#ef4444; color:#fff; padding:3px 10px; border-radius:12px; font-size:11.5px; font-weight:bold;">Tolak</span>';
                                 } elseif ($curSt === 'Perlu Kemaskini') {
                                     echo '<span style="display:inline-block; background:#f59e0b; color:#fff; padding:3px 10px; border-radius:12px; font-size:11.5px; font-weight:bold;">Perlu Kemaskini</span>';

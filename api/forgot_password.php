@@ -109,12 +109,13 @@ try {
         $delStmt->close();
     }
 
-    // Jana token selamat 64 aksara & tempoh sah 1 jam (selaras dengan jam MySQL NOW())
+    // Jana token selamat 64 aksara & simpan hash SHA-256 dalam pangkalan data (sah 1 jam)
     $token = bin2hex(random_bytes(32));
+    $tokenHash = hash('sha256', $token);
 
     $insStmt = $conn->prepare("INSERT INTO password_resets (email, token, role, expires_at) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 1 HOUR))");
     if ($insStmt) {
-        $insStmt->bind_param("sss", $user['email'], $token, $role);
+        $insStmt->bind_param("sss", $user['email'], $tokenHash, $role);
         $insStmt->execute();
         $insStmt->close();
     }
@@ -220,18 +221,10 @@ try {
 
     } catch (\PHPMailer\PHPMailer\Exception $e) {
         error_log('Mailer Error in forgot_password: ' . $e->getMessage());
-
-        // Jika SMTP gagal (cth: Akaun Gmail disekat/recovery oleh Google), 
-        // benarkan fallback terus pautan tetapan semula supaya pengguna/pembangun tidak tersekat
-        $isLocal = (strpos($app_url, 'localhost') !== false || strpos($app_url, '127.0.0.1') !== false);
-        
-        jsonResponse('success', 'Pautan tetapan semula kata laluan akaun anda telah berjaya dijana. Sila klik pautan di bawah untuk menetapkan kata laluan baharu anda.', [
-            'dev_mode'   => true,
-            'reset_link' => $reset_link
-        ]);
+        jsonResponse('error', 'Gagal menghantar e-mel tetapan semula kata laluan buat masa ini. Sila cuba sebentar lagi atau hubungi pentadbir.');
     }
 
 } catch (Exception $e) {
     error_log('General Error in forgot_password: ' . $e->getMessage());
-    jsonResponse('error', 'Ralat pelayan pangkalan data: ' . $e->getMessage());
+    jsonResponse('error', 'Ralat pelayan semasa memproses permintaan. Sila cuba sebentar lagi.');
 }

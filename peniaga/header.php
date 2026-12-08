@@ -3,7 +3,7 @@ require_once __DIR__ . '/../api/config.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-if (isset($_SESSION['peniaga_id']) || isset($_SESSION['google_email']) || isset($_SESSION['user_id'])) {
+if (isset($_SESSION['peniaga_id']) || isset($_SESSION['google_email'])) {
     enforceSessionTimeout(3600, '../login_peniaga.php?timeout=1');
 }
 
@@ -23,7 +23,7 @@ $resolveHeaderPic = function($pic) {
 
 // Dapatkan gambar profil terkini (utamakan gambar_pemohon, kemudian google_picture)
 if (isset($conn) && $conn) {
-    $pId = $_SESSION['peniaga_id'] ?? ($_SESSION['user_id'] ?? null);
+    $pId = (int)($_SESSION['peniaga_id'] ?? 0);
     $pEmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? null);
     if ($pId || $pEmail) {
         $stmt = $conn->prepare("SELECT gambar_pemohon, google_picture, google_id FROM peniaga WHERE id_peniaga = ? OR email = ? LIMIT 1");
@@ -55,6 +55,7 @@ if (empty($userPic)) {
     }
 }
 ?>
+<?php if (isset($_SESSION['peniaga_id']) || isset($_SESSION['google_email'])) { renderTabSessionGuard('logout.php'); } ?>
 <!-- Google Font: Outfit & Bootstrap Icons -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

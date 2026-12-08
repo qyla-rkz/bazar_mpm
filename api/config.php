@@ -28,6 +28,77 @@ function loadEnv($path) {
 // Load .env file from the root directory
 loadEnv(__DIR__ . '/../.env');
 
+// Pengurusan Persekitaran & Mod Debug (APP_ENV / APP_DEBUG)
+$app_env = strtolower(trim((string)($_ENV['APP_ENV'] ?? (getenv('APP_ENV') ?: 'production'))));
+$app_debug_raw = strtolower(trim((string)($_ENV['APP_DEBUG'] ?? (getenv('APP_DEBUG') !== false ? getenv('APP_DEBUG') : 'false'))));
+$app_debug = ($app_env !== 'production') && in_array($app_debug_raw, ['1', 'true', 'yes', 'on'], true);
+
+if (!defined('APP_ENV')) {
+    define('APP_ENV', $app_env);
+}
+if (!defined('APP_DEBUG')) {
+    define('APP_DEBUG', $app_debug);
+}
+
+if (!function_exists('isAppDebug')) {
+    function isAppDebug(): bool {
+        return defined('APP_DEBUG') && APP_DEBUG === true;
+    }
+}
+
+if (!function_exists('safeErrorMessage')) {
+    /**
+     * Log ralat teknikal ke server log dan pulangkan mesej selamat kepada pengguna.
+     * Butiran teknikal hanya dipaparkan jika APP_DEBUG=true (bukan production).
+     */
+    function safeErrorMessage(string $publicMessage, string $internalError = ''): string {
+        if ($internalError !== '') {
+            error_log($publicMessage . ' | ' . $internalError);
+        }
+        if (isAppDebug() && $internalError !== '') {
+            return $publicMessage . ' (' . $internalError . ')';
+        }
+        return $publicMessage;
+    }
+}
+
+if (isAppDebug()) {
+    @ini_set('display_errors', '1');
+    @ini_set('display_startup_errors', '1');
+    error_reporting(E_ALL);
+} else {
+    @ini_set('display_errors', '0');
+    @ini_set('display_startup_errors', '0');
+    @ini_set('log_errors', '1');
+    error_reporting(E_ALL & ~E_DEPRECATED & ~E_STRICT);
+
+    set_exception_handler(function (Throwable $e) {
+        error_log('Uncaught Exception: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+        if (php_sapi_name() === 'cli') {
+            fwrite(STDERR, "Ralat sistem berlaku.\n");
+            exit(1);
+        }
+        if (!headers_sent()) {
+            http_response_code(500);
+        }
+        $accept = $_SERVER['HTTP_ACCEPT'] ?? '';
+        $isAjax = (
+            (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') ||
+            stripos($accept, 'application/json') !== false ||
+            strpos($_SERVER['SCRIPT_NAME'] ?? '', '/api/') !== false
+        );
+        if ($isAjax) {
+            if (!headers_sent()) {
+                header('Content-Type: application/json; charset=UTF-8');
+            }
+            echo json_encode(['status' => 'error', 'success' => false, 'message' => 'Ralat dalaman pelayan. Sila cuba sebentar lagi.']);
+        } else {
+            echo 'Ralat dalaman pelayan. Sila cuba sebentar lagi.';
+        }
+        exit;
+    });
+}
+
 $db_host = $_ENV['DB_HOST'] ?? (getenv('DB_HOST') ?: 'localhost');
 $db_port = $_ENV['DB_PORT'] ?? (getenv('DB_PORT') ?: '3306');
 $db_name = $_ENV['DB_NAME'] ?? (getenv('DB_NAME') ?: 'bazar_mpm');
@@ -37,7 +108,13 @@ $db_pass = $_ENV['DB_PASS'] ?? (getenv('DB_PASS') !== false ? getenv('DB_PASS') 
 // MySQLi Connection (used by all existing bazar_mpm scripts)
 $conn = new mysqli($db_host, $db_user, $db_pass, $db_name, (int)$db_port);
 if ($conn->connect_error) {
-    die("Database connection failed: " . $conn->connect_error);
+    error_log("Database connection failed: " . $conn->connect_error);
+    if (!headers_sent()) {
+        http_response_code(500);
+    }
+    die(isAppDebug()
+        ? ("Database connection failed: " . htmlspecialchars($conn->connect_error, ENT_QUOTES, 'UTF-8'))
+        : "Ralat sambungan pangkalan data. Sila cuba sebentar lagi.");
 }
 $conn->set_charset("utf8mb4");
 
@@ -302,7 +379,7 @@ try {
     $conn->query("
         CREATE TABLE IF NOT EXISTS `tetapan_pengundian` (
             `id` INT AUTO_INCREMENT PRIMARY KEY,
-            `tahun` VARCHAR(10) NOT NULL,
+            `tahun` YEAR(4) NOT NULL,
             `lokasi_bazar` VARCHAR(255) NOT NULL DEFAULT 'Semua Lokasi',
             `tarikh_undi` DATE NOT NULL,
             `masa_mula` TIME NOT NULL DEFAULT '09:00:00',
@@ -619,7 +696,7 @@ if (!function_exists('getQuotaEligibilityData')) {
                             ];
                         }
                     }
-                } elseif ($status === 'Ditolak' || $status === 'Tidak Diluluskan') {
+                } elseif ($status === 'Ditolak') {
                     $result['by_id'][$appId] = [
                         'is_layak' => false,
                         'is_tidak_hadir' => false,

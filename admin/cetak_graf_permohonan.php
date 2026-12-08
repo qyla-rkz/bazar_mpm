@@ -14,17 +14,10 @@ if (!isset($conn) || !($conn instanceof mysqli)) {
     die('Sambungan database tidak tersedia. Sila semak config.php.');
 }
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
-// Semak log masuk admin / pentadbir
+// Semak log masuk admin / pentadbir (RBAC)
+requireStaffRole(['Admin', 'Super Admin']);
 if (empty($_SESSION['user_staf']) && !empty($_SESSION['id_staf'])) {
     $_SESSION['user_staf'] = $_SESSION['id_staf'];
-}
-if (empty($_SESSION['user_staf']) && empty($_SESSION['user_id'])) {
-    header("Location: ../login_administrator.php");
-    exit;
 }
 
 date_default_timezone_set('Asia/Kuala_Lumpur');
@@ -40,7 +33,7 @@ $grafSql = "
         SUM(CASE WHEN status = 'Diluluskan' THEN 1 ELSE 0 END) AS total_lulus,
         SUM(CASE WHEN status = 'Menunggu Semakan' THEN 1 ELSE 0 END) AS total_menunggu,
         SUM(CASE WHEN status IN ('Perlu Kemaskini', 'Kemaskini') THEN 1 ELSE 0 END) AS total_kemaskini,
-        SUM(CASE WHEN status IN ('Ditolak', 'Tidak Diluluskan') THEN 1 ELSE 0 END) AS total_tolak
+        SUM(CASE WHEN status = 'Ditolak' THEN 1 ELSE 0 END) AS total_tolak
     FROM permohonan_bazar
     WHERE (tahun_bazar IS NOT NULL AND tahun_bazar != '') OR (created_at IS NOT NULL AND created_at != '0000-00-00 00:00:00')
     GROUP BY tahun_rekod

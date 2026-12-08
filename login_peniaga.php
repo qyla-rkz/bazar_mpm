@@ -10,6 +10,8 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+enforceMaintenanceMode($conn, 'maintenance.php');
+
 // Alihkan jika pengguna sudah log masuk
 if (isset($_SESSION['user_peranan'])) {
     if ($_SESSION['user_peranan'] === 'Super Admin') {
@@ -147,7 +149,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $peniaga = $res->fetch_assoc();
                 if (password_verify($password, $peniaga['password'])) {
                     clearFailedLogins($conn, $identifier, 'peniaga');
+                    session_unset();
                     session_regenerate_id(true);
+                    initTabSessionToken();
+                    $_SESSION['account_type']     = 'peniaga';
                     $_SESSION['last_activity']    = time();
                     $_SESSION['peniaga_id']       = $peniaga['id_peniaga'];
                     $_SESSION['peniaga_username'] = $peniaga['username'];
@@ -158,7 +163,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $_SESSION['google_email']     = $peniaga['email'];
                     $_SESSION['google_name']      = $peniaga['nama'];
                     $_SESSION['google_picture']   = $peniaga['google_picture'] ?? '';
-                    $_SESSION['user_id']          = $peniaga['id_peniaga'];
                     $_SESSION['user_nama']        = $peniaga['nama'];
                     $_SESSION['user_emel']        = $peniaga['email'];
                     $_SESSION['peranan']          = 'Peniaga';

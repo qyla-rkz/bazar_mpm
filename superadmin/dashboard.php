@@ -95,6 +95,7 @@ try {
 <html lang="ms">
 
 <head>
+    <?php renderTabSessionGuard('logout.php'); ?>
 
     <meta charset="UTF-8">
 
@@ -977,6 +978,13 @@ try {
                     <span>Tetapan Sistem</span>
                 </a>
 
+                <!-- Log Audit Sistem -->
+                <a href="dashboard.php?page=audit_log"
+                    class="sidebar-link <?= $page == 'audit_log' ? 'active' : '' ?>">
+                    <i class="bi bi-shield-check"></i>
+                    <span>Log Audit Sistem</span>
+                </a>
+
                 <div class="sidebar-divider"></div>
 
                 
@@ -1037,6 +1045,9 @@ try {
                 } elseif ($page == 'tetapan') {
 
                     include 'tetapan.php';
+                } elseif ($page == 'audit_log') {
+
+                    include 'audit_log.php';
                 } elseif ($page == 'laporan' || $page == 'laporan_permohonan' || $page == 'laporan_lokasi') {
                     echo '
                         <div class="alert alert-info p-4 rounded-3 shadow-sm my-3">
@@ -1049,15 +1060,15 @@ try {
                 } elseif ($page == 'profil') {
 
                     include 'profil.php';
-                } elseif ($page == 'pengundian') {
-
-                    include __DIR__ . '/../admin/pengundian.php';
-                } elseif ($page == 'kehadiran_undi') {
-
-                    include __DIR__ . '/../admin/kehadiran_undi.php';
-                } elseif ($page == 'petak_dijual_semula') {
-
-                    include __DIR__ . '/../admin/petak_dijual_semula.php';
+                } elseif ($page == 'pengundian' || $page == 'kehadiran_undi' || $page == 'petak_dijual_semula') {
+                    echo '
+                        <div class="alert alert-info p-4 rounded-3 shadow-sm my-3">
+                            <h4 class="alert-heading"><i class="bi bi-info-circle me-2"></i>Modul Pengundian &amp; Petak Dijual Semula</h4>
+                            <p>Modul pengundian, kehadiran undi petak, dan petak dijual semula diuruskan di bawah akaun <strong>Admin</strong>.</p>
+                            <hr>
+                            <a href="dashboard.php" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-left me-1"></i> Kembali ke Dashboard</a>
+                        </div>
+                    ';
                 } elseif ($page == 'semak' || $page == 'semak_detail' || $page == 'semak_action') {
                     echo '
                         <div class="alert alert-info p-4 rounded-3 shadow-sm my-3">

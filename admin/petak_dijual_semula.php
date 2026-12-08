@@ -10,16 +10,9 @@
  * ============================================================
  */
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
-if (!isset($_SESSION['user_id'])) {
-    header('Location: ../login_administrator.php');
-    exit;
-}
-
 require_once __DIR__ . '/../api/config.php';
+
+requireStaffRole(['Admin', 'Super Admin']);
 
 date_default_timezone_set('Asia/Kuala_Lumpur');
 
@@ -183,7 +176,6 @@ $whereSql = implode(" AND ", $whereClauses);
 
 // 3. Kumpulkan senarai Petak Dijual Semula & Statistik
 $senaraiDijualSemula = [];
-$jualSemulaByLokasi = [];
 $stats = [
     'total_rekod' => 0,
     'total_petak' => 0,
@@ -237,8 +229,6 @@ if ($pRes) {
         } else {
             $stats['tersedia_rekod']++;
             $stats['tersedia_petak'] += $petakNeed;
-            $locName = $pRow['lokasi_bazar'] ?: 'Lain-lain';
-            $jualSemulaByLokasi[$locName] = ($jualSemulaByLokasi[$locName] ?? 0) + $petakNeed;
         }
 
         // Tapisan tambahan Sebab & Status Jualan
@@ -639,18 +629,6 @@ if ($statusJualPilihan !== '') $filterQuery .= '&status_jual_filter=' . urlencod
                 </div>
             </form>
         </div>
-
-        <!-- Ringkasan Petak Tersedia Mengikut Lokasi -->
-        <?php if (!empty($jualSemulaByLokasi)): ?>
-            <div class="px-3 py-2 bg-white border-bottom d-flex align-items-center gap-2 flex-wrap">
-                <span class="small fw-bold text-muted"><i class="bi bi-geo-alt-fill text-danger me-1"></i>Petak Tersedia Mengikut Lokasi:</span>
-                <?php foreach ($jualSemulaByLokasi as $locLbl => $locCnt): ?>
-                    <span class="badge bg-light text-dark border px-2 py-1" style="font-size: 11.5px;">
-                        <?= htmlspecialchars($locLbl) ?>: <strong style="color:#7c3aed;"><?= $locCnt ?> Petak</strong>
-                    </span>
-                <?php endforeach; ?>
-            </div>
-        <?php endif; ?>
 
         <!-- Jadual -->
         <div class="card-box-body p-0">

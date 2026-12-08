@@ -6,6 +6,8 @@
 
 require_once __DIR__ . '/../api/config.php';
 
+requireStaffRole(['Super Admin']);
+
 
 /* =========================================================
    UPLOAD FOLDER
@@ -30,15 +32,27 @@ $error = '';
 
 
 /* =========================================================
-   DELETE
+   CSRF CHECK FOR ALL POST ACTIONS
+========================================================= */
+
+$csrfValid = true;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !verifyCsrfToken()) {
+    $csrfValid = false;
+    $error = 'Sesi borang tidak sah atau tamat tempoh. Sila muat semula halaman dan cuba lagi.';
+}
+
+
+/* =========================================================
+   DELETE (POST + CSRF)
 ========================================================= */
 
 if (
-    $_SERVER['REQUEST_METHOD'] === 'GET' &&
-    ($_GET['action'] ?? '') === 'delete'
+    $csrfValid &&
+    $_SERVER['REQUEST_METHOD'] === 'POST' &&
+    ($_POST['action'] ?? '') === 'delete'
 ) {
 
-    $id = (int)($_GET['id'] ?? 0);
+    $id = (int)($_POST['id'] ?? 0);
 
     if ($id <= 0) {
 
@@ -125,6 +139,7 @@ if (
 ========================================================= */
 
 if (
+    $csrfValid &&
     $_SERVER['REQUEST_METHOD'] === 'POST' &&
     ($_POST['action'] ?? '') === 'edit'
 ) {
@@ -325,6 +340,7 @@ if (
 ========================================================= */
 
 if (
+    $csrfValid &&
     $_SERVER['REQUEST_METHOD'] === 'POST' &&
     ($_POST['action'] ?? '') === 'create'
 ) {
@@ -1050,6 +1066,7 @@ $result = mysqli_query(
             method="POST"
             action="dashboard.php?page=maklumat"
             enctype="multipart/form-data">
+            <?php echo csrfField(); ?>
 
             <input
                 type="hidden"
@@ -1429,21 +1446,14 @@ $result = mysqli_query(
                         Edit
                     </button>
 
-                    <button
-                        type="button"
-                        class="btn-delete"
-                        onclick="
-                            if (
-                                confirm(
-                                    'Adakah anda pasti mahu memadam maklumat ini?'
-                                )
-                            ) {
-                                window.location.href =
-                                    'dashboard.php?page=maklumat&action=delete&id=<?php echo (int)$row['id']; ?>';
-                            }
-                        ">
-                        Padam
-                    </button>
+                    <form method="POST" action="dashboard.php?page=maklumat" style="display:inline;margin:0;" onsubmit="return confirm('Adakah anda pasti mahu memadam maklumat ini?');">
+                        <?php echo csrfField(); ?>
+                        <input type="hidden" name="action" value="delete">
+                        <input type="hidden" name="id" value="<?php echo (int)$row['id']; ?>">
+                        <button type="submit" class="btn-delete">
+                            Padam
+                        </button>
+                    </form>
 
 
                 </div>

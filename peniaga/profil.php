@@ -6,14 +6,11 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Semak log masuk peniaga
-if (!isset($_SESSION['google_email']) && !isset($_SESSION['user_id']) && !isset($_SESSION['peniaga_id'])) {
-    header('Location: ../login_peniaga.php');
-    exit;
-}
+// Semak log masuk peniaga (RBAC)
+requirePeniagaAuth('../login_peniaga.php');
 
 $userEmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? '');
-$peniagaId = $_SESSION['peniaga_id'] ?? ($_SESSION['user_id'] ?? 0);
+$peniagaId = (int)($_SESSION['peniaga_id'] ?? 0);
 
 // Ambil rekod peniaga dari pangkalan data
 $stmt = $conn->prepare("SELECT * FROM peniaga WHERE id_peniaga = ? OR email = ? LIMIT 1");
@@ -65,9 +62,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $fileName = $file['name'];
             $fileExt  = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
             $allowedExts = ['jpg', 'jpeg', 'png'];
+            $allowedMimes = ['image/jpeg', 'image/png'];
+            $finfo = function_exists('finfo_open') ? finfo_open(FILEINFO_MIME_TYPE) : false;
+            $detectedMime = $finfo ? finfo_file($finfo, $fileTmp) : '';
+            if ($finfo) finfo_close($finfo);
+            $imgInfo = @getimagesize($fileTmp);
 
-            if (!in_array($fileExt, $allowedExts, true)) {
-                $errorMsg = 'Format gambar tidak sah. Sila muat naik fail JPG, JPEG atau PNG sahaja.';
+            if (!in_array($fileExt, $allowedExts, true) || ($detectedMime !== '' && !in_array($detectedMime, $allowedMimes, true)) || $imgInfo === false) {
+                $errorMsg = 'Format gambar tidak sah. Sila muat naik fail JPG, JPEG atau PNG yang sah sahaja.';
             } elseif ($fileSize > 5 * 1024 * 1024) {
                 $errorMsg = 'Saiz gambar melebihi had maksimum 5MB.';
             } else {
@@ -76,9 +78,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 if (empty($safeUser)) $safeUser = 'user_' . $curId;
                 $uploadDir = __DIR__ . '/../uploads/permohonan/' . $safeUser . '/';
                 if (!is_dir($uploadDir)) {
-                    mkdir($uploadDir, 0777, true);
+                    mkdir($uploadDir, 0755, true);
                 }
-                $newFileName = 'gambar_pemohon_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $fileExt;
+                $newFileName = 'gambar_pemohon_' . time() . '_' . bin2hex(random_bytes(8)) . '.' . $fileExt;
                 $targetPath = $uploadDir . $newFileName;
                 if (move_uploaded_file($fileTmp, $targetPath)) {
                     $gambarPemohonPath = '../uploads/permohonan/' . $safeUser . '/' . $newFileName;
@@ -89,7 +91,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                         $peniaga['gambar_pemohon'] = $gambarPemohonPath;
                         $successMsg = 'Gambar profil & gambar pemohon anda telah berjaya dikemaskini!';
                     } else {
-                        $errorMsg = 'Ralat pangkalan data: ' . $conn->error;
+                        error_log('Avatar update DB error: ' . $conn->error);
+                        $errorMsg = 'Ralat sistem semasa menyimpan gambar profil. Sila cuba lagi.';
                     }
                     $upImg->close();
                 } else {
@@ -153,7 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 $peniaga['username']       = $username;
                 $peniaga['alamat']         = $alamat;
             } else {
-                $errorMsg = 'Ralat pangkalan data: ' . $conn->error;
+                $errorMsg = safeErrorMessage('Ralat pangkalan data semasa mengemaskini profil.', $conn->error);
             }
         }
     }
@@ -192,7 +195,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 $successMsg = 'Kata laluan anda berjaya dikemaskini!';
                 $peniaga['password'] = $hashed;
             } else {
-                $errorMsg = 'Gagal mengemaskini kata laluan: ' . $conn->error;
+                $errorMsg = safeErrorMessage('Gagal mengemaskini kata laluan. Sila cuba semula.', $conn->error);
             }
         }
     }
@@ -213,7 +216,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $peniaga['sebab_padam'] = $sebabPadam;
             $peniaga['status_akaun'] = 'Memohon Padam';
         } else {
-            $errorMsg = 'Ralat semasa menghantar permohonan padam akaun: ' . $conn->error;
+            $errorMsg = safeErrorMessage('Ralat semasa menghantar permohonan padam akaun.', $conn->error);
         }
         $upDel->close();
     }
@@ -232,7 +235,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $peniaga['sebab_padam'] = null;
             $peniaga['status_akaun'] = 'Aktif';
         } else {
-            $errorMsg = 'Ralat semasa membatalkan permohonan padam: ' . $conn->error;
+            $errorMsg = safeErrorMessage('Ralat semasa membatalkan permohonan padam.', $conn->error);
         }
         $upCancel->close();
     }

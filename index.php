@@ -9,6 +9,8 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+enforceMaintenanceMode($conn, 'maintenance.php');
+
 $isLoggedIn = isset($_SESSION['google_email']) || isset($_SESSION['user_id']) || isset($_SESSION['peniaga_id']);
 $userPeranan = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
 

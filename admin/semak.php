@@ -4,6 +4,9 @@
  * Sistem SMART BAZAR@MUAR - Majlis Perbandaran Muar
  */
 
+require_once __DIR__ . '/../api/config.php';
+requireStaffRole(['Admin', 'Super Admin']);
+
 if (!function_exists('safeRedirect')) {
     function safeRedirect($url) {
         if (!headers_sent()) {
@@ -206,7 +209,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['status'])) {
         safeRedirect('dashboard.php?page=semak&id=' . $post_id . $redIc . '&updated=1');
     } catch (Exception $e) {
         mysqli_rollback($conn);
-        die('Ralat: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8'));
+        die(htmlspecialchars(safeErrorMessage('Ralat memproses permohonan. Sila cuba semula.', $e->getMessage()), ENT_QUOTES, 'UTF-8'));
     }
 }
 
@@ -533,7 +536,7 @@ if ($id <= 0 && !$ic_not_found) {
         } elseif ($filter_buka === 'sedang' || $filter_buka === 'diluluskan') {
             $whereRecent[] = "status_buka_kemaskini = 'Diluluskan' AND status = 'Perlu Kemaskini'";
         } elseif ($filter_buka === 'selesai') {
-            $whereRecent[] = "status_buka_kemaskini = 'Diluluskan' AND status IN ('Kemaskini', 'Menunggu Semakan')";
+            $whereRecent[] = "status_buka_kemaskini IN ('Diluluskan', 'Telah Dikemaskini') AND status IN ('Kemaskini', 'Menunggu Semakan')";
         } elseif ($filter_buka === 'ditolak') {
             $whereRecent[] = "status_buka_kemaskini = 'Ditolak'";
         }

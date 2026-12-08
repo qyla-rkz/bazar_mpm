@@ -8,31 +8,10 @@ if (!isset($conn) || !($conn instanceof mysqli)) {
     require_once __DIR__ . '/../api/config.php';
 }
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+requireStaffRole(['Admin', 'Super Admin']);
 
 if (empty($_SESSION['user_staf']) && !empty($_SESSION['id_staf'])) {
     $_SESSION['user_staf'] = $_SESSION['id_staf'];
-}
-if (empty($_SESSION['user_staf']) && !empty($_SESSION['user_id'])) {
-    $sStmt = $conn->prepare("SELECT id_staf, nama, peranan FROM pengguna WHERE id_pengguna = ? LIMIT 1");
-    if ($sStmt) {
-        $sStmt->bind_param("i", $_SESSION['user_id']);
-        $sStmt->execute();
-        $sRes = $sStmt->get_result();
-        if ($sRow = $sRes->fetch_assoc()) {
-            $_SESSION['user_staf'] = $sRow['id_staf'];
-            $_SESSION['id_staf'] = $sRow['id_staf'];
-            if (empty($_SESSION['user_nama'])) $_SESSION['user_nama'] = $sRow['nama'];
-            if (empty($_SESSION['user_peranan'])) $_SESSION['user_peranan'] = $sRow['peranan'];
-        }
-        $sStmt->close();
-    }
-}
-if (empty($_SESSION['user_staf']) && empty($_SESSION['user_id'])) {
-    header("Location: ../login_administrator.php");
-    exit;
 }
 
 $currentStaffID = $_SESSION['user_staf'] ?? ($_SESSION['id_staf'] ?? ($_SESSION['user_id'] ?? 'Admin'));
@@ -222,7 +201,7 @@ if ($tab === 'overall') {
             $overallStats['total_menunggu']++;
         } elseif ($rowSt === 'Perlu Kemaskini' || $rowSt === 'Kemaskini') {
             $overallStats['total_kemaskini']++;
-        } elseif ($rowSt === 'Ditolak' || $rowSt === 'Tidak Diluluskan') {
+        } elseif ($rowSt === 'Ditolak') {
             $overallStats['total_tolak']++;
         }
 
@@ -233,7 +212,7 @@ if ($tab === 'overall') {
             } elseif ($stOvLower === 'simpanan' || $stOvLower === 'tidak_layak') {
                 if (empty($qInfo['is_simpanan'])) continue;
             } elseif ($stOvLower === 'ditolak' || $stOvLower === 'tolak' || $stOvLower === 'tidak diluluskan') {
-                if ($rowSt !== 'Ditolak' && $rowSt !== 'Tidak Diluluskan') continue;
+                if ($rowSt !== 'Ditolak') continue;
             } else {
                 if ($rowSt !== $selectedStatusOverall) continue;
             }
@@ -2412,7 +2391,7 @@ try {
                                 } elseif ($st === 'Perlu Kemaskini' || $st === 'Kemaskini') {
                                     $statusBadgeClass = 'status-kemaskini';
                                     $statusIcon = 'bi-exclamation-circle-fill';
-                                } elseif ($st === 'Ditolak' || $st === 'Tidak Diluluskan') {
+                                } elseif ($st === 'Ditolak') {
                                     $statusBadgeClass = 'status-tolak';
                                     $statusIcon = 'bi-x-circle-fill';
                                     $statusLabel = 'Ditolak';

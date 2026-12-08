@@ -8,16 +8,9 @@
  * ============================================================
  */
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-
-if (!isset($_SESSION['user_id'])) {
-    header('Location: ../login_administrator.php');
-    exit;
-}
-
 require_once __DIR__ . '/../api/config.php';
+
+requireStaffRole(['Admin', 'Super Admin']);
 
 date_default_timezone_set('Asia/Kuala_Lumpur');
 

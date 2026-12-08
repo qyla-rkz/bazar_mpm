@@ -10,6 +10,8 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+enforceMaintenanceMode($conn, 'maintenance.php');
+
 // Redirect jika sudah log masuk
 if (isset($_SESSION['user_peranan'])) {
     if ($_SESSION['user_peranan'] === 'Super Admin') {
@@ -94,7 +96,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $insertStmt->close();
 
                 // Cipta sesi log masuk automatik
+                session_unset();
                 session_regenerate_id(true);
+                initTabSessionToken();
+                $_SESSION['account_type']     = 'peniaga';
+                $_SESSION['last_activity']    = time();
                 $_SESSION['peniaga_id']       = $newId;
                 $_SESSION['peniaga_username'] = $username;
                 $_SESSION['peniaga_nama']     = $nama;
@@ -104,11 +110,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['peniaga_alamat']   = '';
                 $_SESSION['google_email']     = $email;
                 $_SESSION['google_name']      = $nama;
+                $_SESSION['user_nama']        = $nama;
+                $_SESSION['user_emel']        = $email;
+                $_SESSION['peranan']          = 'Peniaga';
+                $_SESSION['user_peranan']     = 'Peniaga';
 
                 header('Location: peniaga/dashboard.php?welcome=1');
                 exit;
             } else {
-                $error = 'Ralat pendaftaran: ' . $conn->error;
+                $error = safeErrorMessage('Ralat pendaftaran. Sila cuba semula.', $conn->error);
                 $insertStmt->close();
             }
         }

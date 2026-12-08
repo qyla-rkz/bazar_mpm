@@ -4,29 +4,9 @@
  * Sama seperti eict_desk/superadmin bahagian tetapan sistem.
  */
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+require_once __DIR__ . '/../api/config.php';
 
-$currentRole = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
-if ($currentRole !== 'Super Admin' && !empty($_SESSION['user_id'])) {
-    $cStmt = $conn->prepare("SELECT peranan FROM pengguna WHERE id_pengguna = ? LIMIT 1");
-    if ($cStmt) {
-        $cStmt->bind_param("i", $_SESSION['user_id']);
-        $cStmt->execute();
-        $cRes = $cStmt->get_result();
-        if ($cRow = $cRes->fetch_assoc()) {
-            $currentRole = $cRow['peranan'];
-            $_SESSION['user_peranan'] = $currentRole;
-            $_SESSION['peranan'] = $currentRole;
-        }
-        $cStmt->close();
-    }
-}
-if ($currentRole !== 'Super Admin') {
-    echo '<div class="alert alert-danger m-4">Akses tidak dibenarkan. Halaman ini hanya untuk Super Admin.</div>';
-    return;
-}
+requireStaffRole(['Super Admin']);
 ?>
 
 <style>
@@ -448,7 +428,10 @@ document.getElementById('generalSettingsForm').addEventListener('submit', async 
     try {
         const res = await fetch('../api/superadmin/settings.php', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': <?= json_encode(generateCsrfToken()) ?>
+            },
             body: JSON.stringify(payload)
         });
         const data = await res.json();
@@ -488,7 +471,10 @@ document.getElementById('tarikhSettingsForm').addEventListener('submit', async f
     try {
         const res = await fetch('../api/superadmin/settings.php', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': <?= json_encode(generateCsrfToken()) ?>
+            },
             body: JSON.stringify(payload)
         });
         const data = await res.json();
@@ -522,7 +508,10 @@ async function saveRawEnv() {
     try {
         const res = await fetch('../api/superadmin/settings.php', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': <?= json_encode(generateCsrfToken()) ?>
+            },
             body: JSON.stringify(payload)
         });
         const data = await res.json();

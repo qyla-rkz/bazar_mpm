@@ -8,6 +8,8 @@
 
 require_once __DIR__ . '/../api/config.php';
 
+requireStaffRole(['Admin', 'Super Admin']);
+
 
 /* =========================================================
    GET APPLICATION ID

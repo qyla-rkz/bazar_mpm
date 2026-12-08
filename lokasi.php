@@ -63,7 +63,7 @@ $sql = "
 $stmt = mysqli_prepare($conn, $sql);
 
 if (!$stmt) {
-    die('Ralat pangkalan data: ' . mysqli_error($conn));
+    die(htmlspecialchars(safeErrorMessage('Ralat pangkalan data. Sila cuba sebentar lagi.', mysqli_error($conn)), ENT_QUOTES, 'UTF-8'));
 }
 
 mysqli_stmt_bind_param(

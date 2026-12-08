@@ -1,16 +1,12 @@
 <?php
 // api/superadmin/settings.php
-session_start();
 require_once __DIR__ . '/../config.php';
 
 header('Content-Type: application/json');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 
 // Semak kebenaran Super Admin
-$userRole = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
-if (!isset($_SESSION['user_id']) || $userRole !== 'Super Admin') {
-    echo json_encode(['status' => 'error', 'message' => 'Akses ditolak. Hanya Super Admin dibenarkan.']);
-    exit;
-}
+requireStaffRole(['Super Admin'], '../../login_administrator.php', true);
 
 $envPath = __DIR__ . '/../../.env';
 
@@ -79,9 +75,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 // POST: SIMPAN TETAPAN / .ENV
 // =========================================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
+    if (stripos($contentType, 'application/json') === false) {
+        http_response_code(415);
+        echo json_encode(['status' => 'error', 'message' => 'Content-Type mestilah application/json.']);
+        exit;
+    }
+
     $data = json_decode(file_get_contents('php://input'), true);
     if (!$data) {
         echo json_encode(['status' => 'error', 'message' => 'Data permintaan tidak sah.']);
+        exit;
+    }
+
+    $csrfToken = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($data['csrf_token'] ?? '');
+    if (!verifyCsrfToken($csrfToken)) {
+        http_response_code(403);
+        echo json_encode(['status' => 'error', 'message' => 'Token keselamatan (CSRF) tidak sah. Sila muat semula halaman.']);
         exit;
     }
 
@@ -99,7 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'message' => 'Mod penyelenggaraan berjaya dikemaskini kepada: ' . ($mode === '1' ? 'Aktif (On)' : 'Tidak Aktif (Off)')
             ]);
         } catch (Exception $e) {
-            echo json_encode(['status' => 'error', 'message' => 'Ralat pangkalan data: ' . $e->getMessage()]);
+            echo json_encode(['status' => 'error', 'message' => safeErrorMessage('Ralat pangkalan data. Sila cuba semula.', $e->getMessage())]);
         }
         exit;
     }
@@ -149,7 +159,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'message' => 'Tarikh & masa tutup kemas kini/permohonan tahun ' . $tahun . ' berjaya dikemaskini!'
             ]);
         } catch (Exception $e) {
-            echo json_encode(['status' => 'error', 'message' => 'Ralat pangkalan data: ' . $e->getMessage()]);
+            echo json_encode(['status' => 'error', 'message' => safeErrorMessage('Ralat pangkalan data. Sila cuba semula.', $e->getMessage())]);
         }
         exit;
     }

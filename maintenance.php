@@ -1,6 +1,10 @@
 <?php
 // maintenance.php - Laman Paparan Mod Penyelenggaraan Sistem Bazar Ramadan MPM
 require_once __DIR__ . '/api/config.php';
+if (!isMaintenanceMode($conn)) {
+    header('Location: index.php');
+    exit;
+}
 ?>
 <!DOCTYPE html>
 <html lang="ms">

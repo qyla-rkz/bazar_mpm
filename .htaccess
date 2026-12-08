@@ -5,13 +5,36 @@ DirectoryIndex index.php portal.php login.php
     Require all denied
 </FilesMatch>
 
-# 2. Halang fail pembangunan dan dump database daripada dihidangkan oleh web server
+# 2. Halang fail pembangunan, konfigurasi Composer, dan dump database daripada dihidangkan oleh web server
 <FilesMatch "\.(sql|ps1|bak|old|log)$">
     Require all denied
 </FilesMatch>
 
+<FilesMatch "^(composer\.(json|lock)|README\.md)$">
+    Require all denied
+</FilesMatch>
+
+RedirectMatch 403 (^|/)vendor(/|$)
+
 # 3. Matikan paparan senarai folder (Directory browsing)
 Options -Indexes
+
+# 3b. Matikan paparan ralat PHP kepada pengguna awam (Production / APP_DEBUG=false)
+<IfModule mod_php.c>
+    php_flag display_errors Off
+    php_flag display_startup_errors Off
+    php_flag log_errors On
+</IfModule>
+<IfModule mod_php7.c>
+    php_flag display_errors Off
+    php_flag display_startup_errors Off
+    php_flag log_errors On
+</IfModule>
+<IfModule mod_php8.c>
+    php_flag display_errors Off
+    php_flag display_startup_errors Off
+    php_flag log_errors On
+</IfModule>
 
 # 4. Header Keselamatan HTTP (HTTP Security Headers)
 <IfModule mod_headers.c>

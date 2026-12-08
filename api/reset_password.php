@@ -36,7 +36,8 @@ if ($password !== $confirm) {
 }
 
 try {
-    // 1. Sahkan token
+    // 1. Sahkan token (bandingkan hash SHA-256)
+    $tokenHash = hash('sha256', $token);
     $stmt = $conn->prepare("
         SELECT id, email, role, expires_at 
         FROM password_resets 
@@ -46,7 +47,7 @@ try {
     if (!$stmt) {
         jsonResponse('error', 'Ralat sistem pangkalan data.');
     }
-    $stmt->bind_param("s", $token);
+    $stmt->bind_param("s", $tokenHash);
     $stmt->execute();
     $res = $stmt->get_result();
     $reset = $res->fetch_assoc();
@@ -105,7 +106,7 @@ try {
     // 3. Tandakan token sebagai digunakan
     $del = $conn->prepare("UPDATE password_resets SET used = 1 WHERE token = ?");
     if ($del) {
-        $del->bind_param("s", $token);
+        $del->bind_param("s", $tokenHash);
         $del->execute();
         $del->close();
     }
@@ -117,5 +118,5 @@ try {
 
 } catch (Exception $e) {
     error_log('DB Error in reset_password: ' . $e->getMessage());
-    jsonResponse('error', 'Ralat pangkalan data: ' . $e->getMessage());
+    jsonResponse('error', 'Ralat sistem semasa menetapkan semula kata laluan. Sila cuba sebentar lagi.');
 }
