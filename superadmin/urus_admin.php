@@ -110,7 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     logAuditActivity($conn, 'TAMBAH_ADMIN', "Mendaftar staf baharu: {$nama} ({$id_staf})", $newAdminId);
                     $successMsg = 'Admin baharu "' . htmlspecialchars($nama) . '" berjaya didaftarkan ke dalam sistem.';
                 } else {
-                    $errorMsg = 'Ralat pangkalan data: ' . $conn->error;
+                    $errorMsg = safeErrorMessage('Ralat pangkalan data semasa mendaftar admin.', $conn->error);
                 }
                 $stmtInsert->close();
             }

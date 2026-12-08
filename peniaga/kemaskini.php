@@ -948,10 +948,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $conn->prepare($sql);
 
             if (!$stmt) {
-
-                $errorMessage =
-                    'Database error: ' .
-                    $conn->error;
+                $errorMessage = safeErrorMessage('Ralat pangkalan data. Sila cuba semula.', $conn->error);
             } else {
 
                 $pengakuanValue = 1;
@@ -1022,10 +1019,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             'Kemaskini permohonan gagal dihantar.';
                     }
                 } else {
-
-                    $errorMessage =
-                        'Kemaskini permohonan gagal dihantar: ' .
-                        $stmt->error;
+                    $errorMessage = safeErrorMessage('Kemaskini permohonan gagal dihantar. Sila cuba semula.', $stmt->error);
                 }
 
 

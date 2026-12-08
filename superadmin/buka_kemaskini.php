@@ -104,11 +104,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                         $successMsg = "Permohonan pembukaan kemas kini bagi <strong>" . htmlspecialchars($appData['nama_penuh']) . "</strong> telah berjaya diluluskan" . ($tarikhTamatDb ? " dengan tempoh tutup pada <strong>" . date('d/m/Y h:i A', strtotime($tarikhTamatDb)) . "</strong>" : "") . ". Peniaga kini boleh mengemas kini maklumat mengikut sekatan dan tempoh yang ditetapkan.";
                     } else {
-                        $errorMsg = "Gagal mengemas kini pangkalan data: " . $conn->error;
+                        $errorMsg = safeErrorMessage('Gagal mengemas kini pangkalan data.', $conn->error);
                     }
                     $upStmt->close();
                 } else {
-                    $errorMsg = "Ralat penyediaan pangkalan data: " . $conn->error;
+                    $errorMsg = safeErrorMessage('Ralat penyediaan pangkalan data.', $conn->error);
                 }
             }
         }
@@ -145,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         logAuditActivity($conn, 'TOLAK_BUKA_KEMASKINI', 'Super Admin menolak buka kemaskini bagi ' . ($tData['nama_penuh'] ?? '') . ' | Sebab: ' . $sebabTolak, $appId);
                         $successMsg = "Permohonan buka kemas kini bagi <strong>" . htmlspecialchars($tData['nama_penuh']) . "</strong> telah ditolak.";
                     } else {
-                        $errorMsg = "Gagal mengemas kini status penolakan: " . $conn->error;
+                        $errorMsg = safeErrorMessage('Gagal mengemas kini status penolakan.', $conn->error);
                     }
                     $upStmt->close();
                 }

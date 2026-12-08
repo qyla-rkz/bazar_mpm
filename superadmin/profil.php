@@ -198,7 +198,7 @@ if (isset($_POST['update_profil'])) {
             $_SESSION['user_jabatan'] = $editJabatan;
             $_SESSION['profil_success'] = 'Maklumat profil anda berjaya dikemaskini.';
         } else {
-            $_SESSION['profil_error'] = 'Gagal mengemaskini profil: ' . $conn->error;
+            $_SESSION['profil_error'] = safeErrorMessage('Gagal mengemaskini profil. Sila cuba semula.', $conn->error);
         }
         $stmtUp->close();
     }
@@ -265,7 +265,7 @@ if (isset($_POST['change_password']) || (isset($_POST['action']) && $_POST['acti
                 </script>";
                 exit();
             } else {
-                $passwordError = 'Gagal mengemaskini kata laluan: ' . $conn->error;
+                $passwordError = safeErrorMessage('Gagal mengemaskini kata laluan. Sila cuba semula.', $conn->error);
             }
             $updatePassword->close();
         }

@@ -657,8 +657,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'Tindakan yang diminta tidak sah.'
                 );
             }
+        } catch (mysqli_sql_exception $e) {
+            $errorMessage = safeErrorMessage('Ralat pangkalan data semasa memproses permintaan.', $e->getMessage());
+        } catch (Error $e) {
+            $errorMessage = safeErrorMessage('Ralat sistem semasa memproses permintaan.', $e->getMessage());
         } catch (Throwable $e) {
-
             $errorMessage = $e->getMessage();
         }
     }

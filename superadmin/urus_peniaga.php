@@ -58,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     logAuditActivity($conn, 'PADAM_PENIAGA', 'Memadam akaun peniaga: ' . ($pData['nama'] ?? '') . ' (' . ($pData['email'] ?? '') . ')' . ($padamPermohonanSekali ? ' termasuk permohonan' : ''), $idPeniaga);
                     $successMsg = "Akaun peniaga '<strong>" . htmlspecialchars($pData['nama']) . "</strong>' (" . htmlspecialchars($pData['email']) . ") telah berjaya dipadamkan secara kekal daripada sistem.";
                 } else {
-                    $errorMsg = "Gagal memadam akaun: " . $conn->error;
+                    $errorMsg = safeErrorMessage('Gagal memadam akaun peniaga.', $conn->error);
                 }
                 $stmtDel->close();
             } else {
@@ -77,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 logAuditActivity($conn, 'TOLAK_PADAM_PENIAGA', "Menolak permohonan padam akaun peniaga #{$idPeniaga}", $idPeniaga);
                 $successMsg = "Permohonan padam akaun telah ditolak. Status akaun peniaga telah ditetapkan semula kepada Aktif.";
             } else {
-                $errorMsg = "Ralat mengemaskini status: " . $conn->error;
+                $errorMsg = safeErrorMessage('Ralat mengemaskini status akaun.', $conn->error);
             }
             $stmtUp->close();
         }

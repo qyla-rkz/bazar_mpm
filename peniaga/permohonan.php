@@ -646,10 +646,7 @@ if (
                 $stmt = $conn->prepare($sql);
 
                 if (!$stmt) {
-
-                    $errorMessage =
-                        'Database error: ' .
-                        $conn->error;
+                    $errorMessage = safeErrorMessage('Ralat pangkalan data. Sila cuba semula.', $conn->error);
                 } else {
 
                     $gambarPemohon =
@@ -760,10 +757,7 @@ if (
 
                         exit;
                     } else {
-
-                        $errorMessage =
-                            'Permohonan gagal dihantar: ' .
-                            $stmt->error;
+                        $errorMessage = safeErrorMessage('Permohonan gagal dihantar. Sila cuba semula.', $stmt->error);
 
                         $stmt->close();
                     }

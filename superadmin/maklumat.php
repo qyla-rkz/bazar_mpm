@@ -598,9 +598,7 @@ if (
             }
 
 
-            $error =
-                'Gagal menerbitkan maklumat: ' .
-                mysqli_error($conn);
+            $error = safeErrorMessage('Gagal menerbitkan maklumat. Sila cuba semula.', mysqli_error($conn));
         }
     }
 }
