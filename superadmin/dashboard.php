@@ -1060,7 +1060,7 @@ try {
                 } elseif ($page == 'profil') {
 
                     include 'profil.php';
-                } elseif ($page == 'pengundian' || $page == 'kehadiran_undi' || $page == 'petak_dijual_semula') {
+                } elseif ($page == 'pengundian' || $page == 'kehadiran_undi' || $page == 'senarai_simpanan' || $page == 'petak_dijual_semula') {
                     echo '
                         <div class="alert alert-info p-4 rounded-3 shadow-sm my-3">
                             <h4 class="alert-heading"><i class="bi bi-info-circle me-2"></i>Modul Pengundian &amp; Petak Dijual Semula</h4>

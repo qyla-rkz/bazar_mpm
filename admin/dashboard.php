@@ -1260,6 +1260,13 @@ $chartTolak = array_values(array_column($yearlyStats, 'tolak'));
                     <span>Kehadiran &amp; Undi Petak</span>
                 </a>
 
+                <!-- Senarai Simpanan -->
+                <a href="dashboard.php?page=senarai_simpanan"
+                    class="sidebar-link <?= $page == 'senarai_simpanan' ? 'active' : '' ?>">
+                    <i class="bi bi-person-lines-fill"></i>
+                    <span>Senarai Simpanan</span>
+                </a>
+
                 <!-- Petak Dijual Semula -->
                 <a href="dashboard.php?page=petak_dijual_semula"
                     class="sidebar-link <?= $page == 'petak_dijual_semula' ? 'active' : '' ?>">
@@ -1333,6 +1340,9 @@ $chartTolak = array_values(array_column($yearlyStats, 'tolak'));
                 } elseif ($page == 'kehadiran_undi') {
 
                     include 'kehadiran_undi.php';
+                } elseif ($page == 'senarai_simpanan') {
+
+                    include 'senarai_simpanan.php';
                 } elseif ($page == 'petak_dijual_semula') {
 
                     include 'petak_dijual_semula.php';

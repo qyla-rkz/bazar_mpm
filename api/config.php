@@ -251,6 +251,10 @@ try {
     if ($chkColPembeli && $chkColPembeli->num_rows === 0) {
         $conn->query("ALTER TABLE permohonan_bazar ADD COLUMN pembeli_jual_semula VARCHAR(255) NULL");
     }
+    $chkColPembeliId = $conn->query("SHOW COLUMNS FROM permohonan_bazar LIKE 'pembeli_permohonan_id'");
+    if ($chkColPembeliId && $chkColPembeliId->num_rows === 0) {
+        $conn->query("ALTER TABLE permohonan_bazar ADD COLUMN pembeli_permohonan_id INT(11) NULL");
+    }
     $chkColResitJual = $conn->query("SHOW COLUMNS FROM permohonan_bazar LIKE 'no_resit_jual_semula'");
     if ($chkColResitJual && $chkColResitJual->num_rows === 0) {
         $conn->query("ALTER TABLE permohonan_bazar ADD COLUMN no_resit_jual_semula VARCHAR(100) NULL");

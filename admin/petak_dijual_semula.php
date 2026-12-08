@@ -93,7 +93,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             } elseif ($pembeliNama === '' || $resitJual === '') {
                 $errorMsg = "Sila masukkan Nama Peniaga Baharu dan No. Resit Pelbagai Baharu.";
             } else {
-                $upd = $conn->prepare("UPDATE permohonan_bazar SET status_jual_semula = 'Telah Dijual Semula', pembeli_jual_semula = ?, no_resit_jual_semula = ?, tarikh_jual_semula = NOW() WHERE id = ? LIMIT 1");
+                $upd = $conn->prepare("UPDATE permohonan_bazar SET status_jual_semula = 'Telah Dijual Semula', pembeli_jual_semula = ?, pembeli_permohonan_id = NULL, no_resit_jual_semula = ?, tarikh_jual_semula = NOW() WHERE id = ? LIMIT 1");
                 if ($upd) {
                     $upd->bind_param("ssi", $pembeliNama, $resitJual, $pId);
                     if ($upd->execute()) {
@@ -110,7 +110,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             if ($pId <= 0) {
                 $errorMsg = "ID permohonan tidak sah.";
             } else {
-                $upd = $conn->prepare("UPDATE permohonan_bazar SET status_jual_semula = 'Tersedia', pembeli_jual_semula = NULL, no_resit_jual_semula = NULL, tarikh_jual_semula = NULL WHERE id = ? LIMIT 1");
+                $upd = $conn->prepare("UPDATE permohonan_bazar SET status_jual_semula = 'Tersedia', pembeli_jual_semula = NULL, pembeli_permohonan_id = NULL, no_resit_jual_semula = NULL, tarikh_jual_semula = NULL WHERE id = ? LIMIT 1");
                 if ($upd) {
                     $upd->bind_param("i", $pId);
                     if ($upd->execute()) {
@@ -188,7 +188,7 @@ $stats = [
 ];
 
 $pRes = $conn->query("
-    SELECT p.id, p.no_rujukan, p.nama_penuh, p.no_kp, p.no_telefon, p.lokasi_id, p.lokasi_bazar, p.pilihan_petak, p.kategori_jualan, p.tahun_bazar, p.no_undi, p.no_resit_pelbagai, p.status_kehadiran_undi, p.status_jual_semula, p.pembeli_jual_semula, p.no_resit_jual_semula, p.tarikh_jual_semula, p.created_at
+    SELECT p.id, p.no_rujukan, p.nama_penuh, p.no_kp, p.no_telefon, p.lokasi_id, p.lokasi_bazar, p.pilihan_petak, p.kategori_jualan, p.tahun_bazar, p.no_undi, p.no_resit_pelbagai, p.status_kehadiran_undi, p.status_jual_semula, p.pembeli_jual_semula, p.pembeli_permohonan_id, p.no_resit_jual_semula, p.tarikh_jual_semula, p.created_at
     FROM permohonan_bazar p
     WHERE {$whereSql}
     ORDER BY p.created_at ASC, p.id ASC
@@ -705,7 +705,12 @@ if ($statusJualPilihan !== '') $filterQuery .= '&status_jual_filter=' . urlencod
                                                 <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fw-bold" style="font-size: 11px;">
                                                     <i class="bi bi-check-circle-fill me-1"></i> Telah Dijual Semula
                                                 </span>
-                                                <div class="small fw-bold text-dark"><?= htmlspecialchars($p['pembeli_jual_semula'] ?? '-') ?></div>
+                                                <div class="small fw-bold text-dark">
+                                                    <?= htmlspecialchars($p['pembeli_jual_semula'] ?? '-') ?>
+                                                    <?php if (!empty($p['pembeli_permohonan_id'])): ?>
+                                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1" style="font-size: 9.5px;">Senarai Simpanan</span>
+                                                    <?php endif; ?>
+                                                </div>
                                                 <div class="small font-monospace text-muted" style="font-size: 11px;">
                                                     Resit: <?= htmlspecialchars($p['no_resit_jual_semula'] ?? '-') ?>
                                                     <?php if (!empty($p['tarikh_jual_semula'])): ?>

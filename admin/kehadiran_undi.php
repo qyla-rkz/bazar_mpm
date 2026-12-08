@@ -280,11 +280,6 @@ $statTidakHadirTotal = 0;
 $statTidakBerminatTotal = 0;
 $statDijualSemulaTotal = 0;
 $statDijualSemulaPetak = 0;
-$statSimpananTotal = 0;
-$statSlotGantianTotal = 0;
-foreach ($quotaUndianData['location_summary'] as $lSum) {
-    $statSlotGantianTotal += (int)($lSum['slot_gantian_tersedia'] ?? 0);
-}
 $sAllRes = $conn->query("SELECT id, pilihan_petak, no_undi, no_resit_pelbagai, status_kehadiran_undi FROM permohonan_bazar WHERE status = 'Diluluskan' AND tahun_bazar = '{$tahunSemasa}' ORDER BY created_at ASC, id ASC");
 if ($sAllRes) {
     while ($sRow = $sAllRes->fetch_assoc()) {
@@ -306,8 +301,6 @@ if ($sAllRes) {
             $statTidakHadirTotal++;
             $statDijualSemulaTotal++;
             $statDijualSemulaPetak += $petakRow;
-        } elseif (!empty($qS['is_simpanan'])) {
-            $statSimpananTotal++;
         }
     }
 }
@@ -317,20 +310,13 @@ $noIcPilihan = trim($_GET['no_ic_filter'] ?? ($_GET['no_ic'] ?? ''));
 $lokasiPilihan = trim($_GET['lokasi_filter'] ?? ($_GET['lokasi'] ?? ''));
 $jenisPetakPilihan = trim($_GET['jenis_petak_filter'] ?? ($_GET['jenis_petak'] ?? ''));
 $kategoriPilihan = trim($_GET['kategori_filter'] ?? ($_GET['kategori'] ?? ''));
-$undiTab = trim($_GET['undi_tab'] ?? 'layak');
-if (!in_array($undiTab, ['layak', 'simpanan'], true)) {
-    $undiTab = 'layak';
-}
 
 $kuotaLokasiDipilih = 0;
-$slotGantianDipilih = 0;
 if ($lokasiPilihan !== '' && $lokasiPilihan !== 'Semua Lokasi') {
     $lkKey = strtolower($lokasiPilihan);
     $kuotaLokasiDipilih = (int)($quotaUndianData['location_quotas_by_name'][$lkKey] ?? 0);
-    $slotGantianDipilih = (int)($quotaUndianData['location_summary_by_name'][$lkKey]['slot_gantian_tersedia'] ?? 0);
 } else {
     $kuotaLokasiDipilih = (int)array_sum($quotaUndianData['location_quotas']);
-    $slotGantianDipilih = $statSlotGantianTotal;
 }
 
 // Syarat tapisan senarai peniaga
@@ -359,10 +345,8 @@ if ($noIcPilihan !== '') {
 }
 $whereSql = implode(" AND ", $whereClauses);
 
-// 3. Asingkan peniaga diluluskan kepada 3 senarai: Layak Undi, Senarai Simpanan, Tidak Hadir
+// 3. Kumpulkan senarai peniaga Layak Undi sahaja
 $semuaPeniagaLayak = [];
-$semuaPeniagaSimpanan = [];
-$semuaPeniagaTidakHadir = [];
 
 $pRes = $conn->query("
     SELECT p.id, p.no_rujukan, p.nama_penuh, p.no_kp, p.no_telefon, p.gmail, p.lokasi_id, p.lokasi_bazar, p.pilihan_petak, p.kategori_jualan, p.tahun_bazar, p.emel_pengundian_dihantar, p.no_undi, p.tarikh_no_undi, p.no_resit_pelbagai, p.status_kehadiran_undi, p.status_gantian, p.tarikh_dipilih_gantian, p.status_jual_semula, p.created_at, p.tarikh_semakan, p.disemak_oleh, COALESCE(pg.email, p.gmail) AS emel_rasmi
@@ -376,8 +360,6 @@ if ($pRes) {
         $qInfo = $quotaUndianData['by_id'][(int)$pRow['id']] ?? null;
         if (!$qInfo) continue;
         $pRow['_quota'] = $qInfo;
-        $locKeyRow = strtolower(trim((string)($pRow['lokasi_bazar'] ?? '')));
-        $pRow['_slot_gantian_lokasi'] = (int)($quotaUndianData['location_summary'][(int)($pRow['lokasi_id'] ?? 0)]['slot_gantian_tersedia'] ?? ($quotaUndianData['location_summary_by_name'][$locKeyRow]['slot_gantian_tersedia'] ?? 0));
 
         $hasResit = trim((string)($pRow['no_resit_pelbagai'] ?? '')) !== '';
         $isHadir = !empty($pRow['no_undi']) || (($pRow['status_kehadiran_undi'] ?? '') === 'Hadir');
@@ -387,17 +369,13 @@ if ($pRes) {
 
         if (!empty($qInfo['is_layak'])) {
             $semuaPeniagaLayak[] = $pRow;
-        } elseif (!empty($qInfo['is_simpanan'])) {
-            $semuaPeniagaSimpanan[] = $pRow;
         }
     }
 }
 
 $totalPeniagaLayak = count($semuaPeniagaLayak);
-$totalPeniagaSimpanan = count($semuaPeniagaSimpanan);
-
-$activeList = ($undiTab === 'simpanan') ? $semuaPeniagaSimpanan : $semuaPeniagaLayak;
-$totalActiveList = count($activeList);
+$activeList = $semuaPeniagaLayak;
+$totalActiveList = $totalPeniagaLayak;
 
 $pageNumber = isset($_GET['p']) ? max(1, (int)$_GET['p']) : 1;
 $limit = 25;
@@ -422,7 +400,7 @@ if (!empty($jenisPetakPilihan)) {
 if (!empty($kategoriPilihan)) {
     $filterQueryBase .= '&kategori_filter=' . urlencode($kategoriPilihan);
 }
-$filterQuery = $filterQueryBase . '&undi_tab=' . urlencode($undiTab);
+$filterQuery = $filterQueryBase;
 
 // URL cetak borang kehadiran
 $printPrefix = (strpos($_SERVER['PHP_SELF'] ?? '', '/superadmin/') !== false) ? '../admin/' : '';
@@ -677,16 +655,6 @@ $printUrl = $printPrefix . "cetak_kehadiran_taklimat.php?tahun=" . urlencode($ta
                 <span>Tidak Hadir</span>
             </div>
         </div>
-
-        <div class="stat-card-box">
-            <div class="stat-card-icon" style="background:#fef3c7; color:#b45309;">
-                <i class="bi bi-person-lines-fill"></i>
-            </div>
-            <div class="stat-card-info">
-                <h4><?= $statSimpananTotal ?></h4>
-                <span>Senarai Simpanan</span>
-            </div>
-        </div>
     </div>
 
     <!-- SENARAI PENUH PENIAGA UNTUK KEMASUKAN DATA KEHADIRAN & UNDI PETAK -->
@@ -716,7 +684,6 @@ $printUrl = $printPrefix . "cetak_kehadiran_taklimat.php?tahun=" . urlencode($ta
         <div class="p-3 bg-light border-top border-bottom">
             <form method="GET" action="dashboard.php" class="d-flex align-items-center gap-2 flex-wrap m-0">
                 <input type="hidden" name="page" value="kehadiran_undi">
-                <input type="hidden" name="undi_tab" value="<?= htmlspecialchars($undiTab) ?>">
 
                 <!-- Tahun -->
                 <div class="d-flex align-items-center gap-1">
@@ -791,7 +758,7 @@ $printUrl = $printPrefix . "cetak_kehadiran_taklimat.php?tahun=" . urlencode($ta
                         <i class="bi bi-funnel"></i> Tapis
                     </button>
                     <?php if (!empty($noIcPilihan) || !empty($lokasiPilihan) || !empty($jenisPetakPilihan) || !empty($kategoriPilihan)): ?>
-                        <a href="dashboard.php?page=kehadiran_undi&tahun_filter=<?= urlencode($tahunSemasa) ?>&undi_tab=<?= urlencode($undiTab) ?>" class="btn btn-sm btn-outline-secondary" title="Set Semula Tapisan">
+                        <a href="dashboard.php?page=kehadiran_undi&tahun_filter=<?= urlencode($tahunSemasa) ?>" class="btn btn-sm btn-outline-secondary" title="Set Semula Tapisan">
                             <i class="bi bi-arrow-counterclockwise"></i> Reset
                         </a>
                     <?php endif; ?>
@@ -799,114 +766,34 @@ $printUrl = $printPrefix . "cetak_kehadiran_taklimat.php?tahun=" . urlencode($ta
             </form>
         </div>
 
-        <!-- SUB-TABS: LAYAK UNDI | SENARAI SIMPANAN -->
-        <div class="px-3 pt-3 pb-2 bg-white border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                <a href="dashboard.php?page=kehadiran_undi<?= $filterQueryBase ?>&undi_tab=layak" class="btn btn-sm fw-bold <?= $undiTab === 'layak' ? 'btn-success' : 'btn-outline-secondary' ?>" style="border-radius: 999px; padding: 6px 14px;">
-                    <i class="bi bi-check-circle-fill me-1"></i> Layak Undi
-                    <span class="badge <?= $undiTab === 'layak' ? 'bg-white text-success' : 'bg-light text-dark border' ?> ms-1"><?= $totalPeniagaLayak ?></span>
-                </a>
-                <a href="dashboard.php?page=kehadiran_undi<?= $filterQueryBase ?>&undi_tab=simpanan" class="btn btn-sm fw-bold <?= $undiTab === 'simpanan' ? 'btn-warning text-dark' : 'btn-outline-secondary' ?>" style="border-radius: 999px; padding: 6px 14px;">
-                    <i class="bi bi-person-plus-fill me-1"></i> Senarai Simpanan (Lulus - Luar Kuota)
-                    <span class="badge <?= $undiTab === 'simpanan' ? 'bg-dark text-white' : 'bg-light text-dark border' ?> ms-1"><?= $totalPeniagaSimpanan ?></span>
-                </a>
-            </div>
-        </div>
-
         <div class="card-box-body p-0">
             <div class="table-responsive">
                 <table class="table-modern">
                     <thead>
-                        <?php if ($undiTab === 'simpanan'): ?>
-                            <tr>
-                                <th style="width: 65px;">Giliran</th>
-                                <th>No. Rujukan</th>
-                                <th>Nama Peniaga</th>
-                                <th>No. Tel &amp; Kad Pengenalan</th>
-                                <th>Lokasi Bazar</th>
-                                <th>Jenis Petak</th>
-                                <th>Kategori Jualan</th>
-                                <th>Tarikh &amp; Masa Permohonan (24J)</th>
-                            </tr>
-                        <?php else: ?>
-                            <tr>
-                                <th style="width: 50px;">Bil</th>
-                                <th>No. Rujukan</th>
-                                <th>Nama Peniaga</th>
-                                <th>No. Tel &amp; Kad Pengenalan</th>
-                                <th>E-mel Dihantar</th>
-                                <th>Lokasi Bazar</th>
-                                <th>Jenis Petak</th>
-                                <th>Kategori Jualan</th>
-                                <th>Tarikh &amp; Masa Permohonan (24J)</th>
-                                <th>Tarikh &amp; Masa Pengesahan Staff</th>
-                                <th class="text-center">Status Notifikasi</th>
-                                <th class="text-center" style="min-width: 145px;">No. Resit Pelbagai</th>
-                                <th class="text-center" style="min-width: 155px;">No. Undi Petak</th>
-                                <th class="text-center" style="min-width: 165px;">Kehadiran</th>
-                            </tr>
-                        <?php endif; ?>
+                        <tr>
+                            <th style="width: 50px;">Bil</th>
+                            <th>No. Rujukan</th>
+                            <th>Nama Peniaga</th>
+                            <th>No. Tel &amp; Kad Pengenalan</th>
+                            <th>E-mel Dihantar</th>
+                            <th>Lokasi Bazar</th>
+                            <th>Jenis Petak</th>
+                            <th>Kategori Jualan</th>
+                            <th>Tarikh &amp; Masa Permohonan (24J)</th>
+                            <th>Tarikh &amp; Masa Pengesahan Staff</th>
+                            <th class="text-center">Status Notifikasi</th>
+                            <th class="text-center" style="min-width: 145px;">No. Resit Pelbagai</th>
+                            <th class="text-center" style="min-width: 155px;">No. Undi Petak</th>
+                            <th class="text-center" style="min-width: 165px;">Kehadiran</th>
+                        </tr>
                     </thead>
                     <tbody>
                         <?php if (empty($peniagaPaparan)): ?>
                             <tr>
-                                <td colspan="<?= $undiTab === 'layak' ? 14 : 8 ?>" class="text-center py-4 text-muted">
-                                    <?php if ($undiTab === 'simpanan'): ?>
-                                        Tiada peniaga dalam Senarai Simpanan (Lulus - Luar Kuota) bagi tapisan ini.
-                                    <?php else: ?>
-                                        Tiada peniaga yang layak bagi tapisan ini (Tahun <?= htmlspecialchars($tahunSemasa) ?><?= !empty($lokasiPilihan) ? ' | Tempat: ' . htmlspecialchars($lokasiPilihan) : '' ?><?= !empty($jenisPetakPilihan) ? ' | Petak: ' . htmlspecialchars($jenisPetakPilihan) : '' ?><?= !empty($kategoriPilihan) ? ' | Kategori: ' . htmlspecialchars($kategoriPilihan) : '' ?>).
-                                    <?php endif; ?>
+                                <td colspan="14" class="text-center py-4 text-muted">
+                                    Tiada peniaga yang layak bagi tapisan ini (Tahun <?= htmlspecialchars($tahunSemasa) ?><?= !empty($lokasiPilihan) ? ' | Tempat: ' . htmlspecialchars($lokasiPilihan) : '' ?><?= !empty($jenisPetakPilihan) ? ' | Petak: ' . htmlspecialchars($jenisPetakPilihan) : '' ?><?= !empty($kategoriPilihan) ? ' | Kategori: ' . htmlspecialchars($kategoriPilihan) : '' ?>).
                                 </td>
                             </tr>
-                        <?php elseif ($undiTab === 'simpanan'): ?>
-                            <?php foreach ($peniagaPaparan as $idx => $p): ?>
-                                <?php
-                                $refFormatted = formatNoRujukan($p);
-                                $sRank = (int)($p['_quota']['simpanan_rank'] ?? ($offset + $idx + 1));
-                                $slotLocRow = (int)($p['_slot_gantian_lokasi'] ?? 0);
-                                ?>
-                                <tr>
-                                    <td>
-                                        <span class="badge <?= $sRank === 1 ? 'bg-warning text-dark' : 'bg-light text-dark border' ?> fw-bold">#<?= $sRank ?></span>
-                                        <?php if ($sRank === 1): ?>
-                                            <div style="font-size: 9.5px; color: #b45309; font-weight: 700; margin-top: 2px;">Seterusnya</div>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td class="fw-bold text-success font-monospace"><?= $refFormatted ?></td>
-                                    <td class="fw-bold text-dark"><?= htmlspecialchars($p['nama_penuh']) ?></td>
-                                    <td>
-                                        <div><i class="bi bi-telephone"></i> <?= htmlspecialchars($p['no_telefon'] ?: '-') ?></div>
-                                        <small class="text-muted"><?= htmlspecialchars($p['no_kp'] ?: '-') ?></small>
-                                    </td>
-                                    <td>
-                                        <div class="fw-semibold"><?= htmlspecialchars($p['lokasi_bazar']) ?></div>
-                                        <?php if ($slotLocRow > 0): ?>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 10px;">
-                                                <?= $slotLocRow ?> petak kosong
-                                            </span>
-                                        <?php else: ?>
-                                            <span class="badge bg-light text-muted border" style="font-size: 10px;">
-                                                Kuota penuh
-                                            </span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td>
-                                        <span class="badge bg-light text-dark border fw-bold px-2 py-1" style="font-size: 11px;">
-                                            <?= htmlspecialchars($p['pilihan_petak'] ?: '1 Petak') ?>
-                                        </span>
-                                    </td>
-                                    <td><?= htmlspecialchars($p['kategori_jualan']) ?></td>
-                                    <td>
-                                        <?php if (!empty($p['created_at']) && $p['created_at'] !== '0000-00-00 00:00:00'): ?>
-                                            <?php $tMohon = strtotime($p['created_at']); ?>
-                                            <div class="fw-bold text-dark font-monospace" style="font-size: 11.5px;"><?= date('d/m/Y', $tMohon) ?></div>
-                                            <div class="small text-muted font-monospace" style="font-size: 11px;"><i class="bi bi-clock me-1 text-primary"></i><?= date('H:i:s', $tMohon) ?></div>
-                                        <?php else: ?>
-                                            <span class="text-muted">-</span>
-                                        <?php endif; ?>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
                         <?php else: ?>
                             <?php foreach ($peniagaPaparan as $idx => $p): ?>
                                 <?php $refFormatted = formatNoRujukan($p); ?>
