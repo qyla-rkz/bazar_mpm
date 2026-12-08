@@ -430,7 +430,7 @@ document.getElementById('generalSettingsForm').addEventListener('submit', async 
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-Token': <?= json_encode(generateCsrfToken()) ?>
+                'X-CSRF-Token': <?= json_encode(getCsrfToken()) ?>
             },
             body: JSON.stringify(payload)
         });
@@ -473,7 +473,7 @@ document.getElementById('tarikhSettingsForm').addEventListener('submit', async f
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-Token': <?= json_encode(generateCsrfToken()) ?>
+                'X-CSRF-Token': <?= json_encode(getCsrfToken()) ?>
             },
             body: JSON.stringify(payload)
         });
@@ -510,7 +510,7 @@ async function saveRawEnv() {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-Token': <?= json_encode(generateCsrfToken()) ?>
+                'X-CSRF-Token': <?= json_encode(getCsrfToken()) ?>
             },
             body: JSON.stringify(payload)
         });
