@@ -16,6 +16,30 @@ if (!function_exists('applySecurityHeaders')) {
     }
 }
 
+if (!function_exists('isHttpsRequest')) {
+    function isHttpsRequest(): bool {
+        if (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') {
+            return true;
+        }
+        if (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443) {
+            return true;
+        }
+        if (!empty($_SERVER['HTTP_X_FORWARDED_PROTO'])) {
+            $proto = strtolower(trim(explode(',', (string)$_SERVER['HTTP_X_FORWARDED_PROTO'])[0]));
+            if ($proto === 'https') {
+                return true;
+            }
+        }
+        if (!empty($_SERVER['HTTP_X_FORWARDED_SSL']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_SSL']) === 'on') {
+            return true;
+        }
+        if (!empty($_SERVER['HTTP_CF_VISITOR']) && stripos((string)$_SERVER['HTTP_CF_VISITOR'], 'https') !== false) {
+            return true;
+        }
+        return false;
+    }
+}
+
 if (!function_exists('configureSecureSession')) {
     function configureSecureSession() {
         if (php_sapi_name() === 'cli') {
@@ -26,10 +50,7 @@ if (!function_exists('configureSecureSession')) {
             @ini_set('session.use_only_cookies', '1');
             @ini_set('session.cookie_httponly', '1');
 
-            $isHttps = (
-                (!empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off') ||
-                (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443)
-            );
+            $isHttps = isHttpsRequest();
 
             session_set_cookie_params([
                 'lifetime' => 0,

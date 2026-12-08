@@ -25,17 +25,22 @@ if (class_exists('\GuzzleHttp\Client')) {
     $client->setHttpClient($guzzle);
 }
 
-$clientId = $_ENV['GOOGLE_CLIENT_ID'] ?? (getenv('GOOGLE_CLIENT_ID') ?: '');
-$clientSecret = $_ENV['GOOGLE_CLIENT_SECRET'] ?? (getenv('GOOGLE_CLIENT_SECRET') ?: '');
-$redirectUri = $_ENV['GOOGLE_REDIRECT_URI'] ?? (getenv('GOOGLE_REDIRECT_URI') ?: ((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http") . "://" .
+$clientId = trim((string)($_ENV['GOOGLE_CLIENT_ID'] ?? (getenv('GOOGLE_CLIENT_ID') ?: '')));
+$clientSecret = trim((string)($_ENV['GOOGLE_CLIENT_SECRET'] ?? (getenv('GOOGLE_CLIENT_SECRET') ?: '')));
+$envRedirectUri = trim((string)($_ENV['GOOGLE_REDIRECT_URI'] ?? (getenv('GOOGLE_REDIRECT_URI') ?: '')));
+$isHttps = function_exists('isHttpsRequest') ? isHttpsRequest() : (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off');
+$redirectUri = $envRedirectUri !== '' ? $envRedirectUri : (
+    ($isHttps ? 'https' : 'http') . '://' .
     ($_SERVER['HTTP_HOST'] ?? 'localhost') .
-    rtrim(dirname($_SERVER['PHP_SELF']), '/\\') . '/google_callback.php'));
+    rtrim(dirname($_SERVER['PHP_SELF']), '/\\') . '/google_callback.php'
+);
 
 $client->setClientId($clientId);
 $client->setClientSecret($clientSecret);
 $client->setRedirectUri($redirectUri);
 
-$base_url = '/bazar_mpm';
+$scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
+$base_url = preg_replace('#/api$#', '', rtrim($scriptDir, '/'));
 
 if (!isset($_GET['code'])) {
     $errCode = $_GET['error'] ?? 'Kod pengesahan Google tidak diterima';
@@ -43,11 +48,51 @@ if (!isset($_GET['code'])) {
     exit;
 }
 
-// Sahkan parameter state OAuth untuk pencegahan Login CSRF
-$expectedState = $_SESSION['oauth_state'] ?? '';
+// Sahkan parameter state OAuth untuk pencegahan Login CSRF (sesi PHP + sandaran kuki HMAC)
+$expectedState = (string)($_SESSION['oauth_state'] ?? '');
 $receivedState = (string)($_GET['state'] ?? '');
 unset($_SESSION['oauth_state']);
-if ($expectedState === '' || $receivedState === '' || !hash_equals($expectedState, $receivedState)) {
+
+$stateValid = ($expectedState !== '' && $receivedState !== '' && hash_equals($expectedState, $receivedState));
+
+$cookieRaw = (string)($_COOKIE['bazar_oauth_state'] ?? '');
+if ($cookieRaw !== '') {
+    setcookie('bazar_oauth_state', '', [
+        'expires'  => time() - 3600,
+        'path'     => '/',
+        'secure'   => $isHttps,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
+if (!$stateValid && $receivedState !== '' && $cookieRaw !== '') {
+    $parts = explode('.', $cookieRaw);
+    if (count($parts) === 3) {
+        [$cState, $cTs, $cSig] = $parts;
+        $cTsInt = (int)$cTs;
+        $stateKey = hash('sha256', ($clientSecret !== '' ? $clientSecret : 'bazar_mpm') . '|' . ($clientId !== '' ? $clientId : 'google_oauth'));
+        $expectedSig = hash_hmac('sha256', $cState . '|' . $cTs, $stateKey);
+        if (
+            $cTsInt > 0 &&
+            abs(time() - $cTsInt) <= 600 &&
+            hash_equals($expectedSig, $cSig) &&
+            hash_equals($cState, $receivedState)
+        ) {
+            $stateValid = true;
+        }
+    }
+}
+
+if (!$stateValid) {
+    error_log(sprintf(
+        'Google OAuth state mismatch: host=%s https=%d has_session_state=%d has_cookie_state=%d has_get_state=%d',
+        $_SERVER['HTTP_HOST'] ?? '',
+        $isHttps ? 1 : 0,
+        $expectedState !== '' ? 1 : 0,
+        $cookieRaw !== '' ? 1 : 0,
+        $receivedState !== '' ? 1 : 0
+    ));
     header("Location: $base_url/login_peniaga.php?error=login_failed&reason=" . urlencode('Sesi pengesahan Google tidak sah. Sila cuba semula.'));
     exit;
 }
@@ -117,6 +162,7 @@ try {
         $_SESSION['peranan']          = 'Peniaga';
         $_SESSION['user_peranan']     = 'Peniaga';
 
+        session_write_close();
         header("Location: $base_url/peniaga/dashboard.php");
         exit;
     } else {
@@ -129,6 +175,7 @@ try {
             'google_id' => $googleId
         ];
 
+        session_write_close();
         header("Location: $base_url/google_confirm_register.php");
         exit;
     }
