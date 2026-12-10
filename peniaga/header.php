@@ -4,7 +4,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 if (isset($_SESSION['peniaga_id'])) {
-    enforceSessionTimeout(3600, '../login_peniaga.php?timeout=1');
+    enforceSessionTimeout(150, '../login_peniaga.php?timeout=1');
 }
 
 $userName = $_SESSION['peniaga_nama'] ?? ($_SESSION['user_nama'] ?? 'Peniaga MPM');
@@ -55,8 +55,17 @@ if (empty($userPic) && !empty($_SESSION['peniaga_gambar_pemohon'])) {
 /* =========================================================
    TOP NAVBAR (SEBIJI 100% SEPERTI DI DASHBOARD.PHP TENTANG)
 ========================================================= */
-body {
+html, body {
     overflow-x: hidden;
+    scrollbar-width: none; /* Firefox */
+    -ms-overflow-style: none; /* IE / Edge */
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+    display: none; /* Chrome, Safari, Edge */
+    width: 0;
+    height: 0;
 }
 
 .staff-navbar {
@@ -453,7 +462,7 @@ body {
             </a>
         </li>
         <li>
-            <a href="permohonan.php" class="dash-nav-link dash-nav-link-cta">
+            <a href="permohonan.php" class="dash-nav-link <?= ($currentPage === 'permohonan.php') ? 'active' : '' ?>">
                 <i class="bi bi-pencil-square"></i> Permohonan
             </a>
         </li>

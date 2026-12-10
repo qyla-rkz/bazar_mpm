@@ -533,26 +533,6 @@ function resolveDocUrl($docPath, $username = '') {
             <?php unset($_SESSION['error']); ?>
         <?php endif; ?>
 
-        <!-- Summary Stats -->
-        <div class="stat-grid">
-            <div class="stat-card">
-                <div class="stat-card-title">Jumlah Permohonan</div>
-                <div class="stat-card-val"><?= $totalApp ?></div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-card-title">Menunggu Semakan</div>
-                <div class="stat-card-val" style="color:#d97706;"><?= $pending ?></div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-card-title">Diluluskan</div>
-                <div class="stat-card-val" style="color:#16a34a;"><?= $approved ?></div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-card-title">Tidak Diluluskan</div>
-                <div class="stat-card-val" style="color:#dc2626;"><?= $rejected ?></div>
-            </div>
-        </div>
-
         <!-- Filter Card -->
         <div class="filter-card">
             <div class="filter-header">
@@ -950,5 +930,7 @@ function resolveDocUrl($docPath, $username = '') {
             docModal.show();
         }
     </script>
+
+    <?php include 'footer.php'; ?>
 </body>
 </html>

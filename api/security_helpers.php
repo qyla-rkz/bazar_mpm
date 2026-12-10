@@ -65,7 +65,7 @@ if (!function_exists('configureSecureSession')) {
 }
 
 if (!function_exists('enforceSessionTimeout')) {
-    function enforceSessionTimeout($timeoutSeconds = 1800, $redirectUrl = '../login_administrator.php?timeout=1') {
+    function enforceSessionTimeout($timeoutSeconds = 150, $redirectUrl = '../login_administrator.php?timeout=1') {
         if (session_status() === PHP_SESSION_NONE) {
             configureSecureSession();
             session_start();
@@ -451,26 +451,28 @@ if (!function_exists('initTabSessionToken')) {
 
 if (!function_exists('renderTabSessionGuard')) {
     /**
-     * Paksa log keluar & kembali ke halaman login jika pengguna membuka halaman sistem dalam tab baharu.
-     * sessionStorage hanya wujud dalam tab asal log masuk; halaman cetak (cetak_*.php) dikecualikan.
+     * Auto-logout selepas tempoh tanpa aktiviti (default: 120 saat / 2 minit).
+     * Pengguna yang aktif tidak akan terkeluar secara tiba-tiba kerana sesi diping setiap 30 saat.
      */
-    function renderTabSessionGuard(string $logoutUrl = 'logout.php') {
-        if (empty($_SESSION['tab_token'])) {
-            $_SESSION['tab_token'] = bin2hex(random_bytes(16));
-            $_SESSION['tab_token_init'] = true;
-        }
-        $token = (string)$_SESSION['tab_token'];
-        $isInit = !empty($_SESSION['tab_token_init']);
-        if ($isInit) {
-            $_SESSION['tab_token_init'] = false;
-        }
-        $jsToken = json_encode($token);
-        $jsLogout = json_encode($logoutUrl);
-        if ($isInit) {
-            echo "<script>(function(){try{sessionStorage.setItem('bazar_tab_token',{$jsToken});}catch(e){}})();</script>\n";
-        } else {
-            echo "<script>(function(){try{if(sessionStorage.getItem('bazar_tab_token')!=={$jsToken}){window.location.replace({$jsLogout});}}catch(e){}})();</script>\n";
-        }
+    function renderTabSessionGuard(string $logoutUrl = 'logout.php', int $idleTimeoutSeconds = 120) {
+        $timeoutUrl = $logoutUrl . (strpos($logoutUrl, '?') === false ? '?timeout=1' : '&timeout=1');
+        $jsTimeoutLogout = json_encode($timeoutUrl);
+        $idleMs = max(30, $idleTimeoutSeconds) * 1000;
+
+        echo "<script>(function(){"
+            . "var IDLE_MS={$idleMs};"
+            . "var PING_MS=30000;"
+            . "var LOGOUT_URL={$jsTimeoutLogout};"
+            . "var lastActivity=Date.now();"
+            . "var lastPing=Date.now();"
+            . "var loggedOut=false;"
+            . "function triggerLogout(){if(loggedOut)return;loggedOut=true;window.location.replace(LOGOUT_URL);}"
+            . "function sendPing(){lastPing=Date.now();try{fetch('../api/session_ping.php',{credentials:'same-origin',cache:'no-store'}).then(function(r){if(r.status===401)triggerLogout();}).catch(function(){});}catch(e){}}"
+            . "function markActivity(){var now=Date.now();lastActivity=now;if(now-lastPing>=PING_MS){sendPing();}}"
+            . "['mousemove','mousedown','keydown','scroll','touchstart','click'].forEach(function(ev){window.addEventListener(ev,markActivity,{passive:true});});"
+            . "document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'){if(Date.now()-lastActivity>=IDLE_MS){triggerLogout();}else if(Date.now()-lastPing>=PING_MS){sendPing();}}});"
+            . "setInterval(function(){if(Date.now()-lastActivity>=IDLE_MS){triggerLogout();}},5000);"
+            . "})();</script>\n";
     }
 }
 

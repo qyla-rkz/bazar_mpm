@@ -297,6 +297,7 @@ $query = "
         p.id_jabatan,
         p.peranan,
         p.status,
+        p.gambar,
         p.tarikh_dicipta,
         j.nama_jabatan
     FROM pengguna p
@@ -989,9 +990,34 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
                                     <span class="staf-badge"><?= htmlspecialchars($adm['id_staf']) ?></span>
                                 </td>
                                 <td>
-                                    <div style="font-weight: 700; color: #0f172a; font-size: 14px;"><?= htmlspecialchars($adm['nama']) ?></div>
-                                    <div style="font-size: 11.5px; color: #64748b; margin-top: 3px; display: inline-flex; align-items: center; gap: 4px;">
-                                        <i class="bi bi-calendar-event text-muted"></i> Didaftar: <?= date('d/m/Y', strtotime($adm['tarikh_dicipta'])) ?>
+                                    <?php
+                                    $admGambarRaw = trim((string)($adm['gambar'] ?? ''));
+                                    $admGambarClean = ltrim(str_replace('\\', '/', $admGambarRaw), '/');
+                                    $admHasImg = ($admGambarClean !== '' && file_exists(__DIR__ . '/../' . $admGambarClean));
+                                    $admInitial = strtoupper(mb_substr(trim((string)($adm['nama'] ?? 'S')), 0, 1));
+                                    $admAvatarBg = (($adm['peranan'] ?? '') === 'Ketua Jabatan') ? '#ede9fe' : '#e6f4f2';
+                                    $admAvatarColor = (($adm['peranan'] ?? '') === 'Ketua Jabatan') ? '#6d28d9' : '#0f766e';
+                                    ?>
+                                    <div style="display: flex; align-items: center; gap: 11px;">
+                                        <?php if ($admHasImg): ?>
+                                            <img src="../<?= htmlspecialchars($admGambarClean, ENT_QUOTES, 'UTF-8') ?>"
+                                                 alt="<?= htmlspecialchars($adm['nama'], ENT_QUOTES, 'UTF-8') ?>"
+                                                 style="width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 2px solid #e2e8f0; flex-shrink: 0; background: #f8fafc;"
+                                                 onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+                                            <div style="display: none; width: 40px; height: 40px; border-radius: 50%; background: <?= $admAvatarBg ?>; color: <?= $admAvatarColor ?>; font-weight: 800; font-size: 15px; align-items: center; justify-content: center; flex-shrink: 0; border: 1.5px solid #e2e8f0;">
+                                                <?= htmlspecialchars($admInitial, ENT_QUOTES, 'UTF-8') ?>
+                                            </div>
+                                        <?php else: ?>
+                                            <div style="display: flex; width: 40px; height: 40px; border-radius: 50%; background: <?= $admAvatarBg ?>; color: <?= $admAvatarColor ?>; font-weight: 800; font-size: 15px; align-items: center; justify-content: center; flex-shrink: 0; border: 1.5px solid #e2e8f0;">
+                                                <?= htmlspecialchars($admInitial, ENT_QUOTES, 'UTF-8') ?>
+                                            </div>
+                                        <?php endif; ?>
+                                        <div>
+                                            <div style="font-weight: 700; color: #0f172a; font-size: 14px;"><?= htmlspecialchars($adm['nama']) ?></div>
+                                            <div style="font-size: 11.5px; color: #64748b; margin-top: 3px; display: inline-flex; align-items: center; gap: 4px;">
+                                                <i class="bi bi-calendar-event text-muted"></i> Didaftar: <?= date('d/m/Y', strtotime($adm['tarikh_dicipta'])) ?>
+                                            </div>
+                                        </div>
                                     </div>
                                 </td>
                                 <td style="text-align: center;">

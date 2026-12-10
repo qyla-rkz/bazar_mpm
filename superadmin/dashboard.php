@@ -20,7 +20,7 @@ if (!isset($_SESSION['user_id']) || ($_SESSION['user_peranan'] ?? ($_SESSION['pe
     exit;
 }
 
-enforceSessionTimeout(1800, '../login_administrator.php?timeout=1');
+enforceSessionTimeout(150, '../login_administrator.php?timeout=1');
 
 /* =========================================================
    USER INFORMATION
@@ -934,7 +934,7 @@ try {
                 <a href="dashboard.php?page=urus_admin"
                     class="sidebar-link <?= $page == 'urus_admin' ? 'active' : '' ?>">
                     <i class="bi bi-people"></i>
-                    <span>Pengurusan Staf</span>
+                    <span>Pengurusan Staf &amp; Ketua Jabatan</span>
                 </a>
 
                 <!-- Pengurusan Peniaga -->

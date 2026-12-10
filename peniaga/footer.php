@@ -1,1 +1,1 @@
-<?php include __DIR__ . '/../footer.php'; ?>\n
+<?php include __DIR__ . '/../footer.php'; ?>

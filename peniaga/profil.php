@@ -1284,5 +1284,7 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
             }
         }
     </script>
+
+    <?php include 'footer.php'; ?>
 </body>
 </html>

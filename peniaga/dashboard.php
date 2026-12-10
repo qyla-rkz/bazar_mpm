@@ -8,6 +8,7 @@ if (session_status() === PHP_SESSION_NONE) {
 
 // Semak log masuk peniaga (RBAC)
 requirePeniagaAuth('../login_peniaga.php');
+enforceSessionTimeout(150, '../login_peniaga.php?timeout=1');
 
 $userEmail = $_SESSION['user_emel'] ?? '';
 $userName  = $_SESSION['peniaga_nama'] ?? ($_SESSION['user_nama'] ?? 'Pemohon');
@@ -912,7 +913,7 @@ function resolveDocUrl($docPath, $username = '') {
                 </a>
             </li>
             <li>
-                <a href="permohonan.php" class="dash-nav-link dash-nav-link-cta">
+                <a href="permohonan.php" class="dash-nav-link">
                     <i class="bi bi-pencil-square"></i> Permohonan
                 </a>
             </li>
@@ -1242,26 +1243,6 @@ function resolveDocUrl($docPath, $username = '') {
                 </div>
             <?php endif; ?>
 
-            <!-- Stats Overview -->
-            <div class="stat-grid mb-4">
-                <div class="stat-card">
-                    <div class="stat-card-title">Jumlah Permohonan</div>
-                    <div class="stat-card-val"><?= $totalApp ?></div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-card-title">Menunggu Semakan</div>
-                    <div class="stat-card-val" style="color:#d97706;"><?= $pending ?></div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-card-title">Diluluskan</div>
-                    <div class="stat-card-val" style="color:#16a34a;"><?= $approved ?></div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-card-title">Tidak Diluluskan</div>
-                    <div class="stat-card-val" style="color:#dc2626;"><?= $rejected ?></div>
-                </div>
-            </div>
-
             <!-- Panduan Permohonan: 3 Langkah Mudah (Menggantikan 3 Kad Asas) -->
             <div id="panduan-permohonan-box" class="onboarding-guide-card p-4 rounded-4 shadow-sm mb-4" style="background: #ffffff; border: 1.5px solid #e2e8f0;">
                 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3 pb-3 border-bottom">
@@ -1274,9 +1255,24 @@ function resolveDocUrl($docPath, $username = '') {
                             Ikuti langkah mudah di bawah untuk memastikan permohonan petak Bazar Ramadan anda lengkap dan diproses dengan lancar.
                         </p>
                     </div>
-                    <span class="badge px-3 py-2" style="background: #e6f4f2; color: #00897b; font-weight: 700; border-radius: 20px; font-size: 0.78rem;">
-                        <i class="bi bi-info-circle me-1"></i> Panduan Peniaga
-                    </span>
+                    <?php
+                    $manualPdfHref = '../assets/docs/manual_pengguna.pdf';
+                    $hasManualPdf = file_exists(__DIR__ . '/../assets/docs/manual_pengguna.pdf');
+                    ?>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <?php if ($hasManualPdf): ?>
+                            <a href="<?= htmlspecialchars($manualPdfHref, ENT_QUOTES, 'UTF-8') ?>" target="_blank" class="btn btn-sm fw-bold d-inline-flex align-items-center gap-1 shadow-sm px-3 py-2" style="background: #00897b; color: #ffffff; border-radius: 20px; font-size: 0.78rem; text-decoration: none;">
+                                <i class="bi bi-file-earmark-pdf-fill"></i> Manual Pengguna (PDF)
+                            </a>
+                        <?php else: ?>
+                            <button type="button" class="btn btn-sm fw-bold d-inline-flex align-items-center gap-1 shadow-sm px-3 py-2" style="background: #00897b; color: #ffffff; border-radius: 20px; font-size: 0.78rem;" onclick="alert('Fail Manual Pengguna (PDF) akan dimuat naik tidak lama lagi.');">
+                                <i class="bi bi-file-earmark-pdf-fill"></i> Manual Pengguna (PDF)
+                            </button>
+                        <?php endif; ?>
+                        <span class="badge px-3 py-2" style="background: #e6f4f2; color: #00897b; font-weight: 700; border-radius: 20px; font-size: 0.78rem;">
+                            <i class="bi bi-info-circle me-1"></i> Panduan Peniaga
+                        </span>
+                    </div>
                 </div>
 
                 <div class="row g-3">
@@ -1942,6 +1938,8 @@ function resolveDocUrl($docPath, $username = '') {
             }
         });
     </script>
+
+    <?php include 'footer.php'; ?>
 </body>
 
 </html>

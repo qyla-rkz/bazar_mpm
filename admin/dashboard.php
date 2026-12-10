@@ -25,7 +25,7 @@ if (($_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '')) === 'Ketua Jabat
     exit;
 }
 
-enforceSessionTimeout(1800, '../login_administrator.php?timeout=1');
+enforceSessionTimeout(150, '../login_administrator.php?timeout=1');
 
 /* =========================================================
    USER INFORMATION
@@ -1296,6 +1296,31 @@ $chartTolak = array_values(array_column($yearlyStats, 'tolak'));
                     <span>Profil</span>
                 </a>
 
+                <!-- Manual Pengguna (PDF) -->
+                <?php
+                $stafManualPdf = '';
+                if (file_exists(__DIR__ . '/../assets/docs/manual_staf.pdf')) {
+                    $stafManualPdf = '../assets/docs/manual_staf.pdf';
+                } elseif (file_exists(__DIR__ . '/../assets/docs/manual_pengguna.pdf')) {
+                    $stafManualPdf = '../assets/docs/manual_pengguna.pdf';
+                }
+                ?>
+                <?php if ($stafManualPdf !== ''): ?>
+                    <a href="<?= htmlspecialchars($stafManualPdf, ENT_QUOTES, 'UTF-8') ?>"
+                        target="_blank"
+                        class="sidebar-link">
+                        <i class="bi bi-file-earmark-pdf"></i>
+                        <span>Manual Pengguna</span>
+                    </a>
+                <?php else: ?>
+                    <a href="javascript:void(0)"
+                        class="sidebar-link"
+                        onclick="alert('Fail Manual Pengguna Staf (PDF) akan dimuat naik tidak lama lagi.');">
+                        <i class="bi bi-file-earmark-pdf"></i>
+                        <span>Manual Pengguna</span>
+                    </a>
+                <?php endif; ?>
+
                 <!-- Log Keluar -->
 
                 <a
@@ -1380,10 +1405,19 @@ $chartTolak = array_values(array_column($yearlyStats, 'tolak'));
                         </div>
 
 
-                        <div class="welcome-icon">
-
-                            <i class="bi bi-grid-1x2"></i>
-
+                        <div class="d-flex align-items-center gap-3 flex-wrap">
+                            <?php if ($stafManualPdf !== ''): ?>
+                                <a href="<?= htmlspecialchars($stafManualPdf, ENT_QUOTES, 'UTF-8') ?>" target="_blank" class="btn btn-sm fw-bold d-inline-flex align-items-center gap-2 shadow-sm px-3 py-2" style="background: #00897b; color: #ffffff; border-radius: 10px; font-size: 0.85rem; text-decoration: none;">
+                                    <i class="bi bi-file-earmark-pdf-fill"></i> Manual Pengguna (PDF)
+                                </a>
+                            <?php else: ?>
+                                <button type="button" class="btn btn-sm fw-bold d-inline-flex align-items-center gap-2 shadow-sm px-3 py-2" style="background: #00897b; color: #ffffff; border-radius: 10px; font-size: 0.85rem;" onclick="alert('Fail Manual Pengguna Staf (PDF) akan dimuat naik tidak lama lagi.');">
+                                    <i class="bi bi-file-earmark-pdf-fill"></i> Manual Pengguna (PDF)
+                                </button>
+                            <?php endif; ?>
+                            <div class="welcome-icon">
+                                <i class="bi bi-grid-1x2"></i>
+                            </div>
                         </div>
 
                     </section>

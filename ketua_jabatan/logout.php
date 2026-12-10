@@ -17,5 +17,6 @@ if (ini_get('session.use_cookies')) {
 }
 
 session_destroy();
-header('Location: ../login_administrator.php?logout=success');
+$query = (isset($_GET['timeout']) && $_GET['timeout'] === '1') ? '?timeout=1' : '?logout=success';
+header('Location: ../login_administrator.php' . $query);
 exit;
