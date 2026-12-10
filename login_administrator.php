@@ -10,10 +10,14 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Redirect if already logged in as Admin or Super Admin
-if (isset($_SESSION['user_id']) && in_array($_SESSION['user_peranan'] ?? '', ['Admin', 'Super Admin'], true)) {
-    if (($_SESSION['user_peranan'] ?? '') === 'Super Admin') {
+// Redirect if already logged in as Staf, Ketua Jabatan, or Super Admin
+if (isset($_SESSION['user_id']) && in_array($_SESSION['user_peranan'] ?? '', ['Staf', 'Ketua Jabatan', 'Admin', 'Super Admin'], true)) {
+    $loggedRole = $_SESSION['user_peranan'] ?? '';
+    if ($loggedRole === 'Super Admin') {
         header('Location: superadmin/dashboard.php');
+        exit;
+    } elseif ($loggedRole === 'Ketua Jabatan') {
+        header('Location: ketua_jabatan/dashboard.php');
         exit;
     } else {
         header('Location: admin/dashboard.php');
@@ -116,6 +120,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     if ($user['peranan'] === 'Super Admin') {
                         header('Location: superadmin/dashboard.php');
+                        exit;
+                    } elseif ($user['peranan'] === 'Ketua Jabatan') {
+                        header('Location: ketua_jabatan/dashboard.php');
                         exit;
                     } else {
                         header('Location: admin/dashboard.php');

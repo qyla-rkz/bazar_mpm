@@ -5,33 +5,11 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-$isLoggedIn = isset($_SESSION['google_email']) || isset($_SESSION['user_id']);
-$userDisplayName = $_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? 'User');
-$userDisplayPic = $_SESSION['google_picture'] ?? '';
-$userDisplayEmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? '');
+$isLoggedIn = isset($_SESSION['peniaga_id']) || isset($_SESSION['user_id']);
+$userDisplayName = $_SESSION['peniaga_nama'] ?? ($_SESSION['user_nama'] ?? 'User');
+$userDisplayEmail = $_SESSION['user_emel'] ?? '';
 
-// Dapatkan gambar profil Google terkini daripada pangkalan data jika belum ada dalam sesi
-if (empty($_SESSION['google_picture']) && isset($conn) && $conn) {
-    $peniagaCheckId = $_SESSION['peniaga_id'] ?? ($_SESSION['user_id'] ?? null);
-    $peniagaCheckEmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? null);
-    if ($peniagaCheckId || $peniagaCheckEmail) {
-        $checkStmt = $conn->prepare("SELECT google_picture FROM peniaga WHERE id_peniaga = ? OR email = ? LIMIT 1");
-        if ($checkStmt) {
-            $checkStmt->bind_param("is", $peniagaCheckId, $peniagaCheckEmail);
-            $checkStmt->execute();
-            $checkRes = $checkStmt->get_result();
-            if ($checkRes && $pRow = $checkRes->fetch_assoc()) {
-                if (!empty($pRow['google_picture'])) {
-                    $_SESSION['google_picture'] = $pRow['google_picture'];
-                    $userDisplayPic = $pRow['google_picture'];
-                }
-            }
-            $checkStmt->close();
-        }
-    }
-}
-
-$base_url = '/bazar_mpm';
+$base_url = getAppBasePath();
 $currentPage = basename($_SERVER['PHP_SELF'] ?? '');
 $isHomePage = ($currentPage === 'index.php' || $currentPage === '');
 
@@ -1156,20 +1134,9 @@ if ($userPeranan === 'Super Admin') {
 
                     <button type="button" class="user-profile" onclick="toggleUserMenu()">
 
-                        <?php if (!empty($_SESSION['google_picture'])): ?>
-                            <img
-                                src="<?php echo htmlspecialchars($_SESSION['google_picture']); ?>"
-                                alt="Profile"
-                                referrerpolicy="no-referrer"
-                                onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
-                            <div class="profile-placeholder" style="display: none;">
-                                <?php echo strtoupper(substr($userDisplayName, 0, 1)); ?>
-                            </div>
-                        <?php else: ?>
-                            <div class="profile-placeholder">
-                                <?php echo strtoupper(substr($userDisplayName, 0, 1)); ?>
-                            </div>
-                        <?php endif; ?>
+                        <div class="profile-placeholder">
+                            <?php echo strtoupper(substr($userDisplayName, 0, 1)); ?>
+                        </div>
 
                         <div style="display:inline-flex; flex-direction:column; text-align:left; line-height:1.15; white-space:nowrap;">
                             <span style="font-size:0.82rem; font-weight:700; color:#0f172a; white-space:nowrap;"><?php echo htmlspecialchars($userDisplayName); ?></span>

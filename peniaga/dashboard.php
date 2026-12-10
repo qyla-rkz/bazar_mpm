@@ -9,9 +9,9 @@ if (session_status() === PHP_SESSION_NONE) {
 // Semak log masuk peniaga (RBAC)
 requirePeniagaAuth('../login_peniaga.php');
 
-$userEmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? '');
-$userName  = $_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? 'Pemohon');
-$userPic   = $_SESSION['google_picture'] ?? '';
+$userEmail = $_SESSION['user_emel'] ?? '';
+$userName  = $_SESSION['peniaga_nama'] ?? ($_SESSION['user_nama'] ?? 'Pemohon');
+$userPic   = '';
 $peniagaId = (int)($_SESSION['peniaga_id'] ?? 0);
 $peniagaUsername = $_SESSION['peniaga_username'] ?? '';
 
@@ -28,8 +28,6 @@ if ($peniagaId > 0 || !empty($userEmail)) {
         if (!empty($peniaga['email'])) $userEmail = $peniaga['email'];
         if (!empty($peniaga['gambar_pemohon'])) {
             $userPic = resolveDocUrl($peniaga['gambar_pemohon']);
-        } elseif (!empty($peniaga['google_picture'])) {
-            $userPic = $peniaga['google_picture'];
         }
         if (!empty($peniaga['username'])) $peniagaUsername = $peniaga['username'];
     }
@@ -41,15 +39,13 @@ $activeInfo = null;
 $chkTetapan = $conn->query("
     SELECT tahun, tarikh_mula, masa_mula, tarikh_tutup, masa_tutup, catatan, status
     FROM tetapan_permohonan
-    ORDER BY 
-        CASE WHEN status = 'Aktif' AND NOW() BETWEEN CONCAT(tarikh_mula, ' ', masa_mula) AND CONCAT(tarikh_tutup, ' ', masa_tutup) THEN 1
-             WHEN status = 'Aktif' AND NOW() < CONCAT(tarikh_mula, ' ', masa_mula) THEN 2
-             ELSE 3 END ASC,
-        tahun DESC
+    ORDER BY tahun DESC
     LIMIT 1
 ");
+$tahunAktifBazar = (int)date('Y');
 if ($chkTetapan && $chkTetapan->num_rows > 0) {
     $tData = $chkTetapan->fetch_assoc();
+    $tahunAktifBazar = !empty($tData['tahun']) ? (int)$tData['tahun'] : (int)date('Y');
     $activeInfo = [
         'id' => 0,
         'tajuk' => !empty($tData['catatan']) ? $tData['catatan'] : ('Permohonan Bazar Ramadan ' . $tData['tahun']),
@@ -71,6 +67,9 @@ if ($chkTetapan && $chkTetapan->num_rows > 0) {
     ");
     if ($infoRes && $infoRes->num_rows > 0) {
         $activeInfo = $infoRes->fetch_assoc();
+        if (!empty($activeInfo['tarikh_mula'])) {
+            $tahunAktifBazar = (int)date('Y', strtotime($activeInfo['tarikh_mula']));
+        }
     }
 }
 
@@ -156,12 +155,33 @@ if ($appStmt) {
     while ($row = $res->fetch_assoc()) {
         $applications[] = $row;
         $totalApp++;
-        if ($row['status'] === 'Menunggu Semakan') $pending++;
+        if ($row['status'] === 'Menunggu Semakan' || $row['status'] === 'Disemak') $pending++;
         elseif ($row['status'] === 'Perlu Kemaskini' || $row['status'] === 'Kemaskini') $needUpdate++;
         elseif ($row['status'] === 'Diluluskan') $approved++;
         elseif ($row['status'] === 'Ditolak') $rejected++;
     }
     $appStmt->close();
+}
+
+// Semak sama ada No. KP (IC) peniaga sudah menghantar permohonan bagi tahun aktif (had 1 permohonan setahun)
+$sudahMohonTahunIni = false;
+if (!empty($cleanNoKp) && strlen($cleanNoKp) === 12) {
+    $chkIcStmt = $conn->prepare("
+        SELECT id
+        FROM permohonan_bazar
+        WHERE REPLACE(REPLACE(TRIM(COALESCE(no_kp, '')), '-', ''), ' ', '') = ?
+          AND COALESCE(tahun_bazar, YEAR(created_at)) = ?
+        LIMIT 1
+    ");
+    if ($chkIcStmt) {
+        $chkIcStmt->bind_param("si", $cleanNoKp, $tahunAktifBazar);
+        $chkIcStmt->execute();
+        $chkIcRes = $chkIcStmt->get_result();
+        if ($chkIcRes && $chkIcRes->num_rows > 0) {
+            $sudahMohonTahunIni = true;
+        }
+        $chkIcStmt->close();
+    }
 }
 
 // Ambil senarai lokasi bazar & kuota terkini
@@ -888,7 +908,7 @@ function resolveDocUrl($docPath, $username = '') {
             </li>
             <li>
                 <a href="sejarah.php" class="dash-nav-link">
-                    <i class="bi bi-clock-history"></i> Sejarah Laporan
+                    <i class="bi bi-clock-history"></i> Sejarah Permohonan
                 </a>
             </li>
             <li>
@@ -919,11 +939,6 @@ function resolveDocUrl($docPath, $username = '') {
                 <div class="peniaga-menu-header">
                     <div class="fw-bold text-dark text-truncate"><?= htmlspecialchars($userName) ?></div>
                     <div class="text-muted small text-truncate"><?= htmlspecialchars($userEmail) ?></div>
-                    <?php if (!empty($peniaga['google_id']) || !empty($userPic)): ?>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle mt-1" style="font-size:0.7rem;">
-                            <i class="bi bi-google me-1"></i> Google Diselaraskan
-                        </span>
-                    <?php endif; ?>
                 </div>
                 <div class="dropdown-divider my-1"></div>
                 <a href="dashboard.php" class="dropdown-item item-papan">
@@ -961,7 +976,7 @@ function resolveDocUrl($docPath, $username = '') {
                         <div>
                             <strong style="color: #92400e; font-size: 0.98rem; display: block; margin-bottom: 2px;">Profil Anda Belum Lengkap!</strong>
                             <p class="mb-0 text-muted" style="font-size: 0.86rem; line-height: 1.45;">
-                                Sila lengkapkan <strong>No. Kad Pengenalan (12 digit)</strong>, <strong>No. Telefon</strong>, <strong>Alamat Kediaman</strong>, serta <strong>Muat Naik Gambar Pemohon</strong> di profil anda (wajib bagi akaun Username &amp; Google).
+                                Sila lengkapkan <strong>No. Kad Pengenalan (12 digit)</strong>, <strong>No. Telefon</strong>, <strong>Alamat Kediaman</strong>, serta <strong>Muat Naik Gambar Pemohon</strong> di profil anda.
                                 Maklumat ini adalah <strong>wajib</strong> dan dikunci secara automatik di borang permohonan petak.
                             </p>
                         </div>
@@ -972,7 +987,7 @@ function resolveDocUrl($docPath, $username = '') {
                 </div>
             <?php endif; ?>
 
-            <!-- Peringatan Ringkas & Padat Status Permohonan Aktif (Terus ke Sejarah Laporan) -->
+            <!-- Peringatan Ringkas & Padat Status Permohonan Aktif (Terus ke Sejarah Permohonan) -->
             <?php
             $saApprovedList = [];
             $saWaitingList = [];
@@ -1091,13 +1106,13 @@ function resolveDocUrl($docPath, $username = '') {
                                 <?php else: ?>
                                     Anda mempunyai <strong><?= $cntOpenBeforeClose ?> permohonan</strong> sedang disemak yang masih boleh dikemas kini maklumat atau dokumen sebelum tarikh tutup.
                                 <?php endif; ?>
-                                Sila ke <strong>Sejarah Laporan</strong> untuk semakan &amp; tindakan.
+                                Sila ke <strong>Sejarah Permohonan</strong> untuk semakan &amp; tindakan.
                             </div>
                         </div>
                     </div>
                     <div class="flex-shrink-0">
                         <a href="sejarah.php" class="<?= $btnClass ?> px-3 py-2 shadow-sm d-inline-flex align-items-center gap-2" style="<?= $btnStyle ?>">
-                            <i class="bi bi-clock-history"></i> Sejarah Laporan <i class="bi bi-arrow-right"></i>
+                            <i class="bi bi-clock-history"></i> Sejarah Permohonan <i class="bi bi-arrow-right"></i>
                         </a>
                     </div>
                 </div>
@@ -1130,9 +1145,15 @@ function resolveDocUrl($docPath, $username = '') {
                             <div class="cd-box"><span class="cd-num" id="cd-secs">00</span><span class="cd-label">Saat</span></div>
                         </div>
                         <div id="btn-mohon-container">
-                            <a href="permohonan.php" class="btn btn-success fw-bold px-3 py-2" style="border-radius:10px; font-size:0.9rem;">
-                                <i class="bi bi-pencil-square me-1"></i> Mohon Petak Sekarang
-                            </a>
+                            <?php if ($sudahMohonTahunIni): ?>
+                                <a href="sejarah.php" class="btn btn-outline-success fw-bold px-3 py-2" style="border-radius:10px; font-size:0.9rem;">
+                                    <i class="bi bi-check-circle-fill me-1"></i> Sudah Memohon (<?= (int)$tahunAktifBazar ?>)
+                                </a>
+                            <?php else: ?>
+                                <a href="permohonan.php" class="btn btn-success fw-bold px-3 py-2" style="border-radius:10px; font-size:0.9rem;">
+                                    <i class="bi bi-pencil-square me-1"></i> Mohon Petak Sekarang
+                                </a>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
@@ -1212,11 +1233,11 @@ function resolveDocUrl($docPath, $username = '') {
                         </div>
                         <div>
                             <div class="fw-bold text-dark" style="font-size:0.95rem;">Peringatan Semakan Permohonan Petak Bazar</div>
-                            <div class="text-secondary small">Sila semak status dan dokumen sokongan permohonan anda di <strong>Sejarah Laporan</strong>.</div>
+                            <div class="text-secondary small">Sila semak status dan dokumen sokongan permohonan anda di <strong>Sejarah Permohonan</strong>.</div>
                         </div>
                     </div>
                     <a href="sejarah.php" class="btn btn-sm btn-warning fw-bold text-dark d-inline-flex align-items-center gap-1 shadow-sm px-3 py-2" style="border-radius:8px;">
-                        <i class="bi bi-clock-history"></i> Sejarah Laporan
+                        <i class="bi bi-clock-history"></i> Sejarah Permohonan
                     </a>
                 </div>
             <?php endif; ?>
@@ -1336,6 +1357,10 @@ function resolveDocUrl($docPath, $username = '') {
                                 <button class="btn btn-secondary btn-sm fw-semibold w-100" disabled style="border-radius: 8px; font-size: 0.8rem;" title="Sila lengkapkan profil dan muat naik gambar terlebih dahulu">
                                     <i class="bi bi-lock me-1"></i> Lengkapkan Langkah 1 Dahulu
                                 </button>
+                            <?php elseif ($sudahMohonTahunIni): ?>
+                                <a href="sejarah.php" class="btn btn-outline-success btn-sm fw-bold w-100" style="border-radius: 8px; font-size: 0.8rem;">
+                                    <i class="bi bi-check-circle-fill me-1"></i> Permohonan <?= (int)$tahunAktifBazar ?> Dihantar
+                                </a>
                             <?php else: ?>
                                 <a href="permohonan.php" class="btn btn-success btn-sm fw-bold w-100" style="border-radius: 8px; font-size: 0.8rem;">
                                     <i class="bi bi-pencil-square me-1"></i> Mula Permohonan Petak
@@ -1410,9 +1435,15 @@ function resolveDocUrl($docPath, $username = '') {
                                 <?php endif; ?>
 
                                 <div class="d-flex align-items-center gap-2 flex-wrap pt-2">
-                                    <a href="permohonan.php" class="btn btn-success fw-bold px-4 py-2" style="border-radius:10px; font-size:0.9rem;">
-                                        <i class="bi bi-pencil-square me-1"></i> Mohon Petak Sekarang
-                                    </a>
+                                    <?php if ($sudahMohonTahunIni): ?>
+                                        <a href="sejarah.php" class="btn btn-outline-success fw-bold px-4 py-2" style="border-radius:10px; font-size:0.9rem;">
+                                            <i class="bi bi-check-circle-fill me-1"></i> Sudah Memohon (<?= (int)$tahunAktifBazar ?>)
+                                        </a>
+                                    <?php else: ?>
+                                        <a href="permohonan.php" class="btn btn-success fw-bold px-4 py-2" style="border-radius:10px; font-size:0.9rem;">
+                                            <i class="bi bi-pencil-square me-1"></i> Mohon Petak Sekarang
+                                        </a>
+                                    <?php endif; ?>
                                     <?php if ($hasPoster): ?>
                                         <a href="<?= $posterUrl ?>" target="_blank" class="btn btn-outline-secondary px-3 py-2" style="border-radius:10px; font-size:0.9rem;">
                                             <i class="bi bi-zoom-in me-1"></i> Buka Poster Penuh
@@ -1643,6 +1674,10 @@ function resolveDocUrl($docPath, $username = '') {
                                         <button class="btn btn-secondary btn-sm w-100 fw-semibold" disabled style="border-radius:8px; font-size:0.8rem;">
                                             <i class="bi bi-lock me-1"></i> Kuota Penuh
                                         </button>
+                                    <?php elseif ($sudahMohonTahunIni): ?>
+                                        <button class="btn btn-outline-secondary btn-sm w-100 fw-semibold" disabled style="border-radius:8px; font-size:0.8rem;" title="Had 1 permohonan setahun bagi setiap No. Kad Pengenalan">
+                                            <i class="bi bi-check-circle me-1"></i> Sudah Memohon Tahun <?= (int)$tahunAktifBazar ?>
+                                        </button>
                                     <?php else: ?>
                                         <a href="permohonan.php?lokasi_id=<?= (int)$loc['id'] ?>" class="btn btn-outline-success btn-sm w-100 fw-semibold" style="border-radius:8px; font-size:0.8rem;">
                                             <i class="bi bi-pencil-square me-1"></i> Mohon di Lokasi Ini
@@ -1688,7 +1723,7 @@ function resolveDocUrl($docPath, $username = '') {
                 <ol style="color: #475569; font-size: 0.88rem; line-height: 1.8; margin-bottom: 1.5rem; padding-left: 20px;">
                     <li style="margin-bottom: 6px;">Pemohon mestilah <strong>Warganegara Malaysia</strong> dan berumur <strong>18 tahun ke atas</strong> pada tarikh permohonan dibuat.</li>
                     <li style="margin-bottom: 6px;">Keutamaan diberikan kepada individu yg mempunyai kad pengenalan beralamatkan kawasan daerah Muar serta penduduk yang menetap di dalam kawasan daerah Muar.</li>
-                    <li style="margin-bottom: 6px;">Bagi penjual makanan dan minuman, pemohon serta semua pembantu gerai wajib telah menerima <strong>Suntikan Pelalian Anti-Tifoid</strong> yang masih sah laku.</li>
+                    <li style="margin-bottom: 6px;">Bagi penjual makanan dan minuman, pemohon serta semua pembantu gerai wajib telah menerima <strong>Suntikan Anti-Tifoid</strong> yang masih sah laku.</li>
                     <li style="margin-bottom: 6px;">Pemohon serta pembantu wajib mempunyai <strong>Sijil Kursus Pengendalian Makanan</strong> yang diiktiraf oleh Kementerian Kesihatan Malaysia (KKM).</li>
                     <li style="margin-bottom: 6px;">Permohonan hendaklah dibuat secara atas talian melalui portal <strong>SMART BAZAR@MUAR</strong> sebelum tarikh tutup rasmi.</li>
                 </ol>
@@ -1758,6 +1793,7 @@ function resolveDocUrl($docPath, $username = '') {
         (function() {
             const startDt = new Date("<?= date('Y-m-d\TH:i:s', strtotime($startDtStr)) ?>").getTime();
             const closeDt = new Date("<?= date('Y-m-d\TH:i:s', strtotime($closeDtStr)) ?>").getTime();
+            const isStatusClosed = <?= (($activeInfo['status'] ?? 'Aktif') !== 'Aktif') ? 'true' : 'false' ?>;
             const cdTitle = document.getElementById('cd-title');
             const cdSubtitle = document.getElementById('cd-subtitle');
             const btnMohon = document.getElementById('btn-mohon-container');
@@ -1766,6 +1802,14 @@ function resolveDocUrl($docPath, $username = '') {
 
             function updateCountdown() {
                 const now = new Date().getTime();
+
+                if (isStatusClosed) {
+                    renderDiff(0);
+                    if (cdTitle) cdTitle.innerHTML = '<i class="bi bi-x-circle-fill text-danger"></i> Permohonan Ditutup';
+                    if (cdSubtitle) cdSubtitle.innerHTML = 'Permohonan dan kemas kini bazar bagi sesi ini telah ditutup oleh pentadbir.';
+                    if (btnMohon) btnMohon.style.display = 'none';
+                    return;
+                }
 
                 if (now < startDt) {
                     // Belum buka

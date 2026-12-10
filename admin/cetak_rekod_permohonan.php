@@ -18,7 +18,7 @@ if (!isset($conn) || !($conn instanceof mysqli)) {
 }
 
 // Semak log masuk admin / pentadbir (RBAC)
-requireStaffRole(['Admin', 'Super Admin']);
+requireStaffRole(['Staf', 'Ketua Jabatan', 'Super Admin']);
 if (empty($_SESSION['user_staf']) && !empty($_SESSION['id_staf'])) {
     $_SESSION['user_staf'] = $_SESSION['id_staf'];
 }
@@ -42,6 +42,7 @@ $sql = "
     SELECT
         id,
         no_rujukan,
+        username,
         nama_penuh,
         no_kp,
         no_telefon,
@@ -73,6 +74,8 @@ $types = "";
 $stLower = strtolower($statusParam);
 if ($isOverallMode) {
     // Senarai Keseluruhan: semua status (Layak & Tidak Layak)
+} elseif ($stLower === 'jualan_semula') {
+    $sql .= " AND username LIKE 'jual_semula_%' ";
 } elseif ($stLower === 'ditolak' || $stLower === 'tolak' || $stLower === 'tidak diluluskan') {
     $sql .= " AND status = 'Ditolak' ";
 } elseif ($stLower === 'simpanan' || $stLower === 'tidak_layak' || $stLower === '' || $stLower === 'diluluskan' || $stLower === 'lulus' || $stLower === 'layak') {
@@ -605,6 +608,9 @@ $stmt->close();
                             <td class="col-bil"><?= $stLower === 'simpanan' ? '#' . (int)($qInfoP['simpanan_rank'] ?? ($idx + 1)) : ($idx + 1) ?></td>
                             <td>
                                 <strong><?= htmlspecialchars($row['nama_penuh'] ?? '-') ?></strong>
+                                <?php if (strpos((string)($row['username'] ?? ''), 'jual_semula_') === 0): ?>
+                                    <span style="display:inline-block; background:#ede9fe; color:#6d28d9; border:1px solid #c4b5fd; font-size:9px; font-weight:700; padding:1px 6px; border-radius:4px; margin-left:4px;">Jualan Semula</span>
+                                <?php endif; ?>
                                 <div style="font-size: 9.5px; font-family: monospace; color: #0f766e; font-weight: 600;"><?= htmlspecialchars(formatNoRujukan($row)) ?></div>
                             </td>
                             <td class="col-ic"><?= htmlspecialchars($row['no_kp'] ?? '-') ?></td>

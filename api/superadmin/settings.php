@@ -97,6 +97,62 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $action = $data['action'] ?? '';
 
+    // 0. Simpan Gabungan Tetapan Am + Kawalan Tarikh & Masa Tutup Permohonan
+    if ($action === 'save_combined') {
+        $mode = (isset($data['maintenance_mode']) && (string)$data['maintenance_mode'] === '1') ? '1' : '0';
+        $tahun = (int)($data['tahun'] ?? date('Y'));
+        $tarikhMula = trim($data['tarikh_mula'] ?? '');
+        $masaMula = trim($data['masa_mula'] ?? '08:00');
+        $tarikhTutup = trim($data['tarikh_tutup'] ?? '');
+        $masaTutup = trim($data['masa_tutup'] ?? '17:00');
+        $status = ($mode === '1') ? 'Tidak Aktif' : 'Aktif';
+        $catatan = trim($data['catatan'] ?? '');
+
+        if ($tarikhMula === '' || $tarikhTutup === '') {
+            echo json_encode(['status' => 'error', 'message' => 'Sila lengkapkan tarikh buka dan tarikh tutup.']);
+            exit;
+        }
+
+        if (strlen($masaMula) === 5) $masaMula .= ':00';
+        if (strlen($masaTutup) === 5) $masaTutup .= ':00';
+
+        try {
+            // 1. Simpan Mod Penyelenggaraan
+            $stmtGen = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = ?");
+            $stmtGen->execute(['maintenance_mode', $mode, $mode]);
+
+            // 2. Simpan Tetapan Permohonan
+            $stmt = $pdo->prepare("
+                INSERT INTO tetapan_permohonan 
+                    (tahun, tarikh_mula, masa_mula, tarikh_tutup, masa_tutup, status, catatan)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                    tarikh_mula = VALUES(tarikh_mula),
+                    masa_mula = VALUES(masa_mula),
+                    tarikh_tutup = VALUES(tarikh_tutup),
+                    masa_tutup = VALUES(masa_tutup),
+                    status = VALUES(status),
+                    catatan = VALUES(catatan)
+            ");
+            $stmt->execute([$tahun, $tarikhMula, $masaMula, $tarikhTutup, $masaTutup, $status, $catatan]);
+
+            // Selaraskan juga ke jadual maklumat jika ada
+            try {
+                $stmtM = $pdo->prepare("UPDATE maklumat SET tarikh_mula = ?, masa_mula = ?, tarikh_tutup = ?, masa_tutup = ?, status = ? WHERE tajuk LIKE ? OR YEAR(tarikh_mula) = ?");
+                $likeT = "%" . $tahun . "%";
+                $stmtM->execute([$tarikhMula, $masaMula, $tarikhTutup, $masaTutup, $status, $likeT, $tahun]);
+            } catch (Exception $em) {}
+
+            echo json_encode([
+                'status' => 'success',
+                'message' => 'Tetapan sistem berjaya disimpan! Mod Penyelenggaraan: ' . ($mode === '1' ? 'Aktif (On)' : 'Tidak Aktif (Off)') . ' | Permohonan ' . $tahun . ': ' . ($status === 'Aktif' ? 'Dibuka' : 'Ditutup')
+            ]);
+        } catch (Exception $e) {
+            echo json_encode(['status' => 'error', 'message' => safeErrorMessage('Ralat pangkalan data. Sila cuba semula.', $e->getMessage())]);
+        }
+        exit;
+    }
+
     // 1. Simpan Tetapan Am (Mod Penyelenggaraan)
     if ($action === 'save_general') {
         $mode = (isset($data['maintenance_mode']) && (string)$data['maintenance_mode'] === '1') ? '1' : '0';

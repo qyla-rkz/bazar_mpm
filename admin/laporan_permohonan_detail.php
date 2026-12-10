@@ -8,7 +8,7 @@
 
 require_once __DIR__ . '/../api/config.php';
 
-requireStaffRole(['Admin', 'Super Admin']);
+requireStaffRole(['Staf', 'Ketua Jabatan', 'Super Admin']);
 
 
 /* =========================================================
@@ -51,7 +51,7 @@ $sql = "
         pb.gmail,
         pb.username,
 
-        COALESCE(NULLIF(pb.gambar_pemohon, ''), NULLIF(pg.gambar_pemohon, ''), pg.google_picture, '') AS gambar_pemohon,
+        COALESCE(NULLIF(pb.gambar_pemohon, ''), NULLIF(pg.gambar_pemohon, ''), '') AS gambar_pemohon,
 
         pb.ssm_pdf,
         pb.buku_suntikan_tifoid_pdf,
@@ -1469,7 +1469,7 @@ $sijil_makanan_pdf =
                 $photoSource = $gambar_pemohon;
 
                 if (!empty($photoSource)) {
-                    if (filter_var($photoSource, FILTER_VALIDATE_URL) || strpos($photoSource, 'googleusercontent.com') !== false || strpos($photoSource, 'http://') === 0 || strpos($photoSource, 'https://') === 0) {
+                    if (filter_var($photoSource, FILTER_VALIDATE_URL) || strpos($photoSource, 'http://') === 0 || strpos($photoSource, 'https://') === 0) {
                         $photoUrl = $photoSource;
                     } else {
                         $cleanPath = ltrim(str_replace(['../', './'], '', $photoSource), '/\\');

@@ -8,6 +8,44 @@ use PHPMailer\PHPMailer\Exception;
 
 
 /* =========================================================
+   RESOLVE OFFICIAL PENIAGA EMAIL
+========================================================= */
+
+if (!function_exists('resolvePeniagaEmail')) {
+    function resolvePeniagaEmail($conn, array $appRow): string {
+        $targetEmail = '';
+        if ($conn instanceof mysqli) {
+            if (!empty($appRow['username'])) {
+                $stmt = $conn->prepare("SELECT email FROM peniaga WHERE username = ? LIMIT 1");
+                if ($stmt) {
+                    $stmt->bind_param("s", $appRow['username']);
+                    $stmt->execute();
+                    if ($r = $stmt->get_result()->fetch_assoc()) {
+                        $targetEmail = trim((string)($r['email'] ?? ''));
+                    }
+                    $stmt->close();
+                }
+            }
+            if ($targetEmail === '' && !empty($appRow['gmail'])) {
+                $stmt = $conn->prepare("SELECT email FROM peniaga WHERE email = ? LIMIT 1");
+                if ($stmt) {
+                    $stmt->bind_param("s", $appRow['gmail']);
+                    $stmt->execute();
+                    if ($r = $stmt->get_result()->fetch_assoc()) {
+                        $targetEmail = trim((string)($r['email'] ?? ''));
+                    }
+                    $stmt->close();
+                }
+            }
+        }
+        if ($targetEmail === '' && !empty($appRow['gmail'])) {
+            $targetEmail = trim((string)$appRow['gmail']);
+        }
+        return filter_var($targetEmail, FILTER_VALIDATE_EMAIL) ? $targetEmail : '';
+    }
+}
+
+/* =========================================================
    SEND PERMOHONAN EMAIL
 ========================================================= */
 
@@ -257,16 +295,62 @@ function sendPermohonanEmail(
 
 
             /* ================================================
+               TIDAK LAYAK (KUOTA PENUH / SEBAB STAF)
+            ================================================ */
+
+            case 'Tidak Layak':
+
+                $subject = 'STATUS PERMOHONAN: TIDAK LAYAK - Bazar Ramadan MPM ' . $tahun . ' (' . $refNo . ')';
+
+                $message = '
+                    <div style="background-color: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 18px 20px; margin-bottom: 20px;">
+                        <h3 style="margin: 0 0 8px; color: #991b1b; font-size: 16px;">
+                            Permohonan Tidak Layak
+                        </h3>
+                        <p style="margin: 0; color: #b91c1c; font-size: 14px; line-height: 1.5;">
+                            Dukacita dimaklumkan bahawa permohonan tapak Bazar Ramadan Majlis Perbandaran Muar anda bagi sesi <strong>Tahun ' . htmlspecialchars($tahun, ENT_QUOTES, 'UTF-8') . '</strong> di lokasi <strong>' . htmlspecialchars($lokasi, ENT_QUOTES, 'UTF-8') . '</strong> berstatus <strong>TIDAK LAYAK</strong>.
+                        </p>
+                    </div>
+                ';
+
+                if ($catatan !== '') {
+                    $message .= '
+                        <div style="margin: 15px 0; padding: 12px 15px; border-left: 4px solid #ef4444; background-color: #fef2f2; border-radius: 0 6px 6px 0;">
+                            <p style="margin: 0 0 4px; font-weight: bold; color: #991b1b; font-size: 13px;">Sebab Tidak Layak:</p>
+                            <p style="margin: 0; color: #7f1d1d; font-size: 13px; line-height: 1.5;">' . nl2br(htmlspecialchars($catatan, ENT_QUOTES, 'UTF-8')) . '</p>
+                        </div>
+                    ';
+                }
+
+                $message .= '
+                    <p style="font-size: 13px; color: #64748b; line-height: 1.5;">
+                        Pihak Majlis Perbandaran Muar merakamkan penghargaan dan terima kasih atas minat serta permohonan anda.
+                    </p>
+                ';
+
+                $altMessage =
+                    "Assalamualaikum dan Salam Sejahtera " . $nama_penuh . ",\n\n"
+                    . "Dukacita dimaklumkan bahawa permohonan tapak Bazar Ramadan anda bagi Tahun " . $tahun . " di lokasi " . $lokasi . " berstatus TIDAK LAYAK.\n\n"
+                    . ($catatan !== '' ? ("Sebab tidak layak:\n" . $catatan . "\n\n") : "")
+                    . "Sekian, terima kasih.\n\n"
+                    . "\"CEKAP, AMANAH, DINAMIK, MAKMUR\"\n"
+                    . "Majlis Perbandaran Muar";
+
+                break;
+
+
+            /* ================================================
                PERLU DIKEMASKINI
             ================================================ */
 
             case 'Perlu Kemaskini':
                 $subject = 'STATUS PERMOHONAN: PERLU KEMAS KINI - Bazar Ramadan MPM ' . $tahun . ' (' . $refNo . ')';
 
+                $appUrl = getAppUrl();
                 $appId = !empty($extraDetails['id']) ? (int)$extraDetails['id'] : 0;
-                $linkKemaskini = "http://localhost/bazar_mpm/login_peniaga.php";
+                $linkKemaskini = $appUrl . "/login_peniaga.php";
                 if ($appId > 0) {
-                    $linkKemaskini = "http://localhost/bazar_mpm/peniaga/kemaskini.php?id=" . $appId;
+                    $linkKemaskini = $appUrl . "/peniaga/kemaskini.php?id=" . $appId;
                 }
 
                 $message = '
@@ -407,7 +491,7 @@ function sendPermohonanEmail(
                             Sila buat <strong>semakan semula ke atas butiran permohonan dan dokumen</strong> yang telah dimuat naik. Sekiranya terdapat sebarang kesilapan atau maklumat/dokumen yang perlu diperbaharui, <strong>permohonan tersebut boleh dikemas kini</strong> secara terus melalui portal SMART BAZAR@MUAR sebelum pihak MPM memuktamadkan semakan.
                         </p>
                         <div style="text-align: center; margin-top: 12px;">
-                            <a href="http://localhost/bazar_mpm/login_peniaga.php" style="display: inline-block; background-color: #0d9488; color: #ffffff; padding: 9px 20px; border-radius: 6px; font-weight: bold; font-size: 13px; text-decoration: none; box-shadow: 0 2px 4px rgba(13,148,136,0.2);">
+                            <a href="' . htmlspecialchars(getAppUrl() . '/login_peniaga.php', ENT_QUOTES, 'UTF-8') . '" style="display: inline-block; background-color: #0d9488; color: #ffffff; padding: 9px 20px; border-radius: 6px; font-weight: bold; font-size: 13px; text-decoration: none; box-shadow: 0 2px 4px rgba(13,148,136,0.2);">
                                 🔍 Semak &amp; Kemas Kini Permohonan
                             </a>
                         </div>
@@ -428,7 +512,7 @@ function sendPermohonanEmail(
                     . "- Lokasi: " . $lokasi . "\n"
                     . "- Kategori: " . $kategori . "\n"
                     . "- Tahun: " . $tahun . "\n\n"
-                    . "Pautan Portal: http://localhost/bazar_mpm/login_peniaga.php\n\n"
+                    . "Pautan Portal: " . getAppUrl() . "/login_peniaga.php\n\n"
                     . "Sekian, terima kasih.\n\n"
                     . "\"CEKAP, AMANAH, DINAMIK, MAKMUR\"\n"
                     . "Majlis Perbandaran Muar";
@@ -482,7 +566,7 @@ function sendPermohonanEmail(
                             Sekiranya terdapat sebarang maklumat yang tidak lengkap atau dokumen sokongan yang perlu diperbetulkan (seperti Kad Pengenalan, Suntikan Anti-Tifoid, Sijil Pengendali Makanan, atau SSM), <strong>permohonan tersebut boleh dikemas kini</strong> dengan segera sebelum tarikh tutup semakan.
                         </p>
                         <div style="text-align: center; margin-top: 14px;">
-                            <a href="http://localhost/bazar_mpm/login_peniaga.php" style="display: inline-block; background-color: #059669; color: #ffffff; padding: 10px 24px; border-radius: 6px; font-weight: bold; font-size: 13px; text-decoration: none; box-shadow: 0 2px 6px rgba(5,150,105,0.25);">
+                            <a href="' . htmlspecialchars(getAppUrl() . '/login_peniaga.php', ENT_QUOTES, 'UTF-8') . '" style="display: inline-block; background-color: #059669; color: #ffffff; padding: 10px 24px; border-radius: 6px; font-weight: bold; font-size: 13px; text-decoration: none; box-shadow: 0 2px 6px rgba(5,150,105,0.25);">
                                 ✏️ Log Masuk &amp; Kemas Kini Permohonan
                             </a>
                         </div>
@@ -503,11 +587,127 @@ function sendPermohonanEmail(
                     . "PERINGATAN SEMAKAN PERMOHONAN BAZAR RAMADAN MPM TAHUN " . $tahun . "\n\n"
                     . "Pihak Majlis Perbandaran Muar ingin mengingatkan anda agar membuat semakan semula permohonan anda (" . $refNo . ").\n\n"
                     . "Sekiranya terdapat sebarang pembetulan atau dokumen sokongan yang perlu dimuat naik semula, PERMOHONAN TERSEBUT BOLEH DIKEMAS KINI secara terus melalui portal peniaga SMART BAZAR@MUAR.\n\n"
-                    . "Pautan Portal: http://localhost/bazar_mpm/login_peniaga.php\n\n"
+                    . "Pautan Portal: " . getAppUrl() . "/login_peniaga.php\n\n"
                     . ($catatan !== '' ? ("Nota Tambahan:\n" . $catatan . "\n\n") : "")
                     . "Sekian, terima kasih.\n\n"
                     . "\"CEKAP, AMANAH, DINAMIK, MAKMUR\"\n"
                     . "Majlis Perbandaran Muar";
+
+                break;
+
+
+            /* ================================================
+               DISEMAK (MENUNGGU KELULUSAN KETUA JABATAN)
+            ================================================ */
+
+            case 'Disemak':
+
+                $subject = 'STATUS PERMOHONAN: TELAH DISEMAK (MENUNGGU KELULUSAN) - Bazar Ramadan MPM ' . $tahun . ' (' . $refNo . ')';
+
+                $disemakNote = $catatan !== ''
+                    ? nl2br(htmlspecialchars($catatan, ENT_QUOTES, 'UTF-8'))
+                    : 'Permohonan anda telah selesai disemak oleh staf Majlis Perbandaran Muar dan kini sedang menunggu kelulusan rasmi daripada Ketua Jabatan.';
+
+                $message = '
+                    <div style="background-color: #eef2ff; border: 1px solid #c7d2fe; border-radius: 10px; padding: 16px; margin-bottom: 18px;">
+                        <p style="margin: 0 0 6px; font-weight: 700; color: #312e81; font-size: 15px;">
+                            Permohonan Telah Disemak &amp; Menunggu Kelulusan Ketua Jabatan
+                        </p>
+                        <p style="margin: 0; color: #3730a3; font-size: 13.5px; line-height: 1.6;">
+                            ' . $disemakNote . '
+                        </p>
+                    </div>
+                    <table style="width: 100%; border-collapse: collapse; font-size: 13.5px; margin-bottom: 16px;">
+                        <tr>
+                            <td style="padding: 8px 10px; border: 1px solid #e2e8f0; background: #f8fafc; font-weight: 600; width: 38%;">No. Rujukan</td>
+                            <td style="padding: 8px 10px; border: 1px solid #e2e8f0; font-family: monospace; font-weight: 700; color: #0f766e;">' . htmlspecialchars($refNo, ENT_QUOTES, 'UTF-8') . '</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 8px 10px; border: 1px solid #e2e8f0; background: #f8fafc; font-weight: 600;">Lokasi Bazar</td>
+                            <td style="padding: 8px 10px; border: 1px solid #e2e8f0;">' . htmlspecialchars($lokasi, ENT_QUOTES, 'UTF-8') . '</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 8px 10px; border: 1px solid #e2e8f0; background: #f8fafc; font-weight: 600;">Kategori Jualan</td>
+                            <td style="padding: 8px 10px; border: 1px solid #e2e8f0;">' . htmlspecialchars($kategori, ENT_QUOTES, 'UTF-8') . '</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 8px 10px; border: 1px solid #e2e8f0; background: #f8fafc; font-weight: 600;">Status Semasa</td>
+                            <td style="padding: 8px 10px; border: 1px solid #e2e8f0; font-weight: 700; color: #4338ca;">Disemak (Menunggu Kelulusan Ketua Jabatan)</td>
+                        </tr>
+                    </table>
+                    <p style="font-size: 13.5px; color: #475569; margin: 0;">
+                        Anda akan menerima notifikasi e-mel seterusnya sebaik sahaja keputusan kelulusan rasmi dikeluarkan oleh Ketua Jabatan.
+                    </p>
+                ';
+
+                $altMessage =
+                    "Assalamualaikum dan Salam Sejahtera " . $nama_penuh . ",\n\n"
+                    . "STATUS PERMOHONAN: DISEMAK (MENUNGGU KELULUSAN KETUA JABATAN)\n"
+                    . "No. Rujukan: " . $refNo . "\n"
+                    . "Lokasi Bazar: " . $lokasi . "\n"
+                    . "Kategori Jualan: " . $kategori . "\n\n"
+                    . ($catatan !== '' ? $catatan : "Permohonan anda telah disemak oleh staf MPM dan kini menunggu kelulusan rasmi Ketua Jabatan.") . "\n\n"
+                    . "Sekian, terima kasih.\nMajlis Perbandaran Muar";
+
+                break;
+
+
+            /* ================================================
+               KEMASKINI STATUS (KEHADIRAN / UNDI / JUALAN SEMULA)
+            ================================================ */
+
+            case 'Kemaskini Status':
+
+                $tajukKemaskini = $email_content !== '' ? $email_content : 'Kemaskini Maklumat Permohonan Bazar Ramadan MPM';
+                $subject = 'KEMASKINI PERMOHONAN: ' . $tajukKemaskini . ' (' . $refNo . ')';
+
+                $butiranKemaskini = $catatan !== ''
+                    ? nl2br(htmlspecialchars($catatan, ENT_QUOTES, 'UTF-8'))
+                    : 'Terdapat kemaskini terkini pada rekod permohonan Bazar Ramadan MPM anda.';
+
+                $message = '
+                    <div style="background-color: #f0fdfa; border: 1px solid #99f6e4; border-radius: 10px; padding: 16px; margin-bottom: 18px;">
+                        <p style="margin: 0 0 6px; font-weight: 700; color: #0f766e; font-size: 15px;">
+                            ' . htmlspecialchars($tajukKemaskini, ENT_QUOTES, 'UTF-8') . '
+                        </p>
+                        <p style="margin: 0; color: #115e59; font-size: 13.5px; line-height: 1.6;">
+                            ' . $butiranKemaskini . '
+                        </p>
+                    </div>
+                    <table style="width: 100%; border-collapse: collapse; font-size: 13.5px; margin-bottom: 16px;">
+                        <tr>
+                            <td style="padding: 8px 10px; border: 1px solid #e2e8f0; background: #f8fafc; font-weight: 600; width: 38%;">No. Rujukan</td>
+                            <td style="padding: 8px 10px; border: 1px solid #e2e8f0; font-family: monospace; font-weight: 700; color: #0f766e;">' . htmlspecialchars($refNo, ENT_QUOTES, 'UTF-8') . '</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 8px 10px; border: 1px solid #e2e8f0; background: #f8fafc; font-weight: 600;">Lokasi Bazar</td>
+                            <td style="padding: 8px 10px; border: 1px solid #e2e8f0;">' . htmlspecialchars($lokasi, ENT_QUOTES, 'UTF-8') . '</td>
+                        </tr>
+                        ' . (!empty($extraDetails['no_undi']) ? '
+                        <tr>
+                            <td style="padding: 8px 10px; border: 1px solid #e2e8f0; background: #f8fafc; font-weight: 600;">No. Petak</td>
+                            <td style="padding: 8px 10px; border: 1px solid #e2e8f0; font-family: monospace; font-weight: 700; color: #6d28d9;">Petak ' . htmlspecialchars((string)$extraDetails['no_undi'], ENT_QUOTES, 'UTF-8') . '</td>
+                        </tr>' : '') . '
+                        ' . (!empty($extraDetails['no_resit_pelbagai']) ? '
+                        <tr>
+                            <td style="padding: 8px 10px; border: 1px solid #e2e8f0; background: #f8fafc; font-weight: 600;">No. Resit Pelbagai</td>
+                            <td style="padding: 8px 10px; border: 1px solid #e2e8f0; font-family: monospace; font-weight: 700;">' . htmlspecialchars((string)$extraDetails['no_resit_pelbagai'], ENT_QUOTES, 'UTF-8') . '</td>
+                        </tr>' : '') . '
+                    </table>
+                    <p style="font-size: 13.5px; color: #475569; margin: 0;">
+                        Sila log masuk ke portal peniaga SMART BAZAR@MUAR untuk menyemak status terkini permohonan anda.
+                    </p>
+                ';
+
+                $altMessage =
+                    "Assalamualaikum dan Salam Sejahtera " . $nama_penuh . ",\n\n"
+                    . $tajukKemaskini . "\n"
+                    . "No. Rujukan: " . $refNo . "\n"
+                    . "Lokasi Bazar: " . $lokasi . "\n"
+                    . (!empty($extraDetails['no_undi']) ? ("No. Petak: Petak " . $extraDetails['no_undi'] . "\n") : "")
+                    . (!empty($extraDetails['no_resit_pelbagai']) ? ("No. Resit Pelbagai: " . $extraDetails['no_resit_pelbagai'] . "\n") : "")
+                    . "\n" . ($catatan !== '' ? $catatan : "Terdapat kemaskini terkini pada permohonan anda.") . "\n\n"
+                    . "Sekian, terima kasih.\nMajlis Perbandaran Muar";
 
                 break;
 
@@ -895,10 +1095,11 @@ function sendPeringatanSemakanEmail(
         $statusSemasa = $permohonanData['status'] ?? 'Menunggu Semakan';
         $catatanTambahan = trim($permohonanData['catatan_tambahan'] ?? '');
 
+        $appUrl = getAppUrl();
         $appId = (int)($permohonanData['id'] ?? 0);
-        $linkKemaskini = "http://localhost/bazar_mpm/login_peniaga.php";
+        $linkKemaskini = $appUrl . "/login_peniaga.php";
         if ($appId > 0) {
-            $linkKemaskini = "http://localhost/bazar_mpm/peniaga/kemaskini.php?id=" . $appId;
+            $linkKemaskini = $appUrl . "/peniaga/kemaskini.php?id=" . $appId;
         }
 
         $subject = 'PERINGATAN: Sila Semak Semula Permohonan Bazar Ramadan MPM (' . $refNo . ') - Permohonan Boleh Dikemas Kini';

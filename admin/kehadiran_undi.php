@@ -9,8 +9,9 @@
  */
 
 require_once __DIR__ . '/../api/config.php';
+require_once __DIR__ . '/../api/email_function.php';
 
-requireStaffRole(['Admin', 'Super Admin']);
+requireStaffRole(['Staf', 'Ketua Jabatan', 'Super Admin']);
 
 date_default_timezone_set('Asia/Kuala_Lumpur');
 
@@ -69,7 +70,7 @@ if ($jpRes) {
     }
 }
 if (empty($jenisPetakList)) {
-    $jenisPetakList = ['1 Petak', '2 Petak', 'Petak Berbakar'];
+    $jenisPetakList = ['1 Petak', '2 Petak', 'Berbakar (1 Petak)'];
 }
 
 // ============================================================
@@ -124,7 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             if ($pId <= 0) {
                 $errorMsg = "ID permohonan tidak sah.";
             } else {
-                $chk = $conn->prepare("SELECT id, nama_penuh, no_resit_pelbagai FROM permohonan_bazar WHERE id = ? LIMIT 1");
+                $chk = $conn->prepare("SELECT id, no_rujukan, username, gmail, nama_penuh, lokasi_bazar, kategori_jualan, jenis_kategori_jualan, tahun_bazar, no_undi, no_resit_pelbagai FROM permohonan_bazar WHERE id = ? LIMIT 1");
                 $chk->bind_param("i", $pId);
                 $chk->execute();
                 $cRow = $chk->get_result()->fetch_assoc();
@@ -137,6 +138,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $upd->bind_param("i", $pId);
                     if ($upd->execute()) {
                         logAuditActivity($conn, 'TANDA_HADIR_UNDI', "Menanda peniaga Hadir pengundian: " . ($cRow['nama_penuh'] ?? ''), $pId);
+                        $tEmailKh = resolvePeniagaEmail($conn, $cRow);
+                        if ($tEmailKh !== '') {
+                            $noteHadir = trim((string)($cRow['no_resit_pelbagai'] ?? '')) === ''
+                                ? "Kehadiran anda ke sesi pengundian telah direkodkan sebagai Hadir (tanpa No. Resit Pelbagai — petak dibuka untuk jualan semula)."
+                                : "Kehadiran anda ke sesi pengundian petak Bazar Ramadan MPM telah disahkan Hadir.";
+                            @sendPermohonanEmail($tEmailKh, $cRow['nama_penuh'], 'Kemaskini Status', $noteHadir, 'Pengesahan Kehadiran Sesi Pengundian', $cRow);
+                        }
                         if (trim((string)($cRow['no_resit_pelbagai'] ?? '')) === '') {
                             $successMsg = "Peniaga " . htmlspecialchars($cRow['nama_penuh']) . " ditandakan Hadir. Oleh kerana No. Resit Pelbagai tidak diisi, peniaga dikira tidak berminat dan petak dimasukkan ke bahagian Petak Dijual Semula.";
                         } else {
@@ -159,7 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $errorMsg = "Sila masukkan nombor undi/petak yang sah.";
             } else {
                 // Semak jika permohonan wujud dan pastikan belum ada nombor undi (TIDAK BOLEH DIUBAH)
-                $chk = $conn->prepare("SELECT id, nama_penuh, no_undi, status FROM permohonan_bazar WHERE id = ? LIMIT 1");
+                $chk = $conn->prepare("SELECT id, no_rujukan, username, gmail, nama_penuh, lokasi_bazar, kategori_jualan, jenis_kategori_jualan, tahun_bazar, no_undi, no_resit_pelbagai, status FROM permohonan_bazar WHERE id = ? LIMIT 1");
                 $chk->bind_param("i", $pId);
                 $chk->execute();
                 $cRes = $chk->get_result();
@@ -182,6 +190,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     }
                     if ($upd && $upd->execute() && $upd->affected_rows > 0) {
                         logAuditActivity($conn, 'TETAP_NO_UNDI', "Nombor undi [{$noUndiInput}] dikunci kekal bagi " . ($cRow['nama_penuh'] ?? ''), $pId);
+                        $tEmailUndi = resolvePeniagaEmail($conn, $cRow);
+                        if ($tEmailUndi !== '') {
+                            $noteUndi = "Nombor petak undian anda telah didaftarkan dan dikunci secara rasmi sebagai Petak {$noUndiInput}" . (!empty($noResitInput) ? " (No. Resit Pelbagai: {$noResitInput})." : ".");
+                            @sendPermohonanEmail($tEmailUndi, $cRow['nama_penuh'], 'Kemaskini Status', $noteUndi, 'Pengesahan No. Petak & Undian Bazar', array_merge($cRow, [
+                                'no_undi' => $noUndiInput,
+                                'no_resit_pelbagai' => !empty($noResitInput) ? $noResitInput : ($cRow['no_resit_pelbagai'] ?? ''),
+                            ]));
+                        }
                         $successMsg = "Nombor undi bagi " . htmlspecialchars($cRow['nama_penuh']) . " berjaya didaftarkan sebagai [" . htmlspecialchars($noUndiInput) . "] dan telah dikunci secara kekal.";
                     } else {
                         $errorMsg = "Gagal menyimpan nombor undi.";
@@ -194,7 +210,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             if ($pId <= 0) {
                 $errorMsg = "ID permohonan tidak sah.";
             } else {
-                $chk = $conn->prepare("SELECT id, nama_penuh, lokasi_bazar, no_undi, status, tahun_bazar FROM permohonan_bazar WHERE id = ? LIMIT 1");
+                $chk = $conn->prepare("SELECT id, no_rujukan, username, gmail, nama_penuh, lokasi_bazar, kategori_jualan, jenis_kategori_jualan, no_undi, status, tahun_bazar FROM permohonan_bazar WHERE id = ? LIMIT 1");
                 $chk->bind_param("i", $pId);
                 $chk->execute();
                 $cRow = $chk->get_result()->fetch_assoc();
@@ -209,6 +225,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $upd->bind_param("i", $pId);
                     if ($upd->execute()) {
                         logAuditActivity($conn, 'TANDA_TIDAK_HADIR_UNDI', "Menanda peniaga Tidak Hadir pengundian: " . ($cRow['nama_penuh'] ?? '') . " (" . ($cRow['lokasi_bazar'] ?? '') . ")", $pId);
+                        $tEmailTh = resolvePeniagaEmail($conn, $cRow);
+                        if ($tEmailTh !== '') {
+                            $noteTh = "Status kehadiran anda bagi sesi pengundian petak Bazar Ramadan MPM di " . ($cRow['lokasi_bazar'] ?? '') . " telah direkodkan sebagai Tidak Hadir. Sehubungan itu, petak tersebut dibuka semula untuk tujuan jualan semula/gantian.";
+                            @sendPermohonanEmail($tEmailTh, $cRow['nama_penuh'], 'Kemaskini Status', $noteTh, 'Status Kehadiran Pengundian: Tidak Hadir', $cRow);
+                        }
                         $successMsg = "Peniaga " . htmlspecialchars($cRow['nama_penuh']) . " telah ditandakan Tidak Hadir dan petak telah dimasukkan ke bahagian Petak Dijual Semula.";
                     } else {
                         $errorMsg = "Gagal mengemas kini status kehadiran.";
@@ -378,7 +399,7 @@ $activeList = $semuaPeniagaLayak;
 $totalActiveList = $totalPeniagaLayak;
 
 $pageNumber = isset($_GET['p']) ? max(1, (int)$_GET['p']) : 1;
-$limit = 25;
+$limit = 10;
 $totalPages = max(1, (int)ceil($totalActiveList / $limit));
 if ($pageNumber > $totalPages) {
     $pageNumber = $totalPages;
@@ -403,7 +424,7 @@ if (!empty($kategoriPilihan)) {
 $filterQuery = $filterQueryBase;
 
 // URL cetak borang kehadiran
-$printPrefix = (strpos($_SERVER['PHP_SELF'] ?? '', '/superadmin/') !== false) ? '../admin/' : '';
+$printPrefix = (strpos($_SERVER['PHP_SELF'] ?? '', '/admin/') === false) ? '../admin/' : '';
 $printUrl = $printPrefix . "cetak_kehadiran_taklimat.php?tahun=" . urlencode($tahunSemasa) .
             (!empty($lokasiPilihan) ? "&lokasi=" . urlencode($lokasiPilihan) : "") .
             (!empty($jenisPetakPilihan) ? "&jenis_petak=" . urlencode($jenisPetakPilihan) : "") .

@@ -107,7 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // Senarai permohonan padam akaun (Prioriti Tinggi)
 $deletionRequests = [];
 $resDel = $conn->query("
-    SELECT id_peniaga, username, nama, no_kp, no_tel, email, google_picture, google_id, 
+    SELECT id_peniaga, username, nama, no_kp, no_tel, email, 
            mohon_padam, tarikh_mohon_padam, sebab_padam, status_akaun, tarikh_dicipta
     FROM peniaga
     WHERE mohon_padam = 1
@@ -123,7 +123,7 @@ if ($resDel) {
 $carian = trim($_GET['carian'] ?? '');
 $filterStatus = trim($_GET['status_filter'] ?? '');
 
-$sqlAll = "SELECT id_peniaga, username, nama, no_kp, no_tel, email, alamat, google_picture, google_id, 
+$sqlAll = "SELECT id_peniaga, username, nama, no_kp, no_tel, email, alamat, 
                   mohon_padam, tarikh_mohon_padam, sebab_padam, status_akaun, tarikh_dicipta
            FROM peniaga WHERE 1=1";
 $params = [];
@@ -161,7 +161,6 @@ $stmtAll->close();
 // Statistik keseluruhan peniaga
 $statTotal = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga")->fetch_assoc()['c'] ?? 0);
 $statPendingDel = count($deletionRequests);
-$statGoogle = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE google_id IS NOT NULL OR google_picture IS NOT NULL")->fetch_assoc()['c'] ?? 0);
 $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (status_akaun = 'Aktif' OR status_akaun IS NULL) AND (mohon_padam = 0 OR mohon_padam IS NULL)")->fetch_assoc()['c'] ?? 0);
 ?>
 
@@ -286,20 +285,6 @@ $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (statu
         justify-content: center;
         flex-shrink: 0;
     }
-
-    .badge-google {
-        font-size: 11px;
-        background: #f1f5f9;
-        color: #475569;
-        border: 1px solid #cbd5e1;
-        padding: 2px 7px;
-        border-radius: 4px;
-        font-weight: 600;
-    }
-
-    .badge-google i {
-        color: #ea4335;
-    }
 </style>
 
 <div class="urus-peniaga-wrap">
@@ -348,16 +333,6 @@ $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (statu
             <div class="stat-card-info">
                 <h4 style="<?= $statPendingDel > 0 ? 'color: #dc2626;' : '' ?>"><?= number_format($statPendingDel) ?></h4>
                 <span>Permohonan Padam Akaun</span>
-            </div>
-        </div>
-
-        <div class="stat-card-custom">
-            <div class="stat-card-icon" style="background: #e0f2fe; color: #0284c7;">
-                <i class="bi bi-google"></i>
-            </div>
-            <div class="stat-card-info">
-                <h4><?= number_format($statGoogle) ?></h4>
-                <span>Peniaga Akaun Google</span>
             </div>
         </div>
 
@@ -420,18 +395,10 @@ $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (statu
                                 <td class="text-center fw-bold"><?= $idx + 1 ?></td>
                                 <td>
                                     <div class="d-flex align-items-center gap-2">
-                                        <?php if (!empty($dRow['google_picture'])): ?>
-                                            <img src="<?= htmlspecialchars($dRow['google_picture']) ?>" alt="Avatar" class="user-avatar-circle" referrerpolicy="no-referrer" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
-                                            <div class="user-avatar-placeholder" style="display:none;"><?= strtoupper(substr($dRow['nama'], 0, 1)) ?></div>
-                                        <?php else: ?>
-                                            <div class="user-avatar-placeholder"><?= strtoupper(substr($dRow['nama'], 0, 1)) ?></div>
-                                        <?php endif; ?>
+                                        <div class="user-avatar-placeholder"><?= strtoupper(substr($dRow['nama'], 0, 1)) ?></div>
                                         <div>
                                             <div class="fw-bold text-dark"><?= htmlspecialchars($dRow['nama']) ?></div>
                                             <small class="text-muted">Username: <?= htmlspecialchars($dRow['username']) ?></small>
-                                            <?php if (!empty($dRow['google_id']) || !empty($dRow['google_picture'])): ?>
-                                                <div class="mt-1"><span class="badge-google"><i class="bi bi-google me-1"></i> Google</span></div>
-                                            <?php endif; ?>
                                         </div>
                                     </div>
                                 </td>
@@ -525,18 +492,10 @@ $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (statu
                                 <td class="text-center text-muted fw-bold"><?= $i + 1 ?></td>
                                 <td>
                                     <div class="d-flex align-items-center gap-2">
-                                        <?php if (!empty($p['google_picture'])): ?>
-                                            <img src="<?= htmlspecialchars($p['google_picture']) ?>" alt="Avatar" class="user-avatar-circle" referrerpolicy="no-referrer" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
-                                            <div class="user-avatar-placeholder" style="display:none;"><?= strtoupper(substr($p['nama'], 0, 1)) ?></div>
-                                        <?php else: ?>
-                                            <div class="user-avatar-placeholder"><?= strtoupper(substr($p['nama'], 0, 1)) ?></div>
-                                        <?php endif; ?>
+                                        <div class="user-avatar-placeholder"><?= strtoupper(substr($p['nama'], 0, 1)) ?></div>
                                         <div>
                                             <div class="fw-bold text-dark"><?= htmlspecialchars($p['nama']) ?></div>
                                             <small class="text-muted">Username: <?= htmlspecialchars($p['username']) ?></small>
-                                            <?php if (!empty($p['google_id']) || !empty($p['google_picture'])): ?>
-                                                <div class="mt-1"><span class="badge-google"><i class="bi bi-google me-1"></i> Google</span></div>
-                                            <?php endif; ?>
                                         </div>
                                     </div>
                                 </td>

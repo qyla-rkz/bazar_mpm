@@ -5,7 +5,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-$isLoggedIn = isset($_SESSION['google_email']) || isset($_SESSION['user_id']);
+$isLoggedIn = isset($_SESSION['peniaga_id']) || isset($_SESSION['user_id']);
 $userPeranan = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
 if ($userPeranan === 'Super Admin') {
     $loginText = "Dashboard";

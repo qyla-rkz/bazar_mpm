@@ -33,13 +33,7 @@ $smtp_user = $_ENV['SMTP_USER'] ?? (getenv('SMTP_USER') ?: 'smartbazar.mpmuar@gm
 $smtp_pass = $_ENV['SMTP_PASS'] ?? (getenv('SMTP_PASS') ?: '');
 $smtp_port = $_ENV['SMTP_PORT'] ?? (getenv('SMTP_PORT') ?: 465);
 
-$app_url = !empty($_ENV['APP_URL']) ? $_ENV['APP_URL'] : getenv('APP_URL');
-if (empty($app_url)) {
-    $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
-    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-    $app_url = $protocol . $host . '/bazar_mpm';
-}
-$app_url = rtrim($app_url, '/');
+$app_url = getAppUrl();
 
 $input = trim($_POST['email'] ?? ($_POST['identifier'] ?? ''));
 

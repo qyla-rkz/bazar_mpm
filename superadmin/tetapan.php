@@ -228,21 +228,27 @@ requireStaffRole(['Super Admin']);
         <p>Konfigurasi status penyelenggaraan dan parameter persekitaran SMART BAZAR@MUAR.</p>
     </div>
 
-    <!-- 1. TETAPAN AM SISTEM -->
-    <div class="settings-card">
+    <!-- 1. GABUNGAN TETAPAN AM SISTEM & KAWALAN TARIKH / MASA TUTUP PERMOHONAN -->
+    <div class="settings-card" style="border-top: 4px solid #00897b;">
         <div class="card-header-styled">
-            <h3>
-                <span class="card-header-icon">
-                    <i class="bi bi-sliders2"></i>
-                </span>
-                Tetapan Am Sistem
-            </h3>
-            <span class="badge-env" style="background: #eef2f6; color: #475569;">
+            <div>
+                <h3 style="color: #00695c;">
+                    <span class="card-header-icon" style="background: rgba(0, 137, 123, 0.12); color: #00897b;">
+                        <i class="bi bi-sliders2"></i>
+                    </span>
+                    Tetapan Am Sistem &amp; Kawalan Tarikh Tutup Permohonan
+                </h3>
+                <small class="text-muted" style="font-size: 12.5px; margin-top: 3px; display: block;">
+                    Kawal mod penyelenggaraan sistem serta status buka/tutup dan tempoh permohonan &amp; kemas kini peniaga secara bersepadu.
+                </small>
+            </div>
+            <span class="badge-env" style="background: #e6f4f2; color: #00897b;">
                 <i class="bi bi-database me-1"></i> Pangkalan Data
             </span>
         </div>
 
-        <form id="generalSettingsForm">
+        <form id="combinedSettingsForm">
+            <!-- Bahagian A: Mod Penyelenggaraan -->
             <div class="form-group-item">
                 <label for="maintenance_mode">Mod Penyelenggaraan (Maintenance Mode)</label>
                 <select id="maintenance_mode" name="maintenance_mode" class="form-control-custom" style="font-weight: 600;">
@@ -250,51 +256,33 @@ requireStaffRole(['Super Admin']);
                     <option value="1">🔴 Aktif (On) — Tutup sistem untuk Peniaga &amp; Admin (HANYA Super Admin dibenarkan)</option>
                 </select>
                 <small class="help-desc">
-                    <i class="bi bi-info-circle me-1"></i> Apabila mod ini <strong>Aktif</strong>, peniaga dan admin biasa akan diarahkan ke paparan <em>Mod Penyelenggaraan</em> dan sesi aktif mereka akan disekat. Hanya akaun <strong>Super Admin</strong> dibenarkan mengakses sistem untuk tujuan konfigurasi dan pengemaskinian.
+                    <i class="bi bi-info-circle me-1"></i> Apabila mod ini <strong>Aktif</strong>, peniaga dan admin biasa akan diarahkan ke paparan <em>Mod Penyelenggaraan</em> dan sesi aktif mereka akan disekat. Hanya akaun <strong>Super Admin</strong> dibenarkan mengakses sistem.
                 </small>
             </div>
 
-            <div class="d-flex justify-content-end mt-3">
-                <button type="submit" class="btn-teal-save" id="saveGeneralBtn">
-                    <i class="bi bi-check2-circle"></i> Simpan Tetapan Am
-                </button>
-            </div>
-        </form>
-    </div>
+            <hr style="border-color: #e2e8f0; margin: 22px 0;">
 
-    <!-- 2. KAWALAN TARIKH & MASA TUTUP PERMOHONAN / KEMAS KINI -->
-    <div class="settings-card" style="border-top: 4px solid #00897b;">
-        <div class="card-header-styled">
-            <div>
-                <h3 style="color: #00695c;">
-                    <span class="card-header-icon" style="background: rgba(0, 137, 123, 0.12); color: #00897b;">
-                        <i class="bi bi-calendar-event"></i>
+            <!-- Bahagian B: Kawalan Tarikh & Masa Tutup Permohonan / Kemas Kini -->
+            <div class="mb-3">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
+                    <h4 class="m-0 fw-bold" style="font-size: 15px; color: #00695c; display: flex; align-items: center; gap: 8px;">
+                        <i class="bi bi-calendar-event"></i> Kawalan Tarikh &amp; Masa Tutup Kemas Kini Maklumat
+                    </h4>
+                    <span class="badge-env" style="background: #e6f4f2; color: #00897b;">
+                        <i class="bi bi-clock-history me-1"></i> Buka / Kemas Kini
                     </span>
-                    Kawalan Tarikh &amp; Masa Tutup Kemas Kini Maklumat
-                </h3>
-                <small class="text-muted" style="font-size: 12.5px; margin-top: 3px; display: block;">
-                    Kawal tarikh dan masa tutup permohonan. Tarikh ini dipaparkan secara langsung pada notis permohonan peniaga: <em>"sehingga tarikh tutup pada [tarikh] [masa]"</em> dan sistem akan mengunci kemas kini secara automatik selepas tempoh ini berakhir.
+                </div>
+                <small class="text-muted" style="font-size: 12.5px; display: block;">
+                    Tarikh ini dipaparkan secara langsung pada notis permohonan peniaga. Sistem akan membuka dan mengunci permohonan serta kemas kini secara automatik mengikut tarikh &amp; masa yang ditetapkan.
                 </small>
             </div>
-            <span class="badge-env" style="background: #e6f4f2; color: #00897b;">
-                <i class="bi bi-clock-history me-1"></i> Buka / Kemas Kini
-            </span>
-        </div>
 
-        <form id="tarikhSettingsForm">
             <div class="row g-3">
-                <div class="col-md-3 col-sm-6">
+                <div class="col-md-4 col-sm-6">
                     <label class="form-label fw-bold" style="font-size: 13.5px; color: #374151;">Tahun Permohonan</label>
                     <input type="number" id="tarikh_tahun" name="tahun" class="form-control-custom" min="2020" max="2050" required>
                 </div>
-                <div class="col-md-5 col-sm-6">
-                    <label class="form-label fw-bold" style="font-size: 13.5px; color: #374151;">Status Permohonan</label>
-                    <select id="tarikh_status" name="status" class="form-control-custom" style="font-weight: 600;">
-                        <option value="Aktif">🟢 Aktif (Dibuka untuk Permohonan &amp; Kemas Kini)</option>
-                        <option value="Tidak Aktif">🔴 Ditutup / Tidak Aktif</option>
-                    </select>
-                </div>
-                <div class="col-md-4 col-sm-12">
+                <div class="col-md-8 col-sm-6">
                     <label class="form-label fw-bold" style="font-size: 13.5px; color: #374151;">Catatan Hebahan</label>
                     <input type="text" id="tarikh_catatan" name="catatan" class="form-control-custom" placeholder="Contoh: Permohonan Bazar Ramadan 2026">
                 </div>
@@ -317,12 +305,12 @@ requireStaffRole(['Super Admin']);
                 </div>
             </div>
 
-            <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top flex-wrap gap-2">
+            <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top flex-wrap gap-2">
                 <span class="text-muted small">
                     <i class="bi bi-info-circle me-1 text-primary"></i> Perubahan tarikh tutup ini juga boleh dikawal di menu <a href="dashboard.php?page=petak" class="text-decoration-none fw-semibold">Pengurusan Petak</a>.
                 </span>
-                <button type="submit" class="btn-teal-save" id="saveTarikhBtn" style="background: #00897b;">
-                    <i class="bi bi-calendar-check-fill"></i> Simpan Tarikh &amp; Masa Tutup
+                <button type="submit" class="btn-teal-save" id="saveCombinedBtn" style="background: #00897b;">
+                    <i class="bi bi-check2-circle"></i> Simpan Tetapan Sistem
                 </button>
             </div>
         </form>
@@ -412,59 +400,22 @@ async function reloadEnv() {
     showNotification('Kandungan fail .env telah dimuat semula dari pelayan.');
 }
 
-// Simpan Tetapan Am (Mod Penyelenggaraan)
-document.getElementById('generalSettingsForm').addEventListener('submit', async function(e) {
+// Simpan Gabungan Tetapan Am + Kawalan Tarikh & Masa Tutup Permohonan
+document.getElementById('combinedSettingsForm').addEventListener('submit', async function(e) {
     e.preventDefault();
-    const btn = document.getElementById('saveGeneralBtn');
+    const btn = document.getElementById('saveCombinedBtn');
     const originalText = btn.innerHTML;
     btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Menyimpan...';
     btn.disabled = true;
 
     const payload = {
-        action: 'save_general',
-        maintenance_mode: document.getElementById('maintenance_mode').value
-    };
-
-    try {
-        const res = await fetch('../api/superadmin/settings.php', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-Token': <?= json_encode(getCsrfToken()) ?>
-            },
-            body: JSON.stringify(payload)
-        });
-        const data = await res.json();
-
-        if (data.status === 'success') {
-            showNotification(data.message, 'success');
-        } else {
-            showNotification(data.message || 'Ralat menyimpan tetapan.', 'error');
-        }
-    } catch (err) {
-        showNotification('Ralat sambungan pelayan.', 'error');
-    } finally {
-        btn.innerHTML = originalText;
-        btn.disabled = false;
-    }
-});
-
-// Simpan Tetapan Tarikh & Masa Tutup Kemas Kini
-document.getElementById('tarikhSettingsForm').addEventListener('submit', async function(e) {
-    e.preventDefault();
-    const btn = document.getElementById('saveTarikhBtn');
-    const originalText = btn.innerHTML;
-    btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Menyimpan Tarikh...';
-    btn.disabled = true;
-
-    const payload = {
-        action: 'save_tarikh_permohonan',
+        action: 'save_combined',
+        maintenance_mode: document.getElementById('maintenance_mode').value,
         tahun: document.getElementById('tarikh_tahun').value,
         tarikh_mula: document.getElementById('tarikh_mula').value,
         masa_mula: document.getElementById('masa_mula').value,
         tarikh_tutup: document.getElementById('tarikh_tutup').value,
         masa_tutup: document.getElementById('masa_tutup').value,
-        status: document.getElementById('tarikh_status').value,
         catatan: document.getElementById('tarikh_catatan').value
     };
 
@@ -482,7 +433,7 @@ document.getElementById('tarikhSettingsForm').addEventListener('submit', async f
         if (data.status === 'success') {
             showNotification(data.message, 'success');
         } else {
-            showNotification(data.message || 'Ralat menyimpan tarikh.', 'error');
+            showNotification(data.message || 'Ralat menyimpan tetapan sistem.', 'error');
         }
     } catch (err) {
         showNotification('Ralat sambungan pelayan.', 'error');

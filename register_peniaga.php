@@ -26,7 +26,7 @@ if (isset($_SESSION['user_peranan'])) {
     }
 }
 
-if (isset($_SESSION['google_email']) || isset($_SESSION['user_id']) || isset($_SESSION['peniaga_id'])) {
+if (isset($_SESSION['user_id']) || isset($_SESSION['peniaga_id'])) {
     header('Location: peniaga/dashboard.php');
     exit;
 }
@@ -38,20 +38,33 @@ $nama = '';
 $username = '';
 $email = '';
 $no_tel = '';
+$no_kp = '';
+$poskod = '';
+$senaraiPoskodMuar = getPoskodDaerahMuar();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $nama             = trim($_POST['nama'] ?? '');
     $username         = trim($_POST['username'] ?? '');
     $email            = trim($_POST['email'] ?? '');
     $no_tel           = trim($_POST['no_tel'] ?? '');
+    $raw_no_kp        = trim($_POST['no_kp'] ?? '');
+    $digits_no_kp     = preg_replace('/\D/', '', $raw_no_kp);
+    $no_kp            = formatNoKp($digits_no_kp);
+    $poskod           = trim($_POST['poskod'] ?? '');
     $password         = $_POST['password'] ?? '';
     $confirm_password = $_POST['confirm_password'] ?? '';
 
     // Validasi borang
-    if (empty($nama) || empty($username) || empty($email) || empty($no_tel) || empty($password)) {
+    if (empty($nama) || empty($username) || empty($email) || empty($no_tel) || empty($digits_no_kp) || empty($poskod) || empty($password)) {
         $error = 'Sila lengkapkan semua ruangan yang diperlukan.';
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $error = 'Format alamat e-mel tidak sah.';
+    } elseif (strlen($digits_no_kp) !== 12 || !preg_match('/^\d{6}-\d{2}-\d{4}$/', $no_kp)) {
+        $error = 'Format No. Kad Pengenalan tidak sah. Sila gunakan format XXXXXX-01-XXXX (12 digit nombor).';
+    } elseif (!isJohorIc($no_kp)) {
+        $error = 'Maaf, pendaftaran peniaga Bazar Ramadan MPM hanya terbuka kepada pemegang No. Kad Pengenalan kod negeri 01 (XXXXXX-01-XXXX) sahaja.';
+    } elseif (!isPoskodMuar($poskod)) {
+        $error = 'Maaf, pendaftaran peniaga Bazar Ramadan MPM hanya terbuka kepada pemohon berposkod Daerah Muar sahaja.';
     } elseif (strlen($username) < 4) {
         $error = 'Username mestilah sekurang-kurangnya 4 aksara.';
     } elseif (strlen($password) < 6) {
@@ -59,21 +72,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($password !== $confirm_password) {
         $error = 'Pengesahan kata laluan tidak sepadan.';
     } else {
-        // Semak keunikan username dan e-mel dalam jadual peniaga
+        // Semak keunikan username, e-mel dan No. Kad Pengenalan dalam jadual peniaga
         $checkStmt = $conn->prepare("
-            SELECT id_peniaga, username, email 
+            SELECT id_peniaga, username, email, no_kp 
             FROM peniaga 
-            WHERE username = ? OR email = ? 
+            WHERE username = ? OR email = ? OR (REPLACE(REPLACE(TRIM(COALESCE(no_kp, '')), '-', ''), ' ', '') = ? AND no_kp != '')
             LIMIT 1
         ");
-        $checkStmt->bind_param("ss", $username, $email);
+        $checkStmt->bind_param("sss", $username, $email, $digits_no_kp);
         $checkStmt->execute();
         $checkRes = $checkStmt->get_result();
 
         if ($checkRes && $checkRes->num_rows > 0) {
             $existing = $checkRes->fetch_assoc();
+            $existingCleanIc = preg_replace('/\D/', '', (string)($existing['no_kp'] ?? ''));
             if (strtolower($existing['username']) === strtolower($username)) {
                 $error = 'Username ini telah digunakan. Sila pilih username lain.';
+            } elseif (!empty($existingCleanIc) && $existingCleanIc === $digits_no_kp) {
+                $error = 'No. Kad Pengenalan ini telah didaftarkan. Sila log masuk menggunakan akaun sedia ada.';
             } else {
                 $error = 'Alamat e-mel ini telah didaftarkan. Sila log masuk atau gunakan e-mel lain.';
             }
@@ -84,12 +100,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Hash password
             $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
 
-            // Masukkan rekod peniaga baru (No. KP & Alamat dikemaskini kemudian di Profil)
+            // Masukkan rekod peniaga baru beserta No. KP (XXXXXX-01-XXXX) & Poskod Daerah Muar
             $insertStmt = $conn->prepare("
-                INSERT INTO peniaga (username, password, nama, no_tel, email)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO peniaga (username, password, nama, no_kp, no_tel, email, poskod)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
             ");
-            $insertStmt->bind_param("sssss", $username, $hashedPassword, $nama, $no_tel, $email);
+            $insertStmt->bind_param("sssssss", $username, $hashedPassword, $nama, $no_kp, $no_tel, $email, $poskod);
 
             if ($insertStmt->execute()) {
                 $newId = $insertStmt->insert_id;
@@ -104,12 +120,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['peniaga_id']       = $newId;
                 $_SESSION['peniaga_username'] = $username;
                 $_SESSION['peniaga_nama']     = $nama;
-                $_SESSION['peniaga_no_kp']    = '';
-                $_SESSION['user_no_kp']       = '';
+                $_SESSION['peniaga_no_kp']    = $no_kp;
+                $_SESSION['user_no_kp']       = $no_kp;
                 $_SESSION['peniaga_tel']      = $no_tel;
                 $_SESSION['peniaga_alamat']   = '';
-                $_SESSION['google_email']     = $email;
-                $_SESSION['google_name']      = $nama;
+                $_SESSION['peniaga_poskod']   = $poskod;
                 $_SESSION['user_nama']        = $nama;
                 $_SESSION['user_emel']        = $email;
                 $_SESSION['peranan']          = 'Peniaga';
@@ -501,33 +516,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             padding: 0 10px;
         }
 
-        .google-btn-primary {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 12px;
-            width: 100%;
-            padding: 0.75rem;
-            background: #ffffff;
-            border: 1.5px solid #cbd5e1;
-            border-radius: 10px;
-            font-size: 0.9rem;
-            font-weight: 600;
-            color: #1e293b;
-            text-decoration: none;
-            transition: all 0.2s ease;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.02);
-            box-sizing: border-box;
-        }
-
-        .google-btn-primary:hover {
-            background: #f8fafc;
-            border-color: #94a3b8;
-            color: #0f172a;
-            transform: translateY(-1px);
-            box-shadow: 0 4px 8px rgba(0,0,0,0.05);
-        }
-
         .alert-error {
             width: 100%;
             box-sizing: border-box;
@@ -601,37 +589,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <img src="assets/images/logo.png" alt="Logo MPM" onerror="this.src='logo.png'">
                 <div class="visual-brand-text">
                     <h3>MAJLIS PERBANDARAN MUAR</h3>
-                    <p>Sistem Permohonan Peniaga</p>
+                    <p>Sistem Permohonan Bazar Ramadan</p>
                 </div>
             </div>
 
             <div class="visual-overlay-content">
                 <div class="visual-badge">
-                    <i class="bi bi-person-plus-fill"></i> Pendaftaran Baharu Peniaga
+                    <i class="bi bi-patch-check-fill"></i> Portal Rasmi Peniaga
                 </div>
                 <h1 class="visual-title">
                     SMART BAZAR<span>@MUAR</span>
                 </h1>
                 <p class="visual-subtitle">
-                    Daftar akaun peniaga anda hari ini untuk memohon petak bazar ramadan secara dalam talian dengan pantas, telus dan mudah di bawah pentadbiran Majlis Perbandaran Muar.
+                    Sistem Permohonan &amp; Pendaftaran Peniaga Bazar Ramadan anjuran Majlis Perbandaran Muar.
                 </p>
 
                 <div class="visual-features-list">
                     <div class="visual-feature-item">
                         <i class="bi bi-lightning-charge-fill"></i>
-                        <span>Pendaftaran Pantas &amp; Percuma</span>
+                        <span>Permohonan Pantas Atas Talian</span>
+                    </div>
+                    <div class="visual-feature-item">
+                        <i class="bi bi-envelope-check-fill"></i>
+                        <span>Notifikasi E-mel Automatik</span>
                     </div>
                     <div class="visual-feature-item">
                         <i class="bi bi-shield-check"></i>
-                        <span>Sokongan Log Masuk Google</span>
-                    </div>
-                    <div class="visual-feature-item">
-                        <i class="bi bi-file-earmark-medical"></i>
-                        <span>Suntikan Anti-Tifoid &amp; Permit</span>
-                    </div>
-                    <div class="visual-feature-item">
-                        <i class="bi bi-calendar2-check-fill"></i>
-                        <span>Peluang Cabutan Undi Petak</span>
+                        <span>Log Masuk Akaun Selamat</span>
                     </div>
                 </div>
             </div>
@@ -671,11 +655,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <?php endif; ?>
 
                 <!-- Borang Pendaftaran Peniaga -->
-                <form method="POST" action="register_peniaga.php">
+                <form method="POST" action="register_peniaga.php" id="registerPeniagaForm">
                     <div class="auth-form-group">
                         <label class="auth-label" for="nama">Nama Penuh <span style="color:#ef4444;">*</span></label>
                         <div class="auth-input-wrap">
                             <input type="text" id="nama" name="nama" class="auth-input" placeholder="cth: Ahmad bin Abdullah" required value="<?= htmlspecialchars($nama) ?>">
+                        </div>
+                    </div>
+
+                    <div class="row" style="display:flex; gap:10px;">
+                        <div class="auth-form-group" style="flex:1;">
+                            <label class="auth-label" for="no_kp">No. Kad Pengenalan <span style="color:#ef4444;">*</span></label>
+                            <div class="auth-input-wrap">
+                                <input type="text" id="no_kp" name="no_kp" class="auth-input" placeholder="cth: 950101-01-5555" maxlength="14" minlength="14" pattern="[0-9]{6}-01-[0-9]{4}" inputmode="numeric" required value="<?= htmlspecialchars($no_kp) ?>" title="Format XXXXXX-01-XXXX (hanya kod negeri 01 / Johor)">
+                            </div>
+                            <small style="display:block; margin-top:4px; font-size:0.74rem; color:#64748b;">Format: <strong>XXXXXX-01-XXXX</strong> (Kod 01 sahaja)</small>
+                        </div>
+
+                        <div class="auth-form-group" style="flex:1;">
+                            <label class="auth-label" for="poskod">Poskod Daerah Muar <span style="color:#ef4444;">*</span></label>
+                            <div class="auth-input-wrap">
+                                <select id="poskod" name="poskod" class="auth-input" required style="cursor:pointer;">
+                                    <option value="">-- Pilih Poskod Muar --</option>
+                                    <?php foreach ($senaraiPoskodMuar as $kod => $labelKod): ?>
+                                        <option value="<?= htmlspecialchars($kod) ?>" <?= ($poskod === (string)$kod) ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($labelKod) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <small style="display:block; margin-top:4px; font-size:0.74rem; color:#64748b;">Hanya poskod Daerah Muar dibenarkan</small>
                         </div>
                     </div>
 
@@ -729,16 +738,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     </button>
                 </form>
 
-                <div class="divider-text">
-                    <span>ATAU DAFTAR DENGAN GOOGLE</span>
-                </div>
-
-                <!-- Google OAuth Button -->
-                <a href="api/google_login.php" class="google-btn-primary">
-                    <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="22" height="22" alt="Google">
-                    <span>Daftar / Log Masuk Google</span>
-                </a>
-
                 <div class="footer-links">
                     <p>Sudah mempunyai akaun peniaga? <a href="login_peniaga.php">Log Masuk di sini</a></p>
                     <p style="margin-top:0.6rem;"><a href="index.php"><i class="bi bi-arrow-left"></i> Kembali ke Halaman Utama</a></p>
@@ -760,6 +759,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 icon.classList.remove('bi-eye-slash');
                 icon.classList.add('bi-eye');
             }
+        }
+
+        // Auto-format No. Kad Pengenalan ke XXXXXX-XX-XXXX & semak kod 01
+        const regNoKp = document.getElementById('no_kp');
+        if (regNoKp) {
+            const formatIcValue = (val) => {
+                const digits = String(val || '').replace(/\D/g, '').slice(0, 12);
+                if (digits.length > 8) {
+                    return digits.slice(0, 6) + '-' + digits.slice(6, 8) + '-' + digits.slice(8);
+                }
+                if (digits.length > 6) {
+                    return digits.slice(0, 6) + '-' + digits.slice(6);
+                }
+                return digits;
+            };
+            regNoKp.value = formatIcValue(regNoKp.value);
+            regNoKp.addEventListener('input', function() {
+                this.value = formatIcValue(this.value);
+            });
+            regNoKp.addEventListener('paste', function(e) {
+                e.preventDefault();
+                const text = (e.clipboardData || window.clipboardData).getData('text');
+                this.value = formatIcValue(text);
+            });
+        }
+
+        const regForm = document.getElementById('registerPeniagaForm');
+        if (regForm && regNoKp) {
+            regForm.addEventListener('submit', function(e) {
+                const icVal = regNoKp.value.trim();
+                if (!/^\d{6}-01-\d{4}$/.test(icVal)) {
+                    e.preventDefault();
+                    alert('Pendaftaran hanya dibenarkan untuk pemegang No. Kad Pengenalan kod negeri 01 mengikut format XXXXXX-01-XXXX sahaja.');
+                    regNoKp.focus();
+                    return false;
+                }
+            });
         }
     </script>
 </body>

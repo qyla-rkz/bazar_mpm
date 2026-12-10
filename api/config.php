@@ -46,6 +46,53 @@ if (!function_exists('isAppDebug')) {
     }
 }
 
+if (!function_exists('getAppBasePath')) {
+    /**
+     * Kesan laluan asas aplikasi secara automatik ('' jika di root DocumentRoot, atau '/bazar_mpm' jika dalam subfolder).
+     */
+    function getAppBasePath(): string {
+        $docRoot = !empty($_SERVER['DOCUMENT_ROOT']) ? realpath($_SERVER['DOCUMENT_ROOT']) : false;
+        $appRoot = realpath(dirname(__DIR__));
+        if ($docRoot !== false && $appRoot !== false) {
+            $docNorm = rtrim(str_replace('\\', '/', $docRoot), '/');
+            $appNorm = rtrim(str_replace('\\', '/', $appRoot), '/');
+            if (strcasecmp($docNorm, $appNorm) === 0) {
+                return '';
+            }
+            if (stripos($appNorm, $docNorm . '/') === 0) {
+                return '/' . trim(substr($appNorm, strlen($docNorm)), '/');
+            }
+        }
+        $envUrl = trim((string)($_ENV['APP_URL'] ?? (getenv('APP_URL') ?: '')));
+        if ($envUrl !== '') {
+            $path = parse_url($envUrl, PHP_URL_PATH);
+            if (is_string($path) && $path !== '' && $path !== '/') {
+                return '/' . trim($path, '/');
+            }
+            return '';
+        }
+        return '';
+    }
+}
+
+if (!function_exists('getAppUrl')) {
+    /**
+     * Dapatkan URL penuh aplikasi daripada .env (APP_URL) atau kesan automatik daripada host & laluan asas.
+     */
+    function getAppUrl(): string {
+        $envUrl = trim((string)($_ENV['APP_URL'] ?? (getenv('APP_URL') ?: '')));
+        if ($envUrl !== '') {
+            return rtrim($envUrl, '/');
+        }
+        $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || ((string)($_SERVER['SERVER_PORT'] ?? '') === '443')
+            || (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
+        $protocol = $isHttps ? 'https://' : 'http://';
+        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+        return rtrim($protocol . $host . getAppBasePath(), '/');
+    }
+}
+
 if (!function_exists('safeErrorMessage')) {
     /**
      * Log ralat teknikal ke server log dan pulangkan mesej selamat kepada pengguna.
@@ -118,7 +165,7 @@ if ($conn->connect_error) {
 }
 $conn->set_charset("utf8mb4");
 
-// Pastikan lajur no_kp, google_picture, google_id wujud dalam jadual peniaga dan permohonan_bazar
+// Pastikan lajur no_kp wujud dalam jadual peniaga dan permohonan_bazar
 try {
     $chkCol = $conn->query("SHOW COLUMNS FROM peniaga LIKE 'no_kp'");
     if ($chkCol && $chkCol->num_rows === 0) {
@@ -127,23 +174,16 @@ try {
 } catch (Throwable $e) {}
 
 try {
-    $chkColPic = $conn->query("SHOW COLUMNS FROM peniaga LIKE 'google_picture'");
-    if ($chkColPic && $chkColPic->num_rows === 0) {
-        $conn->query("ALTER TABLE peniaga ADD COLUMN google_picture VARCHAR(500) NULL AFTER email");
-    }
-} catch (Throwable $e) {}
-
-try {
-    $chkColGid = $conn->query("SHOW COLUMNS FROM peniaga LIKE 'google_id'");
-    if ($chkColGid && $chkColGid->num_rows === 0) {
-        $conn->query("ALTER TABLE peniaga ADD COLUMN google_id VARCHAR(100) NULL AFTER google_picture");
-    }
-} catch (Throwable $e) {}
-
-try {
     $chkColAlamat = $conn->query("SHOW COLUMNS FROM peniaga LIKE 'alamat'");
     if ($chkColAlamat && $chkColAlamat->num_rows === 0) {
         $conn->query("ALTER TABLE peniaga ADD COLUMN alamat TEXT NULL AFTER email");
+    }
+} catch (Throwable $e) {}
+
+try {
+    $chkColPoskod = $conn->query("SHOW COLUMNS FROM peniaga LIKE 'poskod'");
+    if ($chkColPoskod && $chkColPoskod->num_rows === 0) {
+        $conn->query("ALTER TABLE peniaga ADD COLUMN poskod VARCHAR(10) NULL AFTER alamat");
     }
 } catch (Throwable $e) {}
 
@@ -361,6 +401,9 @@ function getTetapanPermohonanBazar($tahun = null) {
 function isTarikhTutupPermohonan($tahun = null) {
     $t = getTetapanPermohonanBazar($tahun);
     if (!$t) return false;
+    if (($t['status'] ?? 'Aktif') !== 'Aktif') {
+        return true;
+    }
     $tutupStr = ($t['tarikh_tutup'] ?? date('Y-m-d')) . ' ' . ($t['masa_tutup'] ?? '23:59:59');
     try {
         $dtTutup = new DateTime($tutupStr);
@@ -375,6 +418,38 @@ try {
     $chkColGambarStaf = $conn->query("SHOW COLUMNS FROM pengguna LIKE 'gambar'");
     if ($chkColGambarStaf && $chkColGambarStaf->num_rows === 0) {
         $conn->query("ALTER TABLE pengguna ADD COLUMN gambar VARCHAR(255) NULL AFTER kata_laluan");
+    }
+} catch (Throwable $e) {}
+
+// Pastikan peranan pengguna menyokong 'Staf', 'Ketua Jabatan', 'Super Admin'
+try {
+    $chkPeranan = $conn->query("SHOW COLUMNS FROM pengguna LIKE 'peranan'");
+    if ($chkPeranan && $pCol = $chkPeranan->fetch_assoc()) {
+        $colType = (string)($pCol['Type'] ?? '');
+        if (strpos($colType, "'Ketua Jabatan'") === false || strpos($colType, "'Staf'") === false || strpos($colType, "'Admin'") !== false) {
+            $conn->query("ALTER TABLE pengguna MODIFY COLUMN peranan ENUM('Admin','Staf','Ketua Jabatan','Super Admin') NOT NULL DEFAULT 'Staf'");
+            $conn->query("UPDATE pengguna SET peranan = 'Staf' WHERE peranan = 'Admin'");
+            $conn->query("ALTER TABLE pengguna MODIFY COLUMN peranan ENUM('Staf','Ketua Jabatan','Super Admin') NOT NULL DEFAULT 'Staf'");
+        }
+    }
+} catch (Throwable $e) {}
+
+// Pastikan status 'Disemak' dan lajur kelulusan Ketua Jabatan wujud dalam permohonan_bazar
+try {
+    $chkStatusCol = $conn->query("SHOW COLUMNS FROM permohonan_bazar LIKE 'status'");
+    if ($chkStatusCol && $sCol = $chkStatusCol->fetch_assoc()) {
+        $sType = (string)($sCol['Type'] ?? '');
+        if (strpos($sType, "'Disemak'") === false) {
+            $conn->query("ALTER TABLE permohonan_bazar MODIFY COLUMN status ENUM('Menunggu Semakan','Disemak','Perlu Kemaskini','Kemaskini','Diluluskan','Ditolak') NOT NULL DEFAULT 'Menunggu Semakan'");
+        }
+    }
+    $chkDiluluskan = $conn->query("SHOW COLUMNS FROM permohonan_bazar LIKE 'diluluskan_oleh'");
+    if ($chkDiluluskan && $chkDiluluskan->num_rows === 0) {
+        $conn->query("ALTER TABLE permohonan_bazar ADD COLUMN diluluskan_oleh VARCHAR(100) NULL AFTER disemak_oleh");
+    }
+    $chkTarikhLulus = $conn->query("SHOW COLUMNS FROM permohonan_bazar LIKE 'tarikh_diluluskan'");
+    if ($chkTarikhLulus && $chkTarikhLulus->num_rows === 0) {
+        $conn->query("ALTER TABLE permohonan_bazar ADD COLUMN tarikh_diluluskan DATETIME NULL AFTER diluluskan_oleh");
     }
 } catch (Throwable $e) {}
 
@@ -423,6 +498,11 @@ try {
 // Inisialisasi jadual keselamatan (login_attempts & audit_log)
 initSecurityTables($conn);
 
+// Pastikan ejaan pilihan petak berbakar diseragamkan kepada 'Berbakar (1 Petak)'
+try {
+    $conn->query("UPDATE permohonan_bazar SET pilihan_petak = 'Berbakar (1 Petak)' WHERE pilihan_petak IN ('Berbakar', 'Petak Berbakar')");
+} catch (Throwable $e) {}
+
 // Pastikan sebarang ejaan Ramadhan ditukar kepada Ramadan
 try {
     $conn->query("UPDATE maklumat SET tajuk = REPLACE(tajuk, 'Ramadhan', 'Ramadan'), keterangan = REPLACE(keterangan, 'Ramadhan', 'Ramadan') WHERE tajuk LIKE '%Ramadhan%' OR keterangan LIKE '%Ramadhan%'");
@@ -440,11 +520,83 @@ try {
     error_log("Database connection error: " . $e->getMessage());
 }
 
+if (!function_exists('normalizePetakTypeKey')) {
+    function normalizePetakTypeKey($pilihanPetak): string {
+        $val = strtolower(trim((string)$pilihanPetak));
+        if (strpos($val, 'berbakar') !== false) {
+            return 'berbakar';
+        }
+        if (strpos($val, '2') !== false) {
+            return '2petak';
+        }
+        return '1petak';
+    }
+}
+
+if (!function_exists('getPetakTypeLabel')) {
+    function getPetakTypeLabel(string $typeKey): string {
+        switch ($typeKey) {
+            case '2petak':
+                return '2 Petak';
+            case 'berbakar':
+                return 'Berbakar (1 Petak)';
+            default:
+                return '1 Petak';
+        }
+    }
+}
+
+if (!function_exists('isApplicationPeriodClosed')) {
+    /**
+     * Semak sama ada tempoh permohonan bagi tahun tertentu telah ditutup
+     * berdasarkan jadual tetapan_permohonan.
+     */
+    function isApplicationPeriodClosed($conn, $tahun): bool {
+        $thn = trim((string)$tahun);
+        if ($thn === '' || !($conn instanceof mysqli)) {
+            return false;
+        }
+        $stmt = $conn->prepare("
+            SELECT tarikh_tutup, masa_tutup, status
+            FROM tetapan_permohonan
+            WHERE tahun = ?
+            ORDER BY id DESC
+            LIMIT 1
+        ");
+        if (!$stmt) {
+            return false;
+        }
+        $stmt->bind_param("s", $thn);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$row) {
+            return false;
+        }
+        if (($row['status'] ?? '') === 'Tidak Aktif') {
+            return true;
+        }
+        $tarikhTutup = trim((string)($row['tarikh_tutup'] ?? ''));
+        $masaTutup = trim((string)($row['masa_tutup'] ?? '23:59:59'));
+        if ($tarikhTutup === '') {
+            return false;
+        }
+        $tutupTs = strtotime($tarikhTutup . ' ' . ($masaTutup !== '' ? $masaTutup : '23:59:59'));
+        if ($tutupTs === false) {
+            return false;
+        }
+        return time() > $tutupTs;
+    }
+}
+
 if (!function_exists('getQuotaEligibilityData')) {
     /**
-     * Kira kelayakan tapak bagi setiap permohonan mengikut kuota petak setiap lokasi & tahun
-     * berdasarkan susunan masa penghantaran (siapa hantar dahulu: created_at ASC, id ASC),
-     * termasuk sokongan penandaan Tidak Hadir & penarikan nama daripada Senarai Simpanan (Gantian).
+     * Kira kelayakan tapak bagi setiap permohonan mengikut pecahan kuota jenis petak
+     * (1 Petak, 2 Petak, Berbakar (1 Petak)) setiap lokasi & tahun berdasarkan susunan
+     * masa penghantaran (created_at ASC, id ASC).
+     * Had senarai simpanan bagi setiap jenis petak ialah 10% (dibundar ke bawah / floor)
+     * daripada jumlah kuota jenis petak tersebut di lokasi berkenaan.
      */
     function getQuotaEligibilityData($conn, $tahun = '') {
         $result = [
@@ -475,7 +627,14 @@ if (!function_exists('getQuotaEligibilityData')) {
         $yearlyQuotas = [];
         $ptStmt = null;
         if ($tahun !== '' && $tahun !== null) {
-            $ptStmt = $conn->prepare("SELECT lokasi_id, tahun, jumlah_petak FROM petak_tahunan WHERE tahun = ?");
+            $ptStmt = $conn->prepare("
+                SELECT lokasi_id, tahun, jumlah_petak,
+                       COALESCE(kuota_1petak, 0) AS kuota_1petak,
+                       COALESCE(kuota_2petak, 0) AS kuota_2petak,
+                       COALESCE(kuota_berbakar, 0) AS kuota_berbakar
+                FROM petak_tahunan
+                WHERE tahun = ?
+            ");
             if ($ptStmt) {
                 $tStr = (string)$tahun;
                 $ptStmt->bind_param("s", $tStr);
@@ -485,34 +644,115 @@ if (!function_exists('getQuotaEligibilityData')) {
                 $ptRes = false;
             }
         } else {
-            $ptRes = $conn->query("SELECT lokasi_id, tahun, jumlah_petak FROM petak_tahunan");
+            $ptRes = $conn->query("
+                SELECT lokasi_id, tahun, jumlah_petak,
+                       COALESCE(kuota_1petak, 0) AS kuota_1petak,
+                       COALESCE(kuota_2petak, 0) AS kuota_2petak,
+                       COALESCE(kuota_berbakar, 0) AS kuota_berbakar
+                FROM petak_tahunan
+            ");
         }
         if ($ptRes) {
             while ($pt = $ptRes->fetch_assoc()) {
                 $key = (string)$pt['tahun'] . '|' . (int)$pt['lokasi_id'];
-                $yearlyQuotas[$key] = max(0, (int)$pt['jumlah_petak']);
+                $k1 = max(0, (int)($pt['kuota_1petak'] ?? 0));
+                $k2 = max(0, (int)($pt['kuota_2petak'] ?? 0));
+                $kb = max(0, (int)($pt['kuota_berbakar'] ?? 0));
+                $jp = max(0, (int)($pt['jumlah_petak'] ?? 0));
+                if ($jp <= 0 && ($k1 > 0 || $k2 > 0 || $kb > 0)) {
+                    $jp = $k1 + ($k2 * 2) + $kb;
+                }
+                $yearlyQuotas[$key] = [
+                    'jumlah_petak' => $jp,
+                    'kuota_1petak' => $k1,
+                    'kuota_2petak' => $k2,
+                    'kuota_berbakar' => $kb,
+                    'has_type_quotas' => ($k1 > 0 || $k2 > 0 || $kb > 0)
+                ];
             }
         }
         if ($ptStmt) {
             $ptStmt->close();
         }
 
-        $getQuota = function($thn, $lid) use ($yearlyQuotas, $baseQuotas) {
+        $getQuotaConfig = function($thn, $lid) use ($yearlyQuotas, $baseQuotas) {
             $key = (string)$thn . '|' . (int)$lid;
-            if (isset($yearlyQuotas[$key]) && $yearlyQuotas[$key] > 0) {
-                return $yearlyQuotas[$key];
+            if (isset($yearlyQuotas[$key])) {
+                $cfg = $yearlyQuotas[$key];
+                if ($cfg['jumlah_petak'] > 0 || $cfg['has_type_quotas']) {
+                    return $cfg;
+                }
             }
-            return $baseQuotas[(int)$lid]['bil_petak_mpm'] ?? 0;
+            $fallbackTotal = $baseQuotas[(int)$lid]['bil_petak_mpm'] ?? 0;
+            return [
+                'jumlah_petak' => $fallbackTotal,
+                'kuota_1petak' => 0,
+                'kuota_2petak' => 0,
+                'kuota_berbakar' => 0,
+                'has_type_quotas' => false
+            ];
+        };
+
+        $buildInitByType = function(array $qCfg) {
+            $k1 = (int)$qCfg['kuota_1petak'];
+            $k2 = (int)$qCfg['kuota_2petak'];
+            $kb = (int)$qCfg['kuota_berbakar'];
+            $s1 = (int)floor($k1 * 0.10);
+            $s2 = (int)floor($k2 * 0.10);
+            $sb = (int)floor($kb * 0.10);
+            return [
+                '1petak' => [
+                    'label' => '1 Petak',
+                    'kuota' => $k1,
+                    'used' => 0,
+                    'simpanan_limit' => $s1,
+                    'simpanan_count' => 0,
+                    'overflow_count' => 0,
+                    'total_limit' => $k1 + $s1,
+                    'total_used' => 0,
+                    'is_full' => ($k1 + $s1) <= 0
+                ],
+                '2petak' => [
+                    'label' => '2 Petak',
+                    'kuota' => $k2,
+                    'used' => 0,
+                    'simpanan_limit' => $s2,
+                    'simpanan_count' => 0,
+                    'overflow_count' => 0,
+                    'total_limit' => $k2 + $s2,
+                    'total_used' => 0,
+                    'is_full' => ($k2 + $s2) <= 0
+                ],
+                'berbakar' => [
+                    'label' => 'Berbakar (1 Petak)',
+                    'kuota' => $kb,
+                    'used' => 0,
+                    'simpanan_limit' => $sb,
+                    'simpanan_count' => 0,
+                    'overflow_count' => 0,
+                    'total_limit' => $kb + $sb,
+                    'total_used' => 0,
+                    'is_full' => ($kb + $sb) <= 0
+                ]
+            ];
         };
 
         if ($tahun !== '' && $tahun !== null) {
             foreach ($baseQuotas as $lid => $info) {
-                $q = $getQuota($tahun, $lid);
+                $qCfg = $getQuotaConfig($tahun, $lid);
+                $q = (int)$qCfg['jumlah_petak'];
+                $byTypeInit = $buildInitByType($qCfg);
+                $simTotalLimit = $qCfg['has_type_quotas']
+                    ? ($byTypeInit['1petak']['simpanan_limit'] + $byTypeInit['2petak']['simpanan_limit'] + $byTypeInit['berbakar']['simpanan_limit'])
+                    : (int)floor($q * 0.10);
                 $result['location_quotas'][$lid] = $q;
                 $initSum = [
                     'lokasi_id' => $lid,
                     'nama_lokasi' => $info['nama_lokasi'],
                     'kuota' => $q,
+                    'has_type_quotas' => $qCfg['has_type_quotas'],
+                    'by_type' => $byTypeInit,
+                    'simpanan_limit_total' => $simTotalLimit,
                     'orig_petak' => 0,
                     'active_petak' => 0,
                     'layak_count' => 0,
@@ -521,6 +761,7 @@ if (!function_exists('getQuotaEligibilityData')) {
                     'gantian_aktif_count' => 0,
                     'gantian_aktif_petak' => 0,
                     'simpanan_count' => 0,
+                    'melebihi_simpanan_count' => 0,
                     'slot_gantian_tersedia' => 0
                 ];
                 $result['location_summary'][$lid] = $initSum;
@@ -567,13 +808,22 @@ if (!function_exists('getQuotaEligibilityData')) {
                 }
                 $thn = (string)($row['tahun_bazar'] ?? $tahun);
                 $gKey = $thn . '|' . $lid;
-                $kuota = $getQuota($thn, $lid);
+                $qCfg = $getQuotaConfig($thn, $lid);
+                $kuota = (int)$qCfg['jumlah_petak'];
+                $hasTypeQuotas = !empty($qCfg['has_type_quotas']);
 
                 if (!isset($usedPerGroup[$gKey])) {
+                    $byTypeInit = $buildInitByType($qCfg);
+                    $simTotalLimit = $hasTypeQuotas
+                        ? ($byTypeInit['1petak']['simpanan_limit'] + $byTypeInit['2petak']['simpanan_limit'] + $byTypeInit['berbakar']['simpanan_limit'])
+                        : (int)floor($kuota * 0.10);
                     $usedPerGroup[$gKey] = [
                         'lokasi_id' => $lid,
                         'nama_lokasi' => $baseQuotas[$lid]['nama_lokasi'] ?? trim((string)($row['lokasi_bazar'] ?? '')),
                         'kuota' => $kuota,
+                        'has_type_quotas' => $hasTypeQuotas,
+                        'by_type' => $byTypeInit,
+                        'simpanan_limit_total' => $simTotalLimit,
                         'orig_petak' => 0,
                         'active_petak' => 0,
                         'rank' => 0,
@@ -582,23 +832,36 @@ if (!function_exists('getQuotaEligibilityData')) {
                         'tidak_hadir_petak' => 0,
                         'gantian_aktif_count' => 0,
                         'gantian_aktif_petak' => 0,
-                        'simpanan_count' => 0
+                        'simpanan_count' => 0,
+                        'melebihi_simpanan_count' => 0
                     ];
                 }
 
                 $status = trim((string)($row['status'] ?? ''));
                 $pilihan = trim((string)($row['pilihan_petak'] ?? '1 Petak'));
-                $petakNeed = (strpos($pilihan, '2') !== false) ? 2 : 1;
+                $typeKey = normalizePetakTypeKey($pilihan);
+                $typeLabel = getPetakTypeLabel($typeKey);
+                $petakNeed = ($typeKey === '2petak') ? 2 : 1;
                 $kehadiran = trim((string)($row['status_kehadiran_undi'] ?? 'Belum Disahkan'));
                 $gantian = trim((string)($row['status_gantian'] ?? 'Tiada'));
+
+                $typeQuota = $hasTypeQuotas ? (int)$usedPerGroup[$gKey]['by_type'][$typeKey]['kuota'] : $kuota;
+                $typeSimLimit = $hasTypeQuotas ? (int)$usedPerGroup[$gKey]['by_type'][$typeKey]['simpanan_limit'] : (int)$usedPerGroup[$gKey]['simpanan_limit_total'];
 
                 if ($status === 'Diluluskan') {
                     $usedPerGroup[$gKey]['rank']++;
                     $curRank = $usedPerGroup[$gKey]['rank'];
 
-                    // Semak kedudukan dalam kuota asal (sebelum gantian)
-                    if ($kuota > 0 && ($usedPerGroup[$gKey]['orig_petak'] + $petakNeed) <= $kuota) {
+                    // Semak kedudukan dalam kuota asal (ikut pecahan jenis petak jika ditetapkan)
+                    $withinMainQuota = $hasTypeQuotas
+                        ? ($typeQuota > 0 && $usedPerGroup[$gKey]['by_type'][$typeKey]['used'] < $typeQuota)
+                        : ($kuota > 0 && ($usedPerGroup[$gKey]['orig_petak'] + $petakNeed) <= $kuota);
+
+                    if ($withinMainQuota) {
                         $usedPerGroup[$gKey]['orig_petak'] += $petakNeed;
+                        $usedPerGroup[$gKey]['by_type'][$typeKey]['used']++;
+                        $usedPerGroup[$gKey]['by_type'][$typeKey]['total_used']++;
+                        $typeUsedNow = $usedPerGroup[$gKey]['by_type'][$typeKey]['used'];
 
                         if ($kehadiran === 'Tidak Hadir') {
                             $usedPerGroup[$gKey]['tidak_hadir_count']++;
@@ -607,9 +870,15 @@ if (!function_exists('getQuotaEligibilityData')) {
                                 'is_layak' => false,
                                 'is_tidak_hadir' => true,
                                 'is_simpanan' => false,
+                                'is_melebihi_simpanan' => false,
                                 'is_gantian' => false,
                                 'in_original_quota' => true,
                                 'simpanan_rank' => null,
+                                'simpanan_limit' => $typeSimLimit,
+                                'petak_type' => $typeKey,
+                                'petak_type_label' => $typeLabel,
+                                'type_kuota' => $typeQuota,
+                                'type_used' => $typeUsedNow,
                                 'label' => 'Tidak Layak',
                                 'sebab' => 'Tidak hadir sesi pengundian',
                                 'rank' => $curRank,
@@ -621,15 +890,24 @@ if (!function_exists('getQuotaEligibilityData')) {
                         } else {
                             $usedPerGroup[$gKey]['active_petak'] += $petakNeed;
                             $usedPerGroup[$gKey]['layak_count']++;
+                            $sebabLayak = $hasTypeQuotas
+                                ? 'Dalam kuota ' . $typeLabel . ' (' . $typeUsedNow . '/' . $typeQuota . ')'
+                                : 'Dalam kuota (' . $usedPerGroup[$gKey]['active_petak'] . '/' . $kuota . ' petak)';
                             $result['by_id'][$appId] = [
                                 'is_layak' => true,
                                 'is_tidak_hadir' => false,
                                 'is_simpanan' => false,
+                                'is_melebihi_simpanan' => false,
                                 'is_gantian' => false,
                                 'in_original_quota' => true,
                                 'simpanan_rank' => null,
+                                'simpanan_limit' => $typeSimLimit,
+                                'petak_type' => $typeKey,
+                                'petak_type_label' => $typeLabel,
+                                'type_kuota' => $typeQuota,
+                                'type_used' => $typeUsedNow,
                                 'label' => 'Layak',
-                                'sebab' => 'Dalam kuota (' . $usedPerGroup[$gKey]['active_petak'] . '/' . $kuota . ' petak)',
+                                'sebab' => $sebabLayak,
                                 'rank' => $curRank,
                                 'kuota' => $kuota,
                                 'lokasi_id' => $lid,
@@ -638,7 +916,7 @@ if (!function_exists('getQuotaEligibilityData')) {
                             ];
                         }
                     } else {
-                        // Di luar kuota asal -> Senarai Simpanan atau telah ditarik sebagai Gantian
+                        // Di luar kuota asal -> Gantian / Senarai Simpanan (had 10% floor) / Melebihi Had Simpanan
                         if ($gantian === 'Dipilih Gantian') {
                             if ($kehadiran === 'Tidak Hadir') {
                                 $usedPerGroup[$gKey]['tidak_hadir_count']++;
@@ -646,9 +924,15 @@ if (!function_exists('getQuotaEligibilityData')) {
                                     'is_layak' => false,
                                     'is_tidak_hadir' => true,
                                     'is_simpanan' => false,
+                                    'is_melebihi_simpanan' => false,
                                     'is_gantian' => true,
                                     'in_original_quota' => false,
                                     'simpanan_rank' => null,
+                                    'simpanan_limit' => $typeSimLimit,
+                                    'petak_type' => $typeKey,
+                                    'petak_type_label' => $typeLabel,
+                                    'type_kuota' => $typeQuota,
+                                    'type_used' => $usedPerGroup[$gKey]['by_type'][$typeKey]['used'],
                                     'label' => 'Tidak Layak',
                                     'sebab' => 'Tidak hadir sesi pengundian (Gantian)',
                                     'rank' => $curRank,
@@ -666,9 +950,15 @@ if (!function_exists('getQuotaEligibilityData')) {
                                     'is_layak' => true,
                                     'is_tidak_hadir' => false,
                                     'is_simpanan' => false,
+                                    'is_melebihi_simpanan' => false,
                                     'is_gantian' => true,
                                     'in_original_quota' => false,
                                     'simpanan_rank' => null,
+                                    'simpanan_limit' => $typeSimLimit,
+                                    'petak_type' => $typeKey,
+                                    'petak_type_label' => $typeLabel,
+                                    'type_kuota' => $typeQuota,
+                                    'type_used' => $usedPerGroup[$gKey]['by_type'][$typeKey]['used'],
                                     'label' => 'Layak (Gantian)',
                                     'sebab' => 'Dipilih daripada senarai simpanan',
                                     'rank' => $curRank,
@@ -679,25 +969,73 @@ if (!function_exists('getQuotaEligibilityData')) {
                                 ];
                             }
                         } else {
-                            $usedPerGroup[$gKey]['simpanan_count']++;
-                            $sRank = $usedPerGroup[$gKey]['simpanan_count'];
-                            $result['by_id'][$appId] = [
-                                'is_layak' => false,
-                                'is_tidak_hadir' => false,
-                                'is_simpanan' => true,
-                                'is_gantian' => false,
-                                'in_original_quota' => false,
-                                'simpanan_rank' => $sRank,
-                                'label' => 'Tidak Layak',
-                                'sebab' => ($kuota > 0)
-                                    ? 'Senarai simpanan (#' . $sRank . ') • Melebihi kuota (' . $kuota . ' petak)'
-                                    : 'Kuota tapak belum ditetapkan',
-                                'rank' => $curRank,
-                                'kuota' => $kuota,
-                                'lokasi_id' => $lid,
-                                'petak_need' => $petakNeed,
-                                'petak_terkumpul' => $usedPerGroup[$gKey]['active_petak']
-                            ];
+                            // Semak had 10% (floor) Senarai Simpanan bagi jenis petak ini
+                            $curTypeSimCount = $hasTypeQuotas
+                                ? (int)$usedPerGroup[$gKey]['by_type'][$typeKey]['simpanan_count']
+                                : (int)$usedPerGroup[$gKey]['simpanan_count'];
+
+                            if ($typeSimLimit > 0 && $curTypeSimCount < $typeSimLimit) {
+                                $usedPerGroup[$gKey]['simpanan_count']++;
+                                $usedPerGroup[$gKey]['by_type'][$typeKey]['simpanan_count']++;
+                                $usedPerGroup[$gKey]['by_type'][$typeKey]['total_used']++;
+                                $sRankType = $usedPerGroup[$gKey]['by_type'][$typeKey]['simpanan_count'];
+                                $sRankDisplay = $hasTypeQuotas ? $sRankType : $usedPerGroup[$gKey]['simpanan_count'];
+
+                                $sebabSim = $hasTypeQuotas
+                                    ? 'Senarai simpanan ' . $typeLabel . ' (#' . $sRankType . '/' . $typeSimLimit . ') • Melebihi kuota (' . $typeQuota . ')'
+                                    : 'Senarai simpanan (#' . $sRankDisplay . '/' . $typeSimLimit . ') • Melebihi kuota (' . $kuota . ' petak)';
+
+                                $result['by_id'][$appId] = [
+                                    'is_layak' => false,
+                                    'is_tidak_hadir' => false,
+                                    'is_simpanan' => true,
+                                    'is_melebihi_simpanan' => false,
+                                    'is_gantian' => false,
+                                    'in_original_quota' => false,
+                                    'simpanan_rank' => $sRankDisplay,
+                                    'simpanan_limit' => $typeSimLimit,
+                                    'petak_type' => $typeKey,
+                                    'petak_type_label' => $typeLabel,
+                                    'type_kuota' => $typeQuota,
+                                    'type_used' => $usedPerGroup[$gKey]['by_type'][$typeKey]['used'],
+                                    'label' => 'Tidak Layak',
+                                    'sebab' => $sebabSim,
+                                    'rank' => $curRank,
+                                    'kuota' => $kuota,
+                                    'lokasi_id' => $lid,
+                                    'petak_need' => $petakNeed,
+                                    'petak_terkumpul' => $usedPerGroup[$gKey]['active_petak']
+                                ];
+                            } else {
+                                // Melebihi kuota utama DAN had 10% senarai simpanan -> Tidak Layak (bukan simpanan)
+                                $usedPerGroup[$gKey]['melebihi_simpanan_count']++;
+                                $usedPerGroup[$gKey]['by_type'][$typeKey]['overflow_count']++;
+                                $sebabPenuh = ($typeQuota > 0)
+                                    ? 'Tidak Layak • Kuota ' . $typeLabel . ' (' . $typeQuota . ') & had simpanan 10% (' . $typeSimLimit . ') telah penuh'
+                                    : 'Kuota ' . $typeLabel . ' belum ditetapkan / tidak ditawarkan';
+
+                                $result['by_id'][$appId] = [
+                                    'is_layak' => false,
+                                    'is_tidak_hadir' => false,
+                                    'is_simpanan' => false,
+                                    'is_melebihi_simpanan' => true,
+                                    'is_gantian' => false,
+                                    'in_original_quota' => false,
+                                    'simpanan_rank' => null,
+                                    'simpanan_limit' => $typeSimLimit,
+                                    'petak_type' => $typeKey,
+                                    'petak_type_label' => $typeLabel,
+                                    'type_kuota' => $typeQuota,
+                                    'type_used' => $usedPerGroup[$gKey]['by_type'][$typeKey]['used'],
+                                    'label' => 'Tidak Layak',
+                                    'sebab' => $sebabPenuh,
+                                    'rank' => $curRank,
+                                    'kuota' => $kuota,
+                                    'lokasi_id' => $lid,
+                                    'petak_need' => $petakNeed,
+                                    'petak_terkumpul' => $usedPerGroup[$gKey]['active_petak']
+                                ];
+                            }
                         }
                     }
                 } elseif ($status === 'Ditolak') {
@@ -705,9 +1043,15 @@ if (!function_exists('getQuotaEligibilityData')) {
                         'is_layak' => false,
                         'is_tidak_hadir' => false,
                         'is_simpanan' => false,
+                        'is_melebihi_simpanan' => false,
                         'is_gantian' => false,
                         'in_original_quota' => false,
                         'simpanan_rank' => null,
+                        'simpanan_limit' => $typeSimLimit,
+                        'petak_type' => $typeKey,
+                        'petak_type_label' => $typeLabel,
+                        'type_kuota' => $typeQuota,
+                        'type_used' => $usedPerGroup[$gKey]['by_type'][$typeKey]['used'],
                         'label' => 'Tidak Layak',
                         'sebab' => 'Permohonan ditolak',
                         'rank' => null,
@@ -721,9 +1065,15 @@ if (!function_exists('getQuotaEligibilityData')) {
                         'is_layak' => false,
                         'is_tidak_hadir' => false,
                         'is_simpanan' => false,
+                        'is_melebihi_simpanan' => false,
                         'is_gantian' => false,
                         'in_original_quota' => false,
                         'simpanan_rank' => null,
+                        'simpanan_limit' => $typeSimLimit,
+                        'petak_type' => $typeKey,
+                        'petak_type_label' => $typeLabel,
+                        'type_kuota' => $typeQuota,
+                        'type_used' => $usedPerGroup[$gKey]['by_type'][$typeKey]['used'],
                         'label' => 'Tidak Layak',
                         'sebab' => $status !== '' ? $status : 'Belum diluluskan',
                         'rank' => null,
@@ -739,7 +1089,7 @@ if (!function_exists('getQuotaEligibilityData')) {
             $appStmt->close();
         }
 
-        // Kemaskini ringkasan setiap lokasi termasuk baki slot gantian tersedia
+        // Kemaskini ringkasan setiap lokasi termasuk baki slot gantian & status penuh mengikut jenis petak
         foreach ($usedPerGroup as $gKey => $grp) {
             $lid = (int)$grp['lokasi_id'];
             $kuota = (int)$grp['kuota'];
@@ -747,6 +1097,14 @@ if (!function_exists('getQuotaEligibilityData')) {
             $freedFromNoShow = max(0, (int)$grp['tidak_hadir_petak'] - (int)$grp['gantian_aktif_petak']);
             $remainingCap = max(0, $kuota - $activePetak);
             $slotGantian = min($remainingCap, $freedFromNoShow);
+
+            foreach ($grp['by_type'] as $tk => $tInfo) {
+                $tLimit = (int)$tInfo['kuota'] + (int)$tInfo['simpanan_limit'];
+                $tUsedTotal = (int)$tInfo['used'] + (int)$tInfo['simpanan_count'];
+                $grp['by_type'][$tk]['total_limit'] = $tLimit;
+                $grp['by_type'][$tk]['total_used'] = $tUsedTotal;
+                $grp['by_type'][$tk]['is_full'] = ($tLimit <= 0) || ($tUsedTotal >= $tLimit);
+            }
 
             $grp['slot_gantian_tersedia'] = $slotGantian;
             $result['location_summary'][$lid] = $grp;
@@ -875,6 +1233,53 @@ if (!function_exists('sanitizeOutput')) {
             return array_map('sanitizeOutput', $data);
         }
         return $data;
+    }
+}
+
+if (!function_exists('formatNoKp')) {
+    function formatNoKp($raw) {
+        $digits = preg_replace('/\D/', '', (string)$raw);
+        if (strlen($digits) === 12) {
+            return substr($digits, 0, 6) . '-' . substr($digits, 6, 2) . '-' . substr($digits, 8, 4);
+        }
+        return trim((string)$raw);
+    }
+}
+
+if (!function_exists('isJohorIc')) {
+    function isJohorIc($raw) {
+        $formatted = formatNoKp($raw);
+        return (bool)preg_match('/^\d{6}-01-\d{4}$/', $formatted);
+    }
+}
+
+if (!function_exists('getPoskodDaerahMuar')) {
+    function getPoskodDaerahMuar() {
+        return [
+            '84000' => '84000 - Muar (Bandar Maharani, Sg. Abong, Sg. Terap, Bukit Treh, Jln Bakri Batu 1-3, Jln Salleh, Jln Temenggong Ahmad)',
+            '84010' => '84010 - Muar (Parit Bakar)',
+            '84030' => '84030 - Muar (Bukit Kepong)',
+            '84040' => '84040 - Muar (Lenga)',
+            '84050' => '84050 - Muar (Air Hitam)',
+            '84060' => '84060 - Muar (Bukit Naning)',
+            '84100' => '84100 - Muar (Sg. Abong)',
+            '84150' => '84150 - Parit Jawa',
+            '84160' => '84160 - Parit Jawa (Seri Menanti)',
+            '84200' => '84200 - Bakri',
+            '84300' => '84300 - Bukit Pasir',
+            '84500' => '84500 - Panchor',
+            '84600' => '84600 - Pagoh',
+            '84610' => '84610 - Pagoh / Sungai Balang',
+            '83600' => '83600 - Semerah (Sempadan Mukim Sungai Balang)',
+        ];
+    }
+}
+
+if (!function_exists('isPoskodMuar')) {
+    function isPoskodMuar($poskod) {
+        $kod = preg_replace('/\D/', '', trim((string)$poskod));
+        $list = getPoskodDaerahMuar();
+        return isset($list[$kod]);
     }
 }
 

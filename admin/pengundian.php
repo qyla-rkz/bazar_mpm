@@ -9,7 +9,7 @@
 require_once __DIR__ . '/../api/config.php';
 require_once __DIR__ . '/../api/email_function.php';
 
-requireStaffRole(['Admin', 'Super Admin']);
+requireStaffRole(['Staf', 'Ketua Jabatan', 'Super Admin']);
 
 date_default_timezone_set('Asia/Kuala_Lumpur');
 
@@ -336,7 +336,7 @@ $totalPeniagaLayak = count($semuaPeniagaLayak);
 $totalActiveList = $totalPeniagaLayak;
 
 $pageNumber = isset($_GET['p']) ? max(1, (int)$_GET['p']) : 1;
-$limit = 25;
+$limit = 10;
 $totalPages = max(1, (int)ceil($totalActiveList / $limit));
 if ($pageNumber > $totalPages) {
     $pageNumber = $totalPages;
@@ -659,6 +659,98 @@ if (!empty($lokasiPilihan)) {
         </div>
     </div>
 
+    <!-- BORANG PENETAPAN TARIKH PENGUNDIAN -->
+    <div class="card-box">
+        <div class="card-box-header">
+            <h3><i class="bi bi-pencil-square text-success"></i> Borang Penetapan Sesi Pengundian &amp; E-mel Automatik</h3>
+            <span class="badge badge-info">Sesi Tahun <?= htmlspecialchars($tahunSemasa) ?></span>
+        </div>
+        <div class="card-box-body">
+            <form method="POST" action="dashboard.php?page=pengundian">
+                <?= csrfField() ?>
+                <input type="hidden" name="action" value="simpan_pengundian">
+
+                <div class="row g-3">
+                    <!-- Tahun Bazar -->
+                    <div class="col-md-3">
+                        <label class="form-label">Tahun Bazar <span class="text-danger">*</span></label>
+                        <select name="tahun" class="form-select" required>
+                            <?php foreach ($tahunList as $thn): ?>
+                                <option value="<?= htmlspecialchars($thn) ?>" <?= $thn === $tahunSemasa ? 'selected' : '' ?>>
+                                    Bazar Ramadan <?= htmlspecialchars($thn) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <!-- Lokasi Bazar -->
+                    <div class="col-md-5">
+                        <label class="form-label">Lokasi Tapak Bazar <span class="text-danger">*</span></label>
+                        <select name="lokasi_bazar" class="form-select" required>
+                            <option value="Semua Lokasi">-- Semua Lokasi Bazar (Sesi Serentak) --</option>
+                            <?php foreach ($lokasiList as $locName): ?>
+                                <option value="<?= htmlspecialchars($locName) ?>">
+                                    <?= htmlspecialchars($locName) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <small class="text-muted">Pilih lokasi khusus atau pilih 'Semua Lokasi' bagi sesi gabungan.</small>
+                    </div>
+
+                    <!-- Tarikh Pengundian -->
+                    <div class="col-md-4">
+                        <label class="form-label">Tarikh Pengundian &amp; Taklimat <span class="text-danger">*</span></label>
+                        <input type="date" name="tarikh_undi" class="form-control" required min="<?= date('Y-m-d') ?>">
+                    </div>
+
+                    <!-- Masa Mula -->
+                    <div class="col-md-3">
+                        <label class="form-label">Masa Mula Sesi <span class="text-danger">*</span></label>
+                        <input type="time" name="masa_mula" class="form-control" value="09:00" required>
+                    </div>
+
+                    <!-- Masa Tamat -->
+                    <div class="col-md-3">
+                        <label class="form-label">Masa Tamat Sesi</label>
+                        <input type="time" name="masa_tamat" class="form-control" value="13:00">
+                    </div>
+
+                    <!-- Tempat / Dewan Sesi -->
+                    <div class="col-md-6">
+                        <label class="form-label">Tempat / Dewan Sesi Pengundian <span class="text-danger">*</span></label>
+                        <input type="text" name="tempat_undi" class="form-control" placeholder="Cth: Dewan Jubli Intan Sultan Ibrahim, Muar" required value="Dewan Jubli Intan Sultan Ibrahim, Muar">
+                    </div>
+
+                    <!-- Catatan / Arahan Tambahan -->
+                    <div class="col-12">
+                        <label class="form-label">Catatan / Arahan Tambahan Kepada Peniaga (Pilihan)</label>
+                        <textarea name="catatan" class="form-control" rows="2" placeholder="Cth: Sila bawa dokumen asal (MyKad, buku suntikan anti-tifoid, sijil SSM) dan hadir 15 minit lebih awal bagi urusan pendaftaran."></textarea>
+                    </div>
+
+                    <!-- Pilihan Hantar E-mel Automatik -->
+                    <div class="col-12">
+                        <div class="form-check p-3" style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px;">
+                            <input class="form-check-input" type="checkbox" name="hantar_emel" id="hantar_emel" value="1" checked style="margin-left:0; margin-right:10px;">
+                            <label class="form-check-label fw-bold text-success" for="hantar_emel" style="font-size:13.5px;">
+                                <i class="bi bi-send-check"></i> Jana &amp; hantar e-mel jemputan pengundian automatik hanya kepada peniaga yang DILULUSKAN &amp; LAYAK DAPAT TAPAK (dalam had kuota lokasi) sekarang.
+                            </label>
+                            <div class="text-muted small ps-4">
+                                E-mel akan dihantar menggunakan akaun rasmi MPM (<?php echo htmlspecialchars($_ENV['SMTP_USER'] ?? (getenv('SMTP_USER') ?: 'ebazar@mpmuar.gov.my'), ENT_QUOTES, 'UTF-8'); ?>) lengkap dengan tarikh, masa, lokasi dan senarai semak dokumen (pemohon yang melebihi kuota tapak tidak akan menerima e-mel ini).
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Butang Submit -->
+                    <div class="col-12 d-flex justify-content-end gap-2 pt-2">
+                        <button type="submit" class="btn-submit-undi" onclick="return confirm('Adakah anda pasti mahu menetapkan tarikh pengundian ini? E-mel notifikasi rasmi hanya akan dijana dan dihantar kepada peniaga yang diluluskan dan layak dapat tapak (dalam had kuota lokasi).')">
+                            <i class="bi bi-save"></i> Simpan &amp; Hantar E-mel Pemakluman
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- SENARAI PENIAGA LAYAK (STATUS: DILULUSKAN) -->
     <div class="card-box">
         <div class="card-box-header d-flex justify-content-between align-items-center flex-wrap gap-3">
@@ -881,98 +973,6 @@ if (!empty($lokasiPilihan)) {
                     <?php endif; ?>
                 </div>
             <?php endif; ?>
-        </div>
-    </div>
-
-    <!-- BORANG PENETAPAN TARIKH PENGUNDIAN -->
-    <div class="card-box">
-        <div class="card-box-header">
-            <h3><i class="bi bi-pencil-square text-success"></i> Borang Penetapan Sesi Pengundian &amp; E-mel Automatik</h3>
-            <span class="badge badge-info">Sesi Tahun <?= htmlspecialchars($tahunSemasa) ?></span>
-        </div>
-        <div class="card-box-body">
-            <form method="POST" action="dashboard.php?page=pengundian">
-                <?= csrfField() ?>
-                <input type="hidden" name="action" value="simpan_pengundian">
-
-                <div class="row g-3">
-                    <!-- Tahun Bazar -->
-                    <div class="col-md-3">
-                        <label class="form-label">Tahun Bazar <span class="text-danger">*</span></label>
-                        <select name="tahun" class="form-select" required>
-                            <?php foreach ($tahunList as $thn): ?>
-                                <option value="<?= htmlspecialchars($thn) ?>" <?= $thn === $tahunSemasa ? 'selected' : '' ?>>
-                                    Bazar Ramadan <?= htmlspecialchars($thn) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-
-                    <!-- Lokasi Bazar -->
-                    <div class="col-md-5">
-                        <label class="form-label">Lokasi Tapak Bazar <span class="text-danger">*</span></label>
-                        <select name="lokasi_bazar" class="form-select" required>
-                            <option value="Semua Lokasi">-- Semua Lokasi Bazar (Sesi Serentak) --</option>
-                            <?php foreach ($lokasiList as $locName): ?>
-                                <option value="<?= htmlspecialchars($locName) ?>">
-                                    <?= htmlspecialchars($locName) ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                        <small class="text-muted">Pilih lokasi khusus atau pilih 'Semua Lokasi' bagi sesi gabungan.</small>
-                    </div>
-
-                    <!-- Tarikh Pengundian -->
-                    <div class="col-md-4">
-                        <label class="form-label">Tarikh Pengundian &amp; Taklimat <span class="text-danger">*</span></label>
-                        <input type="date" name="tarikh_undi" class="form-control" required min="<?= date('Y-m-d') ?>">
-                    </div>
-
-                    <!-- Masa Mula -->
-                    <div class="col-md-3">
-                        <label class="form-label">Masa Mula Sesi <span class="text-danger">*</span></label>
-                        <input type="time" name="masa_mula" class="form-control" value="09:00" required>
-                    </div>
-
-                    <!-- Masa Tamat -->
-                    <div class="col-md-3">
-                        <label class="form-label">Masa Tamat Sesi</label>
-                        <input type="time" name="masa_tamat" class="form-control" value="13:00">
-                    </div>
-
-                    <!-- Tempat / Dewan Sesi -->
-                    <div class="col-md-6">
-                        <label class="form-label">Tempat / Dewan Sesi Pengundian <span class="text-danger">*</span></label>
-                        <input type="text" name="tempat_undi" class="form-control" placeholder="Cth: Dewan Jubli Intan Sultan Ibrahim, Muar" required value="Dewan Jubli Intan Sultan Ibrahim, Muar">
-                    </div>
-
-                    <!-- Catatan / Arahan Tambahan -->
-                    <div class="col-12">
-                        <label class="form-label">Catatan / Arahan Tambahan Kepada Peniaga (Pilihan)</label>
-                        <textarea name="catatan" class="form-control" rows="2" placeholder="Cth: Sila bawa dokumen asal (MyKad, buku suntikan anti-tifoid, sijil SSM) dan hadir 15 minit lebih awal bagi urusan pendaftaran."></textarea>
-                    </div>
-
-                    <!-- Pilihan Hantar E-mel Automatik -->
-                    <div class="col-12">
-                        <div class="form-check p-3" style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px;">
-                            <input class="form-check-input" type="checkbox" name="hantar_emel" id="hantar_emel" value="1" checked style="margin-left:0; margin-right:10px;">
-                            <label class="form-check-label fw-bold text-success" for="hantar_emel" style="font-size:13.5px;">
-                                <i class="bi bi-send-check"></i> Jana &amp; hantar e-mel jemputan pengundian automatik hanya kepada peniaga yang DILULUSKAN &amp; LAYAK DAPAT TAPAK (dalam had kuota lokasi) sekarang.
-                            </label>
-                            <div class="text-muted small ps-4">
-                                E-mel akan dihantar menggunakan akaun rasmi MPM (<?php echo htmlspecialchars($_ENV['SMTP_USER'] ?? (getenv('SMTP_USER') ?: 'ebazar@mpmuar.gov.my'), ENT_QUOTES, 'UTF-8'); ?>) lengkap dengan tarikh, masa, lokasi dan senarai semak dokumen (pemohon yang melebihi kuota tapak tidak akan menerima e-mel ini).
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Butang Submit -->
-                    <div class="col-12 d-flex justify-content-end gap-2 pt-2">
-                        <button type="submit" class="btn-submit-undi" onclick="return confirm('Adakah anda pasti mahu menetapkan tarikh pengundian ini? E-mel notifikasi rasmi hanya akan dijana dan dihantar kepada peniaga yang diluluskan dan layak dapat tapak (dalam had kuota lokasi).')">
-                            <i class="bi bi-save"></i> Simpan &amp; Hantar E-mel Pemakluman
-                        </button>
-                    </div>
-                </div>
-            </form>
         </div>
     </div>
 

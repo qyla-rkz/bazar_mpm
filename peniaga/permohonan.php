@@ -15,11 +15,11 @@ requirePeniagaAuth('../login_peniaga.php');
 
 
 /* =========================================================
-   GOOGLE ACCOUNT / LOGGED IN PENIAGA
+   LOGGED IN PENIAGA
 ========================================================= */
 
-$gmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? '');
-$username = $_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? '');
+$gmail = $_SESSION['user_emel'] ?? '';
+$username = $_SESSION['peniaga_nama'] ?? ($_SESSION['user_nama'] ?? '');
 $peniagaId = (int)($_SESSION['peniaga_id'] ?? 0);
 
 // Dapatkan maklumat akaun peniaga untuk auto-isi borang
@@ -38,11 +38,16 @@ if ($peniagaId > 0 || !empty($gmail)) {
 }
 
 // Maklumat profil peniaga yang dikunci
-$profileNama = trim($peniagaData['nama'] ?? ($_SESSION['peniaga_nama'] ?? ($_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? ''))));
-$profileNoKp = trim($peniagaData['no_kp'] ?? ($_SESSION['peniaga_no_kp'] ?? ($_SESSION['user_no_kp'] ?? '')));
-$profileCleanNoKp = preg_replace('/\D/', '', $profileNoKp);
+$profileNama = trim($peniagaData['nama'] ?? ($_SESSION['peniaga_nama'] ?? ($_SESSION['user_nama'] ?? '')));
+$rawProfileNoKp = trim($peniagaData['no_kp'] ?? ($_SESSION['peniaga_no_kp'] ?? ($_SESSION['user_no_kp'] ?? '')));
+$profileCleanNoKp = preg_replace('/\D/', '', $rawProfileNoKp);
+$profileNoKp = formatNoKp($rawProfileNoKp);
+$isIcJohor = isJohorIc($profileNoKp);
 $profileNoTel = trim($peniagaData['no_tel'] ?? ($_SESSION['peniaga_tel'] ?? ''));
 $profileAlamat = trim($peniagaData['alamat'] ?? ($_SESSION['peniaga_alamat'] ?? ''));
+$profilePoskod = trim((string)($peniagaData['poskod'] ?? ($_SESSION['peniaga_poskod'] ?? '')));
+$isPoskodMuar = isPoskodMuar($profilePoskod);
+$isLayakMohon = ($isIcJohor && $isPoskodMuar);
 $profileGambar = trim($peniagaData['gambar_pemohon'] ?? ($_SESSION['peniaga_gambar_pemohon'] ?? ''));
 
 $isProfileIncomplete = (
@@ -51,6 +56,7 @@ $isProfileIncomplete = (
     strlen($profileCleanNoKp) !== 12 ||
     empty($profileNoTel) ||
     empty($profileAlamat) ||
+    empty($profilePoskod) ||
     empty($profileGambar)
 );
 
@@ -89,7 +95,7 @@ $masaMulaPermohonan = null;
 $tarikhTutupPermohonan = null;
 $masaTutupPermohonan = null;
 
-// Semak tetapan tarikh daripada tetapan_permohonan terlebih dahulu
+// Semak tetapan tarikh daripada tetapan_permohonan (utamakan sesi tahun terkini supaya status Tidak Aktif terus mengunci permohonan)
 $tetapanQuery = $conn->query("
     SELECT
         tahun,
@@ -99,11 +105,7 @@ $tetapanQuery = $conn->query("
         masa_tutup,
         status
     FROM tetapan_permohonan
-    ORDER BY 
-        CASE WHEN status = 'Aktif' AND NOW() BETWEEN CONCAT(tarikh_mula, ' ', masa_mula) AND CONCAT(tarikh_tutup, ' ', masa_tutup) THEN 1
-             WHEN status = 'Aktif' AND NOW() < CONCAT(tarikh_mula, ' ', masa_mula) THEN 2
-             ELSE 3 END ASC,
-        tahun DESC
+    ORDER BY tahun DESC
     LIMIT 1
 ");
 
@@ -212,6 +214,34 @@ $lokasi_id = '';
 $lokasiList = [];
 
 $tahunBazarVal = !empty($tahunBazar) ? (int)$tahunBazar : (int)date('Y');
+$tahunBazar = $tahunBazarVal;
+
+/* =========================================================
+   SEMAK HAD 1 PERMOHONAN SETAHUN BAGI SETIAP NO. KP (IC)
+========================================================= */
+$sudahMohonTahunIni = false;
+$permohonanSediaAda = null;
+
+if (!empty($profileCleanNoKp) && strlen($profileCleanNoKp) === 12) {
+    $dupStmt = $conn->prepare("
+        SELECT id, no_rujukan, lokasi_bazar, pilihan_petak, kategori_jualan, status, created_at, tahun_bazar
+        FROM permohonan_bazar
+        WHERE REPLACE(REPLACE(TRIM(COALESCE(no_kp, '')), '-', ''), ' ', '') = ?
+          AND COALESCE(tahun_bazar, YEAR(created_at)) = ?
+        ORDER BY id DESC
+        LIMIT 1
+    ");
+    if ($dupStmt) {
+        $dupStmt->bind_param("si", $profileCleanNoKp, $tahunBazarVal);
+        $dupStmt->execute();
+        $dupRes = $dupStmt->get_result();
+        if ($dupRes && $dupRes->num_rows > 0) {
+            $sudahMohonTahunIni = true;
+            $permohonanSediaAda = $dupRes->fetch_assoc();
+        }
+        $dupStmt->close();
+    }
+}
 
 $lokasiStmt = $conn->prepare("
     SELECT 
@@ -328,10 +358,14 @@ if (
        REQUIRED FIELD
     ===================================================== */
 
-    $senaraiKategoriSah = ['Makanan Berbakar', 'Makanan Tidak Berbakar', 'Minuman'];
+    $isPetakBerbakar = (stripos($pilihan_petak, 'Berbakar') !== false);
+    $senaraiKategoriSah = $isPetakBerbakar ? ['Makanan Berbakar'] : ['Makanan Tidak Berbakar', 'Minuman'];
 
     if (!verifyCsrfToken()) {
         $errorMessage = 'Sesi borang tidak sah atau telah tamat tempoh. Sila muat semula halaman dan cuba lagi.';
+    } elseif ($sudahMohonTahunIni) {
+        $noRujInfo = !empty($permohonanSediaAda['no_rujukan']) ? ' (No. Rujukan: ' . $permohonanSediaAda['no_rujukan'] . ')' : '';
+        $errorMessage = 'Anda telah menghantar permohonan bagi tahun ' . $tahunBazarVal . $noRujInfo . '. Setiap No. Kad Pengenalan hanya dibenarkan membuat satu (1) permohonan sahaja bagi setiap tahun.';
     } elseif ($isProfileIncomplete) {
         $errorMessage =
             'Maklumat profil anda (Nama Penuh, No. Kad Pengenalan 12 digit, No. Telefon, Alamat, atau Gambar Pemohon) belum lengkap. Sila muat naik gambar dan lengkapkan maklumat anda di <a href="profil.php" style="text-decoration: underline; font-weight: bold; color: inherit;">Profil Saya</a> terlebih dahulu sebelum membuat permohonan.';
@@ -350,11 +384,18 @@ if (
         $errorMessage =
             'Sila lengkapkan semua maklumat yang diperlukan (termasuk pilihan dokumen sokongan Ya/Tidak).';
     } elseif (!in_array($kategori_jualan, $senaraiKategoriSah, true)) {
+        $errorMessage = $isPetakBerbakar
+            ? 'Bagi petak Berbakar (1 Petak), kategori jualan mestilah Makanan Berbakar sahaja.'
+            : 'Bagi pilihan 1 Petak atau 2 Petak, kategori jualan hanya dibenarkan Makanan Tidak Berbakar atau Minuman sahaja.';
+    } elseif (strlen($clean_no_kp) !== 12 || !preg_match('/^\d{6}-\d{2}-\d{4}$/', $no_kp)) {
         $errorMessage =
-            'Kategori jualan yang dipilih tidak sah. Sila pilih antara Makanan Berbakar, Makanan Tidak Berbakar atau Minuman.';
-    } elseif (strlen($clean_no_kp) !== 12) {
+            'Format No. Kad Pengenalan profil anda tidak sah. Sila kemaskini di Profil Saya menggunakan format XXXXXX-01-XXXX.';
+    } elseif (!isJohorIc($no_kp)) {
         $errorMessage =
-            'No. Kad Pengenalan profil anda mestilah mengandungi 12 digit nombor tanpa tanda sempang (-). Sila kemaskini di <a href="profil.php" style="text-decoration: underline; font-weight: bold; color: inherit;">Profil Saya</a>.';
+            'Maaf, permohonan Bazar Ramadan MPM hanya dibenarkan untuk pemegang No. Kad Pengenalan kod negeri 01 (XXXXXX-01-XXXX) sahaja.';
+    } elseif (!isPoskodMuar($profilePoskod)) {
+        $errorMessage =
+            'Maaf, permohonan Bazar Ramadan MPM hanya dibenarkan untuk pemohon berposkod Daerah Muar sahaja (84000, 84010, 84030, 84040, 84050, 84060, 84100, 84150, 84160, 84200, 84300, 84500, 84600, 84610, 83600). Sila kemaskini poskod anda di Profil Saya.';
     } elseif ($opt_tifoid === 'Ya' && $tarikh_suntikan === '') {
 
         $errorMessage =
@@ -685,7 +726,7 @@ if (
                         $foodCertificatePdf,
 
                         $nama_penuh,
-                        $clean_no_kp,
+                        $no_kp,
                         $alamat,
                         $no_telefon,
                         $tarikhSuntikanVal,
@@ -739,11 +780,11 @@ if (
                                 WHERE id_peniaga = ? OR (email = ? AND email != '')
                             ");
                             if ($upP) {
-                                $upP->bind_param("ssis", $clean_no_kp, $no_telefon, $pId, $gmail);
+                                $upP->bind_param("ssis", $no_kp, $no_telefon, $pId, $gmail);
                                 $upP->execute();
                                 $upP->close();
-                                $_SESSION['peniaga_no_kp'] = $clean_no_kp;
-                                $_SESSION['user_no_kp']    = $clean_no_kp;
+                                $_SESSION['peniaga_no_kp'] = $no_kp;
+                                $_SESSION['user_no_kp']    = $no_kp;
                                 $_SESSION['peniaga_tel']   = $no_telefon;
                             }
                         }
@@ -952,55 +993,6 @@ if (
         }
 
 
-
-        .google-account {
-
-            display: flex;
-
-            align-items: center;
-
-            gap: 12px;
-
-            padding: 14px 16px;
-
-            margin-bottom: 25px;
-
-            background: #f5f8f7;
-
-            border: 1px solid #e3ebe9;
-
-            border-radius: 10px;
-        }
-
-
-        .google-account i {
-
-            font-size: 20px;
-
-            color: #168c83;
-        }
-
-
-        .google-account-text strong {
-
-            display: block;
-
-            color: #263746;
-
-            font-size: 14px;
-        }
-
-
-        .google-account-text span {
-
-            display: block;
-
-            color: #687477;
-
-            font-size: 13px;
-
-            margin-top: 3px;
-        }
 
         .form-grid {
 
@@ -1446,6 +1438,141 @@ if (
 
                 </div>
 
+            <?php elseif ($sudahMohonTahunIni): ?>
+
+                <div class="form-card" style="
+        text-align: center;
+        padding: 48px 25px;
+    ">
+
+                    <div style="width: 72px; height: 72px; border-radius: 50%; background: #ecfdf5; border: 2px solid #a7f3d0; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 18px;">
+                        <i class="bi bi-patch-check-fill" style="font-size: 36px; color: #059669;"></i>
+                    </div>
+
+                    <h2 style="color: #0f172a; margin-bottom: 10px; font-weight: 700;">
+                        Permohonan Tahun <?= (int)$tahunBazarVal ?> Telah Dihantar
+                    </h2>
+
+                    <p style="
+            color: #475569;
+            font-size: 15px;
+            line-height: 1.65;
+            max-width: 620px;
+            margin: 0 auto 22px auto;
+        ">
+                        Setiap No. Kad Pengenalan (<strong><?= htmlspecialchars($profileNoKp) ?></strong>) hanya dibenarkan membuat <strong>satu (1) permohonan sahaja bagi setiap tahun</strong>. Rekod permohonan anda bagi tahun <strong><?= (int)$tahunBazarVal ?></strong> telah didaftarkan dalam sistem.
+                    </p>
+
+                    <?php if ($permohonanSediaAda): ?>
+                        <div style="max-width: 540px; margin: 0 auto 24px auto; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 18px 22px; text-align: left; font-size: 14px;">
+                            <div style="display: grid; grid-template-columns: 140px 1fr; row-gap: 10px; column-gap: 10px;">
+                                <?php if (!empty($permohonanSediaAda['no_rujukan'])): ?>
+                                    <span style="color: #64748b; font-weight: 600;">No. Rujukan</span>
+                                    <strong style="color: #0f172a;"><?= htmlspecialchars($permohonanSediaAda['no_rujukan']) ?></strong>
+                                <?php endif; ?>
+                                <span style="color: #64748b; font-weight: 600;">Lokasi Bazar</span>
+                                <strong style="color: #0f172a;"><?= htmlspecialchars($permohonanSediaAda['lokasi_bazar'] ?? '-') ?></strong>
+                                <span style="color: #64748b; font-weight: 600;">Pilihan Petak</span>
+                                <span style="color: #334155;"><?= htmlspecialchars($permohonanSediaAda['pilihan_petak'] ?? '-') ?></span>
+                                <span style="color: #64748b; font-weight: 600;">Status Semasa</span>
+                                <span>
+                                    <span style="display: inline-block; background: #e0f2fe; color: #0369a1; font-weight: 700; font-size: 12.5px; padding: 3px 10px; border-radius: 999px;">
+                                        <?= htmlspecialchars($permohonanSediaAda['status'] ?? 'Menunggu Semakan') ?>
+                                    </span>
+                                </span>
+                                <?php if (!empty($permohonanSediaAda['created_at'])): ?>
+                                    <span style="color: #64748b; font-weight: 600;">Tarikh Mohon</span>
+                                    <span style="color: #334155;"><?= date('d/m/Y h:i A', strtotime($permohonanSediaAda['created_at'])) ?></span>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+
+                    <div style="display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap;">
+                        <a href="sejarah.php" class="submit-button"
+                            style="margin-top: 0; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
+                            <i class="bi bi-clock-history"></i>
+                            Lihat Sejarah Permohonan
+                        </a>
+                        <a href="dashboard.php"
+                            style="padding: 12px 22px; border-radius: 10px; background: #f1f5f9; color: #334155; font-weight: 600; font-size: 14.5px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid #cbd5e1;">
+                            <i class="bi bi-house"></i>
+                            Kembali ke Utama
+                        </a>
+                    </div>
+
+                </div>
+
+            <?php elseif (!$isProfileIncomplete && !$isLayakMohon): ?>
+
+                <div class="form-card" style="
+        text-align: center;
+        padding: 48px 25px;
+    ">
+
+                    <div style="width: 72px; height: 72px; border-radius: 50%; background: #fef2f2; border: 2px solid #fecaca; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 18px;">
+                        <i class="bi bi-shield-exclamation" style="font-size: 36px; color: #dc2626;"></i>
+                    </div>
+
+                    <h2 style="color: #0f172a; margin-bottom: 10px; font-weight: 700;">
+                        Tidak Memenuhi Syarat Kelayakan Memohon
+                    </h2>
+
+                    <p style="
+            color: #475569;
+            font-size: 15px;
+            line-height: 1.65;
+            max-width: 640px;
+            margin: 0 auto 20px auto;
+        ">
+                        Maaf, permohonan Bazar Ramadan MPM hanya terbuka kepada pemohon yang memenuhi <strong>kedua-dua syarat</strong> berikut: No. Kad Pengenalan kod negeri <strong>01 (XXXXXX-01-XXXX)</strong> dan beralamat poskod <strong>Daerah Muar</strong> sahaja.
+                    </p>
+
+                    <div style="max-width: 560px; margin: 0 auto 24px auto; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 18px 22px; text-align: left; font-size: 14px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0;">
+                            <div>
+                                <div style="font-weight: 700; color: #0f172a;">1. No. Kad Pengenalan (Kod 01)</div>
+                                <div style="color: #64748b; font-size: 13px;">Profil anda: <strong style="font-family: monospace; color: <?= $isIcJohor ? '#047857' : '#b91c1c' ?>;"><?= htmlspecialchars($profileNoKp) ?></strong></div>
+                            </div>
+                            <?php if ($isIcJohor): ?>
+                                <span style="background: #dcfce7; color: #166534; font-weight: 700; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; white-space: nowrap;"><i class="bi bi-check-circle-fill"></i> Layak</span>
+                            <?php else: ?>
+                                <span style="background: #fee2e2; color: #991b1b; font-weight: 700; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; white-space: nowrap;"><i class="bi bi-x-circle-fill"></i> Bukan Kod 01</span>
+                            <?php endif; ?>
+                        </div>
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+                            <div>
+                                <div style="font-weight: 700; color: #0f172a;">2. Poskod Daerah Muar</div>
+                                <div style="color: #64748b; font-size: 13px;">Profil anda: <strong style="font-family: monospace; color: <?= $isPoskodMuar ? '#047857' : '#b91c1c' ?>;"><?= htmlspecialchars($profilePoskod !== '' ? $profilePoskod : 'Belum diisi') ?></strong></div>
+                            </div>
+                            <?php if ($isPoskodMuar): ?>
+                                <span style="background: #dcfce7; color: #166534; font-weight: 700; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; white-space: nowrap;"><i class="bi bi-check-circle-fill"></i> Layak</span>
+                            <?php else: ?>
+                                <span style="background: #fee2e2; color: #991b1b; font-weight: 700; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; white-space: nowrap;"><i class="bi bi-x-circle-fill"></i> Bukan Daerah Muar</span>
+                            <?php endif; ?>
+                        </div>
+                        <?php if (!$isPoskodMuar): ?>
+                            <div style="margin-top: 12px; padding-top: 10px; border-top: 1px dashed #cbd5e1; font-size: 12.5px; color: #475569; line-height: 1.5;">
+                                <strong>Poskod Daerah Muar yang dibenarkan:</strong> 84000, 84010, 84030, 84040, 84050, 84060, 84100, 84150, 84160, 84200, 84300, 84500, 84600, 84610, 83600.
+                            </div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div style="display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap;">
+                        <a href="profil.php" class="submit-button"
+                            style="margin-top: 0; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
+                            <i class="bi bi-person-gear"></i>
+                            Kemaskini Profil Saya
+                        </a>
+                        <a href="dashboard.php"
+                            style="padding: 12px 22px; border-radius: 10px; background: #f1f5f9; color: #334155; font-weight: 600; font-size: 14.5px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid #cbd5e1;">
+                            <i class="bi bi-house"></i>
+                            Kembali ke Utama
+                        </a>
+                    </div>
+
+                </div>
+
             <?php else: ?>
 
                 <form
@@ -1470,7 +1597,7 @@ if (
                                 <div>
                                     <strong style="color: #92400e; font-size: 15px; display: block; margin-bottom: 4px;">Profil Anda Belum Lengkap!</strong>
                                     <span style="color: #b45309; font-size: 13.5px; line-height: 1.5;">
-                                        Maklumat <b>Nama, No. Kad Pengenalan (12 digit), No. Telefon, Alamat, dan Gambar Pemohon</b> adalah wajib dan diambil terus daripada profil akaun anda. Sila muat naik gambar serta lengkapkan profil di <b>Profil Saya</b> terlebih dahulu sebelum membuat permohonan petak (wajib bagi akaun Username &amp; Google).
+                                        Maklumat <b>Nama, No. Kad Pengenalan (12 digit), No. Telefon, Alamat, dan Gambar Pemohon</b> adalah wajib dan diambil terus daripada profil akaun anda. Sila muat naik gambar serta lengkapkan profil di <b>Profil Saya</b> terlebih dahulu sebelum membuat permohonan petak.
                                     </span>
                                 </div>
                             </div>
@@ -1596,17 +1723,17 @@ if (
                                                 $no_kp
                                             );
                                             ?>"
-                                    placeholder="XXXXXXXXXXXX"
-                                    maxlength="12"
-                                    minlength="12"
-                                    pattern="[0-9]{12}"
+                                    placeholder="XXXXXX-01-XXXX"
+                                    maxlength="14"
+                                    minlength="14"
+                                    pattern="[0-9]{6}-01-[0-9]{4}"
                                     inputmode="numeric"
                                     readonly
                                     style="background-color: #f1f5f9; cursor: not-allowed; border-color: #cbd5e1; color: #334155; font-weight: 500;"
                                     title="Maklumat ini dikunci. Sila kemaskini di Profil Saya jika ingin mengubahnya."
                                     required>
                                 <span style="font-size: 11px; color: #64748b; margin-top: 4px; display: block;">
-                                    <i class="bi bi-info-circle"></i> Diambil dari profil akaun (12 digit nombor). <a href="profil.php" style="color: #0d9488; text-decoration: underline;">Ubah di Profil</a>
+                                    <i class="bi bi-info-circle"></i> Diambil dari profil akaun (format XXXXXX-01-XXXX). <a href="profil.php" style="color: #0d9488; text-decoration: underline;">Ubah di Profil</a>
                                 </span>
 
                             </div>
@@ -2117,24 +2244,27 @@ if (
             selPetak.appendChild(opt2);
         }
 
-        // Berbakar
+        // Berbakar (1 Petak)
         const optBakar = document.createElement('option');
-        optBakar.value = 'Berbakar';
-        optBakar.textContent = 'Berbakar';
+        optBakar.value = 'Berbakar (1 Petak)';
+        optBakar.textContent = 'Berbakar (1 Petak)';
         selPetak.appendChild(optBakar);
 
         // Kekalkan pilihan jika sah, atau semak initial value
+        const initPetak = (window.__INITIAL_PILIHAN_PETAK__ === 'Berbakar' || window.__INITIAL_PILIHAN_PETAK__ === 'Petak Berbakar')
+            ? 'Berbakar (1 Petak)'
+            : window.__INITIAL_PILIHAN_PETAK__;
         if (currentPetakVal === '2 Petak' && has2Petak) {
             selPetak.value = '2 Petak';
-        } else if (currentPetakVal === 'Berbakar') {
-            selPetak.value = 'Berbakar';
+        } else if (currentPetakVal === 'Berbakar (1 Petak)' || currentPetakVal === 'Berbakar') {
+            selPetak.value = 'Berbakar (1 Petak)';
         } else if (currentPetakVal === '1 Petak') {
             selPetak.value = '1 Petak';
-        } else if (window.__INITIAL_PILIHAN_PETAK__) {
-            if (window.__INITIAL_PILIHAN_PETAK__ === '2 Petak' && !has2Petak) {
+        } else if (initPetak) {
+            if (initPetak === '2 Petak' && !has2Petak) {
                 selPetak.value = '1 Petak';
             } else {
-                selPetak.value = window.__INITIAL_PILIHAN_PETAK__;
+                selPetak.value = initPetak;
             }
         } else {
             selPetak.value = '1 Petak';
@@ -2156,8 +2286,8 @@ if (
                 badge.textContent = '2 Petak';
                 badge.className = 'badge bg-info-subtle text-info border border-info ms-1';
                 badge.style.display = 'inline-block';
-            } else if (val === 'Berbakar') {
-                badge.textContent = 'Berbakar';
+            } else if (val === 'Berbakar (1 Petak)' || val === 'Berbakar') {
+                badge.textContent = 'Berbakar (1 Petak)';
                 badge.className = 'badge bg-warning-subtle text-warning border border-warning ms-1';
                 badge.style.display = 'inline-block';
             } else if (val === '1 Petak') {
@@ -2169,9 +2299,36 @@ if (
             }
         }
 
-        // Jika pilih Berbakar, autoselect Kategori Jualan kepada 'Makanan Berbakar'
-        if (val === 'Berbakar' && selKategori) {
-            selKategori.value = 'Makanan Berbakar';
+        // Hadkan pilihan Kategori Jualan mengikut Jenis Petak
+        if (selKategori) {
+            const prevKat = selKategori.value;
+            const isBakar = (val.toLowerCase().indexOf('berbakar') !== -1);
+            selKategori.innerHTML = '';
+            if (isBakar) {
+                const opt = document.createElement('option');
+                opt.value = 'Makanan Berbakar';
+                opt.textContent = 'Makanan Berbakar';
+                selKategori.appendChild(opt);
+                selKategori.value = 'Makanan Berbakar';
+            } else {
+                const opt0 = document.createElement('option');
+                opt0.value = '';
+                opt0.textContent = '-- Pilih Kategori --';
+                selKategori.appendChild(opt0);
+
+                ['Makanan Tidak Berbakar', 'Minuman'].forEach(function(k) {
+                    const opt = document.createElement('option');
+                    opt.value = k;
+                    opt.textContent = k;
+                    selKategori.appendChild(opt);
+                });
+
+                if (prevKat === 'Makanan Tidak Berbakar' || prevKat === 'Minuman') {
+                    selKategori.value = prevKat;
+                } else {
+                    selKategori.value = '';
+                }
+            }
         }
     }
 
@@ -2209,16 +2366,28 @@ if (
 
         const icInput = document.getElementById('no_kp');
         if (icInput) {
-            // Tapis input hanya digit nombor dan hadkan kepada 12 aksara tanpa dash
+            const formatIcValue = (val) => {
+                const digits = String(val || '').replace(/\D/g, '').slice(0, 12);
+                if (digits.length > 8) {
+                    return digits.slice(0, 6) + '-' + digits.slice(6, 8) + '-' + digits.slice(8);
+                }
+                if (digits.length > 6) {
+                    return digits.slice(0, 6) + '-' + digits.slice(6);
+                }
+                return digits;
+            };
+            icInput.value = formatIcValue(icInput.value);
+
+            // Auto-format kepada XXXXXX-XX-XXXX
             icInput.addEventListener('input', function() {
-                this.value = this.value.replace(/\D/g, '').slice(0, 12);
+                this.value = formatIcValue(this.value);
             });
 
-            // Tapis kandungan semasa paste
+            // Auto-format kandungan semasa paste
             icInput.addEventListener('paste', function(e) {
                 e.preventDefault();
                 const text = (e.clipboardData || window.clipboardData).getData('text');
-                this.value = text.replace(/\D/g, '').slice(0, 12);
+                this.value = formatIcValue(text);
             });
         }
 
@@ -2226,10 +2395,10 @@ if (
         const form = document.querySelector('form');
         if (form && icInput) {
             form.addEventListener('submit', function(e) {
-                const icVal = icInput.value.replace(/\D/g, '');
-                if (icVal.length !== 12) {
+                const icVal = icInput.value.trim();
+                if (!/^\d{6}-01-\d{4}$/.test(icVal)) {
                     e.preventDefault();
-                    alert('Sila pastikan No. Kad Pengenalan mengandungi tepat 12 digit nombor tanpa tanda sempang (-) (Contoh: XXXXXXXXXXXX).');
+                    alert('Permohonan hanya dibenarkan untuk pemegang No. Kad Pengenalan kod negeri 01 mengikut format XXXXXX-01-XXXX. Sila kemaskini di Profil Saya.');
                     icInput.focus();
                     return false;
                 }

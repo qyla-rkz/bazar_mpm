@@ -131,7 +131,7 @@ $baseQuery = 'dashboard.php?page=audit_log'
                     <label class="form-label small fw-semibold text-muted mb-1">Peranan</label>
                     <select name="peranan" class="form-select form-select-sm">
                         <option value="">-- Semua --</option>
-                        <?php foreach (['Super Admin', 'Admin', 'Peniaga', 'Tetamu'] as $pOpt): ?>
+                        <?php foreach (['Super Admin', 'Ketua Jabatan', 'Staf', 'Peniaga', 'Tetamu'] as $pOpt): ?>
                             <option value="<?= htmlspecialchars($pOpt, ENT_QUOTES, 'UTF-8') ?>" <?= $perananFilter === $pOpt ? 'selected' : '' ?>>
                                 <?= htmlspecialchars($pOpt, ENT_QUOTES, 'UTF-8') ?>
                             </option>

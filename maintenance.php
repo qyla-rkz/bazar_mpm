@@ -5,6 +5,27 @@ if (!isMaintenanceMode($conn)) {
     header('Location: index.php');
     exit;
 }
+
+// Ambil maklumat tarikh & masa buka/tutup terkini daripada tetapan_permohonan
+$tetapanInfo = null;
+try {
+    $qTet = $conn->query("SELECT tahun, tarikh_mula, masa_mula, tarikh_tutup, masa_tutup, catatan FROM tetapan_permohonan ORDER BY tahun DESC LIMIT 1");
+    if ($qTet && $qTet->num_rows > 0) {
+        $tetapanInfo = $qTet->fetch_assoc();
+    }
+} catch (Throwable $e) {
+    $tetapanInfo = null;
+}
+
+$tarikhBukaFmt = (!empty($tetapanInfo['tarikh_mula']))
+    ? date('d/m/Y', strtotime($tetapanInfo['tarikh_mula'])) . (!empty($tetapanInfo['masa_mula']) ? ' • ' . date('h:i A', strtotime($tetapanInfo['masa_mula'])) : '')
+    : '';
+$tarikhTutupFmt = (!empty($tetapanInfo['tarikh_tutup']))
+    ? date('d/m/Y', strtotime($tetapanInfo['tarikh_tutup'])) . (!empty($tetapanInfo['masa_tutup']) ? ' • ' . date('h:i A', strtotime($tetapanInfo['masa_tutup'])) : '')
+    : '';
+$catatanInfo = !empty($tetapanInfo['catatan'])
+    ? $tetapanInfo['catatan']
+    : (!empty($tetapanInfo['tahun']) ? 'Permohonan Bazar Ramadan ' . $tetapanInfo['tahun'] : '');
 ?>
 <!DOCTYPE html>
 <html lang="ms">
@@ -75,7 +96,55 @@ if (!isMaintenanceMode($conn)) {
             font-size: 0.95rem;
             color: #94a3b8;
             line-height: 1.6;
-            margin-bottom: 2rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .maint-schedule {
+            background: rgba(15, 23, 42, 0.55);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 16px;
+            padding: 1rem 1.25rem;
+            margin-bottom: 1.75rem;
+            text-align: left;
+        }
+
+        .maint-schedule-title {
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #fbbf24;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            margin-bottom: 0.65rem;
+            text-align: center;
+        }
+
+        .maint-schedule-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            padding: 0.45rem 0;
+            font-size: 0.88rem;
+            border-top: 1px solid rgba(148, 163, 184, 0.12);
+        }
+
+        .maint-schedule-row:first-of-type {
+            border-top: none;
+        }
+
+        .maint-schedule-label {
+            color: #94a3b8;
+            font-weight: 500;
+        }
+
+        .maint-schedule-val {
+            color: #f8fafc;
+            font-weight: 700;
+            text-align: right;
+        }
+
+        .maint-schedule-val.tutup {
+            color: #fca5a5;
         }
 
         .btn-portal {
@@ -109,6 +178,25 @@ if (!isMaintenanceMode($conn)) {
         <p class="maint-desc">
             SMART BAZAR@MUAR (Majlis Perbandaran Muar) kini sedang dinaik taraf untuk meningkatkan kualiti perkhidmatan. Sila cuba sebentar lagi.
         </p>
+        <?php if ($tarikhBukaFmt !== '' || $tarikhTutupFmt !== ''): ?>
+            <div class="maint-schedule">
+                <?php if ($catatanInfo !== ''): ?>
+                    <div class="maint-schedule-title"><?= htmlspecialchars($catatanInfo) ?></div>
+                <?php endif; ?>
+                <?php if ($tarikhBukaFmt !== ''): ?>
+                    <div class="maint-schedule-row">
+                        <span class="maint-schedule-label">Tarikh &amp; Masa Buka</span>
+                        <span class="maint-schedule-val"><?= htmlspecialchars($tarikhBukaFmt) ?></span>
+                    </div>
+                <?php endif; ?>
+                <?php if ($tarikhTutupFmt !== ''): ?>
+                    <div class="maint-schedule-row">
+                        <span class="maint-schedule-label">Tarikh &amp; Masa Tutup</span>
+                        <span class="maint-schedule-val tutup"><?= htmlspecialchars($tarikhTutupFmt) ?></span>
+                    </div>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
         <a href="login_administrator.php" class="btn-portal">Log Masuk Staf</a>
     </div>
 </body>

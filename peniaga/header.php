@@ -3,14 +3,13 @@ require_once __DIR__ . '/../api/config.php';
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-if (isset($_SESSION['peniaga_id']) || isset($_SESSION['google_email'])) {
+if (isset($_SESSION['peniaga_id'])) {
     enforceSessionTimeout(3600, '../login_peniaga.php?timeout=1');
 }
 
-$userName = $_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? 'Peniaga MPM');
-$userEmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? '');
+$userName = $_SESSION['peniaga_nama'] ?? ($_SESSION['user_nama'] ?? 'Peniaga MPM');
+$userEmail = $_SESSION['user_emel'] ?? '';
 $userPic = '';
-$isHeaderGoogleSynced = !empty($_SESSION['google_picture']);
 $currentPage = basename($_SERVER['PHP_SELF'] ?? '');
 
 $resolveHeaderPic = function($pic) {
@@ -21,41 +20,31 @@ $resolveHeaderPic = function($pic) {
     return '../' . $clean;
 };
 
-// Dapatkan gambar profil terkini (utamakan gambar_pemohon, kemudian google_picture)
+// Dapatkan gambar profil terkini (gambar_pemohon)
 if (isset($conn) && $conn) {
     $pId = (int)($_SESSION['peniaga_id'] ?? 0);
-    $pEmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? null);
+    $pEmail = $_SESSION['user_emel'] ?? null;
     if ($pId || $pEmail) {
-        $stmt = $conn->prepare("SELECT gambar_pemohon, google_picture, google_id FROM peniaga WHERE id_peniaga = ? OR email = ? LIMIT 1");
+        $stmt = $conn->prepare("SELECT gambar_pemohon FROM peniaga WHERE id_peniaga = ? OR email = ? LIMIT 1");
         if ($stmt) {
             $stmt->bind_param("is", $pId, $pEmail);
             $stmt->execute();
             $res = $stmt->get_result();
             if ($res && $row = $res->fetch_assoc()) {
-                if (!empty($row['google_id']) || !empty($row['google_picture'])) {
-                    $isHeaderGoogleSynced = true;
-                }
                 if (!empty($row['gambar_pemohon'])) {
                     $userPic = $resolveHeaderPic($row['gambar_pemohon']);
                     $_SESSION['peniaga_gambar_pemohon'] = $row['gambar_pemohon'];
-                } elseif (!empty($row['google_picture'])) {
-                    $userPic = $row['google_picture'];
-                    $_SESSION['google_picture'] = $userPic;
                 }
             }
             $stmt->close();
         }
     }
 }
-if (empty($userPic)) {
-    if (!empty($_SESSION['peniaga_gambar_pemohon'])) {
-        $userPic = $resolveHeaderPic($_SESSION['peniaga_gambar_pemohon']);
-    } elseif (!empty($_SESSION['google_picture'])) {
-        $userPic = $_SESSION['google_picture'];
-    }
+if (empty($userPic) && !empty($_SESSION['peniaga_gambar_pemohon'])) {
+    $userPic = $resolveHeaderPic($_SESSION['peniaga_gambar_pemohon']);
 }
 ?>
-<?php if (isset($_SESSION['peniaga_id']) || isset($_SESSION['google_email'])) { renderTabSessionGuard('logout.php'); } ?>
+<?php if (isset($_SESSION['peniaga_id'])) { renderTabSessionGuard('logout.php'); } ?>
 <!-- Google Font: Outfit & Bootstrap Icons -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -460,7 +449,7 @@ body {
         </li>
         <li>
             <a href="sejarah.php" class="dash-nav-link <?= ($currentPage === 'sejarah.php') ? 'active' : '' ?>">
-                <i class="bi bi-clock-history"></i> Sejarah Laporan
+                <i class="bi bi-clock-history"></i> Sejarah Permohonan
             </a>
         </li>
         <li>
@@ -491,11 +480,6 @@ body {
             <div class="peniaga-menu-header">
                 <div class="peniaga-name"><?= htmlspecialchars($userName) ?></div>
                 <div class="peniaga-email"><?= htmlspecialchars($userEmail) ?></div>
-                <?php if ($isHeaderGoogleSynced): ?>
-                    <span class="badge bg-success-subtle text-success border border-success-subtle mt-1" style="font-size:0.7rem;">
-                        <i class="bi bi-google me-1"></i> Google Diselaraskan
-                    </span>
-                <?php endif; ?>
             </div>
             <div class="dropdown-divider"></div>
             <a href="dashboard.php" class="dropdown-item item-papan">

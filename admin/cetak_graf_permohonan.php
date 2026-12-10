@@ -15,7 +15,7 @@ if (!isset($conn) || !($conn instanceof mysqli)) {
 }
 
 // Semak log masuk admin / pentadbir (RBAC)
-requireStaffRole(['Admin', 'Super Admin']);
+requireStaffRole(['Staf', 'Ketua Jabatan', 'Super Admin']);
 if (empty($_SESSION['user_staf']) && !empty($_SESSION['id_staf'])) {
     $_SESSION['user_staf'] = $_SESSION['id_staf'];
 }

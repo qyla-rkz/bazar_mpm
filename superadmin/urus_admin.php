@@ -66,6 +66,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $nama_jabatan = trim($_POST['nama_jabatan'] ?? '');
         $jawatan      = trim($_POST['jawatan'] ?? 'Pentadbir Bazar');
         $emel         = trim($_POST['emel'] ?? '');
+        $perananInput = trim($_POST['peranan'] ?? 'Staf');
+        $peranan      = in_array($perananInput, ['Staf', 'Ketua Jabatan'], true) ? $perananInput : 'Staf';
         $kata_laluan  = $_POST['kata_laluan'] ?? '';
         $status       = 'Aktif';
 
@@ -88,6 +90,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $stmtCheck->close();
 
+            // Semak kewujudan Emel
+            if ($errorMsg === '') {
+                $stmtCheckEmel = $conn->prepare("SELECT id_pengguna FROM pengguna WHERE LOWER(emel) = LOWER(?) LIMIT 1");
+                $stmtCheckEmel->bind_param("s", $emel);
+                $stmtCheckEmel->execute();
+                if ($stmtCheckEmel->get_result()->num_rows > 0) {
+                    $errorMsg = 'Emel "' . htmlspecialchars($emel) . '" telah digunakan oleh akaun lain. Sila gunakan alamat emel yang berbeza.';
+                }
+                $stmtCheckEmel->close();
+            }
+
             if ($errorMsg === '') {
                 $id_jabatan = resolveOrCreateJabatan($conn, $nama_jabatan);
                 if ($id_jabatan <= 0) {
@@ -97,22 +110,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($errorMsg === '') {
                 $hashPassword = password_hash($kata_laluan, PASSWORD_DEFAULT);
-                $peranan = 'Admin';
 
-                $stmtInsert = $conn->prepare("
-                    INSERT INTO pengguna (id_staf, nama, jawatan, emel, kata_laluan, id_jabatan, peranan, status)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                ");
-                $stmtInsert->bind_param("sssssiss", $id_staf, $nama, $jawatan, $emel, $hashPassword, $id_jabatan, $peranan, $status);
+                try {
+                    $stmtInsert = $conn->prepare("
+                        INSERT INTO pengguna (id_staf, nama, jawatan, emel, kata_laluan, id_jabatan, peranan, status)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ");
+                    $stmtInsert->bind_param("sssssiss", $id_staf, $nama, $jawatan, $emel, $hashPassword, $id_jabatan, $peranan, $status);
 
-                if ($stmtInsert->execute()) {
-                    $newAdminId = $stmtInsert->insert_id;
-                    logAuditActivity($conn, 'TAMBAH_ADMIN', "Mendaftar staf baharu: {$nama} ({$id_staf})", $newAdminId);
-                    $successMsg = 'Admin baharu "' . htmlspecialchars($nama) . '" berjaya didaftarkan ke dalam sistem.';
-                } else {
-                    $errorMsg = safeErrorMessage('Ralat pangkalan data semasa mendaftar admin.', $conn->error);
+                    if ($stmtInsert->execute()) {
+                        $newAdminId = $stmtInsert->insert_id;
+                        logAuditActivity($conn, 'TAMBAH_ADMIN', "Mendaftar {$peranan} baharu: {$nama} ({$id_staf})", $newAdminId);
+                        $successMsg = htmlspecialchars($peranan) . ' baharu "' . htmlspecialchars($nama) . '" berjaya didaftarkan ke dalam sistem.';
+                    } else {
+                        $errorMsg = safeErrorMessage('Ralat pangkalan data semasa mendaftar staf.', $conn->error);
+                    }
+                    $stmtInsert->close();
+                } catch (Throwable $e) {
+                    if (stripos($e->getMessage(), 'Duplicate entry') !== false) {
+                        $errorMsg = 'ID Staf atau alamat emel tersebut telah wujud dalam sistem. Sila gunakan maklumat yang berbeza.';
+                    } else {
+                        $errorMsg = safeErrorMessage('Ralat pangkalan data semasa mendaftar staf.', $e->getMessage());
+                    }
                 }
-                $stmtInsert->close();
             }
         }
     }
@@ -125,12 +145,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $nama_jabatan = trim($_POST['nama_jabatan'] ?? '');
         $jawatan      = trim($_POST['jawatan'] ?? '');
         $emel         = trim($_POST['emel'] ?? '');
+        $perananInput = trim($_POST['peranan'] ?? 'Staf');
+        $peranan      = in_array($perananInput, ['Staf', 'Ketua Jabatan'], true) ? $perananInput : 'Staf';
         $kata_laluan  = $_POST['kata_laluan'] ?? '';
         $status       = 'Aktif';
 
         if ($id_pengguna <= 0 || $nama === '' || $id_staf === '' || $nama_jabatan === '') {
             $errorMsg = 'Maklumat tidak lengkap. Sila isi semua ruangan wajib.';
         } else {
+            if ($emel === '') {
+                $cleanStaf = preg_replace('/[^a-zA-Z0-9]/', '', strtolower($id_staf));
+                $emel = $cleanStaf . '@mpm.gov.my';
+            }
+
             // Pastikan ID Staf unik (kecuali milik sendiri)
             $stmtCheck = $conn->prepare("SELECT id_pengguna FROM pengguna WHERE id_staf = ? AND id_pengguna != ? LIMIT 1");
             $stmtCheck->bind_param("si", $id_staf, $id_pengguna);
@@ -140,6 +167,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $stmtCheck->close();
 
+            // Pastikan Emel unik (kecuali milik sendiri)
+            if ($errorMsg === '') {
+                $stmtCheckEmel = $conn->prepare("SELECT id_pengguna FROM pengguna WHERE LOWER(emel) = LOWER(?) AND id_pengguna != ? LIMIT 1");
+                $stmtCheckEmel->bind_param("si", $emel, $id_pengguna);
+                $stmtCheckEmel->execute();
+                if ($stmtCheckEmel->get_result()->num_rows > 0) {
+                    $errorMsg = 'Emel "' . htmlspecialchars($emel) . '" telah digunakan oleh akaun lain. Sila gunakan alamat emel yang berbeza.';
+                }
+                $stmtCheckEmel->close();
+            }
+
             if ($errorMsg === '') {
                 $id_jabatan = resolveOrCreateJabatan($conn, $nama_jabatan);
                 if ($id_jabatan <= 0) {
@@ -148,38 +186,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             if ($errorMsg === '') {
-                if ($emel === '') {
-                    $cleanStaf = preg_replace('/[^a-zA-Z0-9]/', '', strtolower($id_staf));
-                    $emel = $cleanStaf . '@mpm.gov.my';
-                }
-
-                if (!empty($kata_laluan)) {
-                    if (strlen($kata_laluan) < 6) {
-                        $errorMsg = 'Kata laluan baharu mestilah sekurang-kurangnya 6 aksara.';
+                try {
+                    if (!empty($kata_laluan)) {
+                        if (strlen($kata_laluan) < 6) {
+                            $errorMsg = 'Kata laluan baharu mestilah sekurang-kurangnya 6 aksara.';
+                        } else {
+                            $hashPassword = password_hash($kata_laluan, PASSWORD_DEFAULT);
+                            $stmtUpdate = $conn->prepare("
+                                UPDATE pengguna
+                                SET id_staf = ?, nama = ?, jawatan = ?, emel = ?, kata_laluan = ?, id_jabatan = ?, peranan = ?
+                                WHERE id_pengguna = ?
+                            ");
+                            $stmtUpdate->bind_param("sssssisi", $id_staf, $nama, $jawatan, $emel, $hashPassword, $id_jabatan, $peranan, $id_pengguna);
+                            $stmtUpdate->execute();
+                            $stmtUpdate->close();
+                            logAuditActivity($conn, 'KEMASKINI_ADMIN', "Kemaskini maklumat & kata laluan ({$peranan}): {$nama} ({$id_staf})", $id_pengguna);
+                            $successMsg = 'Maklumat dan kata laluan berjaya dikemaskini.';
+                        }
                     } else {
-                        $hashPassword = password_hash($kata_laluan, PASSWORD_DEFAULT);
                         $stmtUpdate = $conn->prepare("
                             UPDATE pengguna
-                            SET id_staf = ?, nama = ?, jawatan = ?, emel = ?, kata_laluan = ?, id_jabatan = ?
+                            SET id_staf = ?, nama = ?, jawatan = ?, emel = ?, id_jabatan = ?, peranan = ?
                             WHERE id_pengguna = ?
                         ");
-                        $stmtUpdate->bind_param("sssssii", $id_staf, $nama, $jawatan, $emel, $hashPassword, $id_jabatan, $id_pengguna);
+                        $stmtUpdate->bind_param("ssssisi", $id_staf, $nama, $jawatan, $emel, $id_jabatan, $peranan, $id_pengguna);
                         $stmtUpdate->execute();
                         $stmtUpdate->close();
-                        logAuditActivity($conn, 'KEMASKINI_ADMIN', "Kemaskini maklumat & kata laluan staf: {$nama} ({$id_staf})", $id_pengguna);
-                        $successMsg = 'Maklumat dan kata laluan admin berjaya dikemaskini.';
+                        logAuditActivity($conn, 'KEMASKINI_ADMIN', "Kemaskini maklumat ({$peranan}): {$nama} ({$id_staf})", $id_pengguna);
+                        $successMsg = 'Maklumat staf berjaya dikemaskini.';
                     }
-                } else {
-                    $stmtUpdate = $conn->prepare("
-                        UPDATE pengguna
-                        SET id_staf = ?, nama = ?, jawatan = ?, emel = ?, id_jabatan = ?
-                        WHERE id_pengguna = ?
-                    ");
-                    $stmtUpdate->bind_param("ssssii", $id_staf, $nama, $jawatan, $emel, $id_jabatan, $id_pengguna);
-                    $stmtUpdate->execute();
-                    $stmtUpdate->close();
-                    logAuditActivity($conn, 'KEMASKINI_ADMIN', "Kemaskini maklumat staf: {$nama} ({$id_staf})", $id_pengguna);
-                    $successMsg = 'Maklumat staf berjaya dikemaskini.';
+                } catch (Throwable $e) {
+                    if (stripos($e->getMessage(), 'Duplicate entry') !== false) {
+                        $errorMsg = 'ID Staf atau alamat emel tersebut telah digunakan oleh akaun lain.';
+                    } else {
+                        $errorMsg = safeErrorMessage('Ralat pangkalan data semasa mengemaskini staf.', $e->getMessage());
+                    }
                 }
             }
         }
@@ -244,6 +285,7 @@ if ($resJab) {
 
 $search = trim($_GET['carian'] ?? '');
 $filterJabatan = (int)($_GET['jabatan'] ?? 0);
+$filterPeranan = trim($_GET['peranan'] ?? '');
 
 $query = "
     SELECT 
@@ -259,7 +301,7 @@ $query = "
         j.nama_jabatan
     FROM pengguna p
     LEFT JOIN jabatan j ON p.id_jabatan = j.id_jabatan
-    WHERE p.peranan = 'Admin'
+    WHERE p.peranan IN ('Staf', 'Ketua Jabatan')
 ";
 
 $params = [];
@@ -280,7 +322,13 @@ if ($filterJabatan > 0) {
     $types .= "i";
 }
 
-$query .= " ORDER BY p.id_pengguna DESC";
+if (in_array($filterPeranan, ['Staf', 'Ketua Jabatan'], true)) {
+    $query .= " AND p.peranan = ?";
+    $params[] = $filterPeranan;
+    $types .= "s";
+}
+
+$query .= " ORDER BY FIELD(p.peranan, 'Ketua Jabatan', 'Staf'), p.id_pengguna DESC";
 
 $stmtList = $conn->prepare($query);
 if (!empty($params)) {
@@ -290,11 +338,18 @@ $stmtList->execute();
 $adminList = $stmtList->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmtList->close();
 
-// Kira statistik admin
+// Kira statistik staf & ketua jabatan
 $totalAdmins = count($adminList);
 $activeAdmins = 0;
+$totalKetuaJabatan = 0;
+$totalStafBiasa = 0;
 foreach ($adminList as $a) {
     if ($a['status'] === 'Aktif') $activeAdmins++;
+    if (($a['peranan'] ?? '') === 'Ketua Jabatan') {
+        $totalKetuaJabatan++;
+    } else {
+        $totalStafBiasa++;
+    }
 }
 $inactiveAdmins = $totalAdmins - $activeAdmins;
 ?>
@@ -803,13 +858,13 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
     <!-- Header Box -->
     <div class="page-header-box">
         <div>
-            <h2>Pengurusan Staf (Admin Sistem)</h2>
-            <p>Daftar staf baharu, kemaskini maklumat staf, dan kawal status capaian admin dalam sistem.</p>
+            <h2>Pengurusan Staf &amp; Ketua Jabatan</h2>
+            <p>Daftar akaun Staf dan Ketua Jabatan, kemaskini maklumat, dan kawal status capaian dalam sistem.</p>
         </div>
         <div>
             <button type="button" class="btn-action-teal" onclick="openTambahModal()">
                 <i class="bi bi-person-plus-fill"></i>
-                Tambah Staf Baharu
+                Tambah Staf / Ketua Jabatan
             </button>
         </div>
     </div>
@@ -839,7 +894,17 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
             </div>
             <div class="admin-stat-info">
                 <div class="num"><?= $totalAdmins ?></div>
-                <div class="lbl">Jumlah Admin Berdaftar</div>
+                <div class="lbl">Jumlah Berdaftar</div>
+            </div>
+        </div>
+
+        <div class="admin-stat-card">
+            <div class="admin-stat-icon" style="background: #ede9fe; color: #6d28d9;">
+                <i class="bi bi-person-badge-fill"></i>
+            </div>
+            <div class="admin-stat-info">
+                <div class="num"><?= $totalKetuaJabatan ?></div>
+                <div class="lbl">Ketua Jabatan</div>
             </div>
         </div>
 
@@ -848,18 +913,8 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
                 <i class="bi bi-person-check-fill"></i>
             </div>
             <div class="admin-stat-info">
-                <div class="num"><?= $activeAdmins ?></div>
-                <div class="lbl">Admin Aktif</div>
-            </div>
-        </div>
-
-        <div class="admin-stat-card">
-            <div class="admin-stat-icon orange">
-                <i class="bi bi-person-x-fill"></i>
-            </div>
-            <div class="admin-stat-info">
-                <div class="num"><?= $inactiveAdmins ?></div>
-                <div class="lbl">Admin Tidak Aktif</div>
+                <div class="num"><?= $totalStafBiasa ?></div>
+                <div class="lbl">Staf</div>
             </div>
         </div>
     </div>
@@ -872,6 +927,14 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
 
             <div style="flex: 1; min-width: 200px;">
                 <input type="text" name="carian" placeholder="Cari nama, ID staf atau emel..." value="<?= htmlspecialchars($search) ?>" class="w-100">
+            </div>
+
+            <div>
+                <select name="peranan" onchange="this.form.submit()">
+                    <option value="">-- Semua Peranan --</option>
+                    <option value="Ketua Jabatan" <?= $filterPeranan === 'Ketua Jabatan' ? 'selected' : '' ?>>Ketua Jabatan</option>
+                    <option value="Staf" <?= $filterPeranan === 'Staf' ? 'selected' : '' ?>>Staf</option>
+                </select>
             </div>
 
             <div>
@@ -889,7 +952,7 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
                 <button type="submit" class="btn btn-sm btn-outline-secondary px-3">
                     <i class="bi bi-search me-1"></i> Cari
                 </button>
-                <?php if ($search !== '' || $filterJabatan > 0): ?>
+                <?php if ($search !== '' || $filterJabatan > 0 || $filterPeranan !== ''): ?>
                     <a href="dashboard.php?page=urus_admin" class="btn btn-sm btn-light px-2">Set Semula</a>
                 <?php endif; ?>
             </div>
@@ -902,19 +965,20 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
                     <tr>
                         <th style="width: 50px; text-align: center;">Bil.</th>
                         <th style="width: 120px;">ID Staf</th>
-                        <th style="min-width: 200px;">Nama Staf</th>
-                        <th style="min-width: 220px;">Jabatan</th>
-                        <th style="min-width: 200px;">Jawatan / Emel</th>
-                        <th style="width: 120px; text-align: center;">Status</th>
-                        <th style="text-align: center; width: 230px;">Tindakan</th>
+                        <th style="min-width: 190px;">Nama Staf</th>
+                        <th style="width: 145px; text-align: center;">Peranan</th>
+                        <th style="min-width: 200px;">Jabatan</th>
+                        <th style="min-width: 190px;">Jawatan / Emel</th>
+                        <th style="width: 115px; text-align: center;">Status</th>
+                        <th style="text-align: center; width: 200px;">Tindakan</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($adminList)): ?>
                         <tr>
-                            <td colspan="7" class="text-center py-5 text-muted">
+                            <td colspan="8" class="text-center py-5 text-muted">
                                 <i class="bi bi-people fs-1 d-block mb-2 text-secondary"></i>
-                                Tiada rekod staf (admin) dijumpai.
+                                Tiada rekod staf / ketua jabatan dijumpai.
                             </td>
                         </tr>
                     <?php else: ?>
@@ -929,6 +993,17 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
                                     <div style="font-size: 11.5px; color: #64748b; margin-top: 3px; display: inline-flex; align-items: center; gap: 4px;">
                                         <i class="bi bi-calendar-event text-muted"></i> Didaftar: <?= date('d/m/Y', strtotime($adm['tarikh_dicipta'])) ?>
                                     </div>
+                                </td>
+                                <td style="text-align: center;">
+                                    <?php if (($adm['peranan'] ?? '') === 'Ketua Jabatan'): ?>
+                                        <span style="display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:20px; font-size:12px; font-weight:700; background:#ede9fe; color:#6d28d9; border:1px solid #ddd6fe;">
+                                            <i class="bi bi-shield-check"></i> Ketua Jabatan
+                                        </span>
+                                    <?php else: ?>
+                                        <span style="display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:20px; font-size:12px; font-weight:700; background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd;">
+                                            <i class="bi bi-person-fill"></i> Staf
+                                        </span>
+                                    <?php endif; ?>
                                 </td>
                                 <td>
                                     <div style="font-weight: 500; color: #334155;">
@@ -989,13 +1064,21 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
 <div class="modal-backdrop-custom" id="modalTambahAdmin">
     <div class="modal-box">
         <div class="modal-header-styled">
-            <h4><i class="bi bi-person-plus-fill"></i> Tambah Staf (Admin)</h4>
+            <h4><i class="bi bi-person-plus-fill"></i> Tambah Staf / Ketua Jabatan</h4>
             <button type="button" class="modal-close-btn" onclick="closeTambahModal()">&times;</button>
         </div>
         <div class="modal-body-styled">
             <form method="POST" id="formTambahAdmin">
                 <?= csrfField() ?>
                 <input type="hidden" name="action" value="tambah_admin">
+
+                <div class="form-group-custom">
+                    <label>Peranan <span class="req">*</span></label>
+                    <select name="peranan" id="tambah_peranan" required>
+                        <option value="Staf">Staf</option>
+                        <option value="Ketua Jabatan">Ketua Jabatan</option>
+                    </select>
+                </div>
 
                 <div class="form-group-custom">
                     <label>Nama Penuh <span class="req">*</span></label>
@@ -1052,7 +1135,7 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
 <div class="modal-backdrop-custom" id="modalEditAdmin">
     <div class="modal-box">
         <div class="modal-header-styled">
-            <h4><i class="bi bi-pencil-square"></i> Kemaskini Maklumat Admin</h4>
+            <h4><i class="bi bi-pencil-square"></i> Kemaskini Maklumat Staf / Ketua Jabatan</h4>
             <button type="button" class="modal-close-btn" onclick="closeEditModal()">&times;</button>
         </div>
         <div class="modal-body-styled">
@@ -1060,6 +1143,14 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
                 <?= csrfField() ?>
                 <input type="hidden" name="action" value="kemaskini_admin">
                 <input type="hidden" name="id_pengguna" id="edit_id_pengguna">
+
+                <div class="form-group-custom">
+                    <label>Peranan <span class="req">*</span></label>
+                    <select name="peranan" id="edit_peranan" required>
+                        <option value="Staf">Staf</option>
+                        <option value="Ketua Jabatan">Ketua Jabatan</option>
+                    </select>
+                </div>
 
                 <div class="form-group-custom">
                     <label>Nama Penuh <span class="req">*</span></label>
@@ -1123,6 +1214,7 @@ function closeTambahModal() {
 
 function openEditModal(admin) {
     document.getElementById('edit_id_pengguna').value = admin.id_pengguna;
+    document.getElementById('edit_peranan').value = (admin.peranan === 'Ketua Jabatan') ? 'Ketua Jabatan' : 'Staf';
     document.getElementById('edit_nama').value = admin.nama;
     document.getElementById('edit_id_staf').value = admin.id_staf;
     document.getElementById('edit_nama_jabatan').value = admin.nama_jabatan || '';

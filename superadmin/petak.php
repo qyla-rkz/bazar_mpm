@@ -1416,7 +1416,7 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
                         <th>Status</th>
                         <th style="text-align:center;">Had 1 Petak</th>
                         <th style="text-align:center;">Had 2 Petak</th>
-                        <th style="text-align:center;">Had Berbakar</th>
+                        <th style="text-align:center;">Had Berbakar (1 Petak)</th>
                         <th style="text-align:center;">Jumlah Petak</th>
                         <th style="text-align:center;">Tetapan Had Kuota</th>
                         <th style="text-align:center;">Tindakan</th>
@@ -1822,7 +1822,7 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
 
                     <div class="mb-3">
                         <label class="form-label fw-bold d-flex justify-content-between mb-1" style="font-size:0.9rem;">
-                            <span><i class="bi bi-fire text-warning me-1"></i> Had Petak Berbakar</span>
+                            <span><i class="bi bi-fire text-warning me-1"></i> Had Petak Berbakar (1 Petak)</span>
                             <span class="text-muted small">Unit: 1 Petak Berbakar</span>
                         </label>
                         <input type="number"

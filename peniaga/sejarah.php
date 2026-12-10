@@ -9,9 +9,9 @@ if (session_status() === PHP_SESSION_NONE) {
 // Semak log masuk peniaga (RBAC)
 requirePeniagaAuth('../login_peniaga.php');
 
-$userEmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? '');
-$userName  = $_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? 'Pemohon');
-$userPic   = $_SESSION['google_picture'] ?? '';
+$userEmail = $_SESSION['user_emel'] ?? '';
+$userName  = $_SESSION['peniaga_nama'] ?? ($_SESSION['user_nama'] ?? 'Pemohon');
+$userPic   = '';
 $peniagaId = (int)($_SESSION['peniaga_id'] ?? 0);
 $peniagaUsername = $_SESSION['peniaga_username'] ?? '';
 
@@ -26,7 +26,6 @@ if ($peniagaId > 0 || !empty($userEmail)) {
         $peniaga = $pRes->fetch_assoc();
         if (!empty($peniaga['nama'])) $userName = $peniaga['nama'];
         if (!empty($peniaga['email'])) $userEmail = $peniaga['email'];
-        if (!empty($peniaga['google_picture'])) $userPic = $peniaga['google_picture'];
         if (!empty($peniaga['username'])) $peniagaUsername = $peniaga['username'];
     }
     $pStmt->close();
@@ -81,7 +80,7 @@ if ($jpRes) {
     }
 }
 if (empty($jenisPetakList)) {
-    $jenisPetakList = ['1 Petak', '2 Petak', 'Petak Berbakar'];
+    $jenisPetakList = ['1 Petak', '2 Petak', 'Berbakar (1 Petak)'];
 }
 
 // Dapatkan senarai kategori jualan untuk dropdown
@@ -119,7 +118,7 @@ if ($countStmt) {
         $c = (int)$cRow['cnt'];
         $s = $cRow['status'];
         $totalApp += $c;
-        if ($s === 'Menunggu Semakan') $pending += $c;
+        if ($s === 'Menunggu Semakan' || $s === 'Disemak') $pending += $c;
         elseif ($s === 'Perlu Kemaskini' || $s === 'Kemaskini') $needUpdate += $c;
         elseif ($s === 'Diluluskan') $approved += $c;
         elseif ($s === 'Ditolak') $rejected += $c;
@@ -660,6 +659,16 @@ function resolveDocUrl($docPath, $username = '') {
                     <?php endif; ?>
                 </div>
             <?php else: ?>
+                <?php
+                $sejLimit = 10;
+                $sejTotal = count($applications);
+                $sejTotalPages = max(1, (int)ceil($sejTotal / $sejLimit));
+                $sejPage = max(1, min($sejTotalPages, (int)($_GET['p'] ?? 1)));
+                $sejOffset = ($sejPage - 1) * $sejLimit;
+                $applicationsPage = array_slice($applications, $sejOffset, $sejLimit);
+                $sejShowStart = $sejTotal > 0 ? ($sejOffset + 1) : 0;
+                $sejShowEnd = min($sejOffset + $sejLimit, $sejTotal);
+                ?>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0">
                         <thead class="table-light">
@@ -668,18 +677,19 @@ function resolveDocUrl($docPath, $username = '') {
                                 <th>Tahun</th>
                                 <th>Tempat Tapak &amp; Pilihan Petak</th>
                                 <th>Kategori Jualan</th>
+                                <th class="text-center">No. Petak</th>
                                 <th>Tarikh Hantar</th>
                                 <th>Status</th>
                                 <th style="min-width: 170px;">Tindakan</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <?php foreach ($applications as $idx => $app): ?>
+                            <?php foreach ($applicationsPage as $idx => $app): ?>
                                 <?php
                                 $tahun = !empty($app['tahun_bazar']) ? $app['tahun_bazar'] : date('Y', strtotime($app['created_at']));
                                 ?>
                                 <tr>
-                                    <td><span class="fw-bold text-muted"><?= $idx + 1 ?></span></td>
+                                    <td><span class="fw-bold text-muted"><?= $sejOffset + $idx + 1 ?></span></td>
                                     <td>
                                         <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1">
                                             <?= htmlspecialchars($tahun) ?>
@@ -706,6 +716,20 @@ function resolveDocUrl($docPath, $username = '') {
                                             </div>
                                         <?php endif; ?>
                                     </td>
+                                    <td class="text-center">
+                                        <?php if (!empty(trim((string)($app['no_undi'] ?? '')))): ?>
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle font-monospace fw-bold px-2 py-1" style="font-size:0.82rem;">
+                                                <i class="bi bi-grid-1x2-fill me-1"></i>Petak <?= htmlspecialchars($app['no_undi']) ?>
+                                            </span>
+                                            <?php if (!empty($app['tarikh_no_undi']) && $app['tarikh_no_undi'] !== '0000-00-00 00:00:00'): ?>
+                                                <div class="text-muted" style="font-size:0.72rem; margin-top:2px;">
+                                                    <?= date('d/m/Y', strtotime($app['tarikh_no_undi'])) ?>
+                                                </div>
+                                            <?php endif; ?>
+                                        <?php else: ?>
+                                            <span class="text-muted small">-</span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td>
                                         <div style="font-size:0.88rem;"><?= date('d/m/Y', strtotime($app['created_at'])) ?></div>
                                         <div class="text-muted" style="font-size:0.75rem;"><?= date('h:i A', strtotime($app['created_at'])) ?></div>
@@ -713,6 +737,8 @@ function resolveDocUrl($docPath, $username = '') {
                                     <td>
                                         <?php if ($app['status'] === 'Menunggu Semakan'): ?>
                                             <span class="badge-status badge-pending">Menunggu Semakan</span>
+                                        <?php elseif ($app['status'] === 'Disemak'): ?>
+                                            <span class="badge-status" style="background:#eef2ff; color:#4338ca; border:1px solid #c7d2fe;">Disemak (Menunggu Kelulusan)</span>
                                         <?php elseif ($app['status'] === 'Perlu Kemaskini' || $app['status'] === 'Kemaskini'): ?>
                                             <span class="badge-status badge-update">Perlu Kemaskini</span>
                                             <?php if (!empty($app['catatan_kemaskini'])): ?>
@@ -722,13 +748,6 @@ function resolveDocUrl($docPath, $username = '') {
                                             <?php endif; ?>
                                         <?php elseif ($app['status'] === 'Diluluskan'): ?>
                                             <span class="badge-status badge-approved">Diluluskan</span>
-                                            <?php if (!empty($app['no_undi'])): ?>
-                                                <div class="mt-1">
-                                                    <span class="badge bg-success text-white font-monospace" style="font-size:0.75rem;">
-                                                        <i class="bi bi-lock-fill me-1"></i>Petak <?= htmlspecialchars($app['no_undi']) ?>
-                                                    </span>
-                                                </div>
-                                            <?php endif; ?>
                                         <?php elseif ($app['status'] === 'Ditolak'): ?>
                                             <span class="badge-status badge-rejected">Ditolak</span>
                                             <?php if (!empty($app['sebab_ditolak'])): ?>
@@ -804,6 +823,50 @@ function resolveDocUrl($docPath, $username = '') {
                         </tbody>
                     </table>
                 </div>
+
+                <?php if ($sejTotalPages > 1): ?>
+                    <?php
+                    $sejPagBase = $_GET;
+                    $buildSejPagUrl = function($targetP) use ($sejPagBase) {
+                        $q = $sejPagBase;
+                        $q['p'] = $targetP;
+                        return 'sejarah.php?' . http_build_query($q);
+                    };
+                    ?>
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 px-3 py-3 mt-2" style="border-top: 1px solid #e2e8f0; background: #f8fafc; border-radius: 0 0 12px 12px;">
+                        <div class="small text-muted">
+                            Menunjukkan <strong><?= $sejShowStart ?></strong> hingga <strong><?= $sejShowEnd ?></strong> daripada <strong><?= $sejTotal ?></strong> rekod
+                            <span class="ms-1">(Halaman <?= $sejPage ?> / <?= $sejTotalPages ?>)</span>
+                        </div>
+                        <nav aria-label="Navigasi Halaman Rekod Permohonan">
+                            <ul class="pagination pagination-sm mb-0">
+                                <li class="page-item <?= ($sejPage <= 1) ? 'disabled' : '' ?>">
+                                    <?php if ($sejPage <= 1): ?>
+                                        <span class="page-link"><i class="bi bi-chevron-left"></i> Sebelum</span>
+                                    <?php else: ?>
+                                        <a class="page-link" href="<?= htmlspecialchars($buildSejPagUrl($sejPage - 1)) ?>"><i class="bi bi-chevron-left"></i> Sebelum</a>
+                                    <?php endif; ?>
+                                </li>
+                                <?php
+                                $sejWinStart = max(1, $sejPage - 2);
+                                $sejWinEnd = min($sejTotalPages, $sejPage + 2);
+                                for ($sp = $sejWinStart; $sp <= $sejWinEnd; $sp++):
+                                ?>
+                                    <li class="page-item <?= ($sp === $sejPage) ? 'active' : '' ?>">
+                                        <a class="page-link" href="<?= htmlspecialchars($buildSejPagUrl($sp)) ?>"><?= $sp ?></a>
+                                    </li>
+                                <?php endfor; ?>
+                                <li class="page-item <?= ($sejPage >= $sejTotalPages) ? 'disabled' : '' ?>">
+                                    <?php if ($sejPage >= $sejTotalPages): ?>
+                                        <span class="page-link">Seterusnya <i class="bi bi-chevron-right"></i></span>
+                                    <?php else: ?>
+                                        <a class="page-link" href="<?= htmlspecialchars($buildSejPagUrl($sejPage + 1)) ?>">Seterusnya <i class="bi bi-chevron-right"></i></a>
+                                    <?php endif; ?>
+                                </li>
+                            </ul>
+                        </nav>
+                    </div>
+                <?php endif; ?>
             <?php endif; ?>
         </div>
     </div>

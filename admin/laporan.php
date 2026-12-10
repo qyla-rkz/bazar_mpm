@@ -8,7 +8,8 @@ if (!isset($conn) || !($conn instanceof mysqli)) {
     require_once __DIR__ . '/../api/config.php';
 }
 
-requireStaffRole(['Admin', 'Super Admin']);
+requireStaffRole(['Staf', 'Ketua Jabatan', 'Super Admin']);
+$printPrefixLaporan = (strpos($_SERVER['PHP_SELF'] ?? '', '/admin/') === false) ? '../admin/' : '';
 
 if (empty($_SESSION['user_staf']) && !empty($_SESSION['id_staf'])) {
     $_SESSION['user_staf'] = $_SESSION['id_staf'];
@@ -71,7 +72,7 @@ if ($tab === 'overall') {
     $selectedIcOverall = isset($_GET['no_ic']) ? trim($_GET['no_ic']) : '';
 
     // Senarai Jenis Petak
-    $jenisPetakListOverall = ['1 Petak', '2 Petak', 'Petak Berbakar'];
+    $jenisPetakListOverall = ['1 Petak', '2 Petak', 'Berbakar (1 Petak)'];
     $jpResO = $conn->query("SELECT DISTINCT pilihan_petak FROM permohonan_bazar WHERE pilihan_petak IS NOT NULL AND pilihan_petak != '' ORDER BY pilihan_petak ASC");
     if ($jpResO) {
         while ($jpRowO = $jpResO->fetch_assoc()) {
@@ -130,11 +131,11 @@ if ($tab === 'overall') {
     // Dapatkan semua pemohon (untuk kiraan statistik tepat Layak vs Tidak Layak + data Kehadiran & Undi Petak)
     $ovAllSql = "
         SELECT 
-            id, no_rujukan, nama_penuh, no_kp, no_telefon, gmail, 
+            id, no_rujukan, username, nama_penuh, no_kp, no_telefon, gmail, 
             lokasi_id, lokasi_bazar, pilihan_petak, kategori_jualan, jenis_kategori_jualan, 
             status, created_at, tarikh_semakan, disemak_oleh, sebab_ditolak,
             no_resit_pelbagai, no_undi, tarikh_no_undi, status_kehadiran_undi,
-            status_jual_semula, pembeli_jual_semula, no_resit_jual_semula
+            status_jual_semula, pembeli_jual_semula, pembeli_permohonan_id, no_resit_jual_semula
         FROM permohonan_bazar
         WHERE tahun_bazar = ?
     ";
@@ -171,7 +172,22 @@ if ($tab === 'overall') {
     $kelOvLower = strtolower($selectedKelayakanOverall);
     $isSimpananView = ($stOvLower === 'simpanan' || $stOvLower === 'tidak_layak');
 
+    // Peta rujukan petak asal bagi pembeli jualan semula
+    $resaleBuyerMap = [];
+    foreach ($allOverallLocationApps as $rMap) {
+        if (!empty($rMap['pembeli_permohonan_id'])) {
+            $resaleBuyerMap[(int)$rMap['pembeli_permohonan_id']] = [
+                'no_rujukan' => formatNoRujukan($rMap),
+                'nama_asal' => $rMap['nama_penuh'] ?? '-'
+            ];
+        }
+    }
+
     foreach ($allOverallLocationApps as $row) {
+        $rowIdInt = (int)$row['id'];
+        $isJualanSemulaRow = (strpos((string)($row['username'] ?? ''), 'jual_semula_') === 0 || isset($resaleBuyerMap[$rowIdInt]));
+        $row['_is_jualan_semula'] = $isJualanSemulaRow;
+        $row['_asal_jualan_semula'] = $resaleBuyerMap[$rowIdInt] ?? null;
         $qInfo = $quotaDataOverall['by_id'][(int)$row['id']] ?? [
             'is_layak' => false,
             'is_simpanan' => false,
@@ -205,9 +221,11 @@ if ($tab === 'overall') {
             $overallStats['total_tolak']++;
         }
 
-        // Tapisan Paparan Kelayakan (Semua / Lulus / Simpanan / Ditolak)
+        // Tapisan Paparan Kelayakan (Semua / Lulus / Simpanan / Ditolak / Jualan Semula)
         if ($selectedStatusOverall !== '' && $stOvLower !== 'semua' && $stOvLower !== 'overall') {
-            if ($stOvLower === 'diluluskan' || $stOvLower === 'lulus' || $stOvLower === 'layak') {
+            if ($stOvLower === 'jualan_semula') {
+                if (!$isJualanSemulaRow) continue;
+            } elseif ($stOvLower === 'diluluskan' || $stOvLower === 'lulus' || $stOvLower === 'layak') {
                 if ($rowSt !== 'Diluluskan' || empty($qInfo['is_layak'])) continue;
             } elseif ($stOvLower === 'simpanan' || $stOvLower === 'tidak_layak') {
                 if (empty($qInfo['is_simpanan'])) continue;
@@ -242,6 +260,16 @@ if ($tab === 'overall') {
 
         $overallApplicants[] = $row;
     }
+
+    // Pagination Senarai Rekod Permohonan (10 rekod setiap halaman)
+    $perPageOverall = 10;
+    $totalOverallRecords = count($overallApplicants);
+    $totalOverallPages = max(1, (int)ceil($totalOverallRecords / $perPageOverall));
+    $currentOverallPage = max(1, min($totalOverallPages, (int)($_GET['p'] ?? 1)));
+    $overallOffset = ($currentOverallPage - 1) * $perPageOverall;
+    $overallApplicantsPage = array_slice($overallApplicants, $overallOffset, $perPageOverall);
+    $overallShowStart = $totalOverallRecords > 0 ? ($overallOffset + 1) : 0;
+    $overallShowEnd = min($overallOffset + $perPageOverall, $totalOverallRecords);
 }
 
 // =========================================================
@@ -2235,6 +2263,7 @@ try {
                             <option value="" <?= ($selectedStatusOverall === '' || $stOvLower === 'semua' || $stOvLower === 'overall') ? 'selected' : '' ?>>Semua (Keseluruhan)</option>
                             <option value="lulus" <?= ($stOvLower === 'lulus' || $stOvLower === 'diluluskan' || $stOvLower === 'layak') ? 'selected' : '' ?>>Lulus</option>
                             <option value="simpanan" <?= ($stOvLower === 'simpanan' || $stOvLower === 'tidak_layak') ? 'selected' : '' ?>>Simpanan</option>
+                            <option value="jualan_semula" <?= ($stOvLower === 'jualan_semula') ? 'selected' : '' ?>>Jualan Semula</option>
                             <option value="Ditolak" <?= ($stOvLower === 'ditolak' || $stOvLower === 'tolak' || $stOvLower === 'tidak diluluskan') ? 'selected' : '' ?>>Ditolak</option>
                         </select>
                     </div>
@@ -2331,7 +2360,10 @@ try {
                     <?php
                     $printStatusOverall = 'overall';
                     $printBtnLabel = 'Cetak Senarai Keseluruhan';
-                    if ($stOvLower === 'lulus' || $stOvLower === 'diluluskan' || $stOvLower === 'layak') {
+                    if ($stOvLower === 'jualan_semula') {
+                        $printStatusOverall = 'jualan_semula';
+                        $printBtnLabel = 'Cetak Senarai Jualan Semula';
+                    } elseif ($stOvLower === 'lulus' || $stOvLower === 'diluluskan' || $stOvLower === 'layak') {
                         $printStatusOverall = 'lulus';
                         $printBtnLabel = 'Cetak Senarai Lulus';
                     } elseif ($isSimpananView) {
@@ -2342,7 +2374,7 @@ try {
                         $printBtnLabel = 'Cetak Senarai Ditolak';
                     }
                     ?>
-                    <a href="cetak_rekod_permohonan.php?lokasi=<?= urlencode($namaLokasiOverall) ?>&tahun=<?= $selectedTahunOverall ?>&status=<?= urlencode($printStatusOverall) ?><?= !empty($selectedPetakOverall) ? '&jenis_petak=' . urlencode($selectedPetakOverall) : '' ?><?= !empty($selectedKategoriOverall) ? '&kategori=' . urlencode($selectedKategoriOverall) : '' ?><?= !empty($selectedIcOverall) ? '&no_ic=' . urlencode($selectedIcOverall) : '' ?>" target="_blank" class="btn-overall-print">
+                    <a href="<?= $printPrefixLaporan ?>cetak_rekod_permohonan.php?lokasi=<?= urlencode($namaLokasiOverall) ?>&tahun=<?= $selectedTahunOverall ?>&status=<?= urlencode($printStatusOverall) ?><?= !empty($selectedPetakOverall) ? '&jenis_petak=' . urlencode($selectedPetakOverall) : '' ?><?= !empty($selectedKategoriOverall) ? '&kategori=' . urlencode($selectedKategoriOverall) : '' ?><?= !empty($selectedIcOverall) ? '&no_ic=' . urlencode($selectedIcOverall) : '' ?>" target="_blank" class="btn-overall-print">
                         <i class="bi bi-printer"></i> <?= htmlspecialchars($printBtnLabel) ?>
                     </a>
                 </div>
@@ -2371,7 +2403,7 @@ try {
                             </tr>
                         </thead>
                         <tbody>
-                            <?php $bilO = 1; foreach ($overallApplicants as $row): ?>
+                            <?php $bilO = $overallOffset + 1; foreach ($overallApplicantsPage as $row): ?>
                                 <?php
                                 $qInfoO = $row['_quota'] ?? ['is_layak' => false, 'is_simpanan' => false, 'simpanan_rank' => null, 'label' => 'Tidak Layak', 'sebab' => '-'];
                                 $ts = !empty($row['created_at']) ? strtotime($row['created_at']) : 0;
@@ -2385,6 +2417,10 @@ try {
                                     $statusBadgeClass = 'status-lulus';
                                     $statusIcon = 'bi-check-circle-fill';
                                     $statusLabel = 'Lulus';
+                                } elseif ($st === 'Disemak') {
+                                    $statusBadgeClass = 'status-menunggu';
+                                    $statusIcon = 'bi-check2-all';
+                                    $statusLabel = 'Disemak';
                                 } elseif ($st === 'Menunggu Semakan') {
                                     $statusBadgeClass = 'status-menunggu';
                                     $statusIcon = 'bi-clock-fill';
@@ -2407,7 +2443,18 @@ try {
                                         <?php endif; ?>
                                     </td>
                                     <td>
-                                        <div class="applicant-name"><?= htmlspecialchars($row['nama_penuh'] ?? '-') ?></div>
+                                        <div class="applicant-name">
+                                            <?= htmlspecialchars($row['nama_penuh'] ?? '-') ?>
+                                            <?php if (!empty($row['_is_jualan_semula'])): ?>
+                                                <span class="badge ms-1" style="background:#ede9fe; color:#6d28d9; border:1px solid #c4b5fd; font-size:10px; font-weight:700; vertical-align:middle;" title="<?= !empty($row['_asal_jualan_semula']) ? ('Ganti petak asal: ' . htmlspecialchars($row['_asal_jualan_semula']['no_rujukan'] . ' - ' . $row['_asal_jualan_semula']['nama_asal'])) : 'Peniaga Petak Dijual Semula' ?>">
+                                                    <i class="bi bi-shop-window me-1"></i>Jualan Semula
+                                                </span>
+                                            <?php elseif (($row['status_jual_semula'] ?? '') === 'Telah Dijual Semula'): ?>
+                                                <span class="badge ms-1" style="background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; font-size:10px; font-weight:600; vertical-align:middle;">
+                                                    Petak Dijual Semula
+                                                </span>
+                                            <?php endif; ?>
+                                        </div>
                                         <div class="small fw-bold font-monospace" style="color:#0f766e; font-size:11px;"><?= htmlspecialchars(formatNoRujukan($row)) ?></div>
                                         <?php if (!$isSimpananView): ?>
                                             <div class="applicant-email"><i class="bi bi-envelope me-1"></i><?= htmlspecialchars($row['gmail'] ?? '-') ?></div>
@@ -2550,7 +2597,7 @@ try {
                                         </td>
                                     <?php endif; ?>
                                     <td style="text-align: center;">
-                                        <a href="laporan_permohonan_detail.php?id=<?= (int)$row['id'] ?>" target="_blank" class="btn-view-app" title="Lihat Butiran Permohonan">
+                                        <a href="<?= $printPrefixLaporan ?>laporan_permohonan_detail.php?id=<?= (int)$row['id'] ?>" target="_blank" class="btn-view-app" title="Lihat Butiran Permohonan">
                                             <i class="bi bi-eye"></i> Lihat
                                         </a>
                                     </td>
@@ -2558,6 +2605,69 @@ try {
                             <?php endforeach; ?>
                         </tbody>
                     </table>
+                </div>
+
+                <?php
+                // Bina URL asas bagi pautan pagination dengan mengekalkan semua tapisan aktif
+                $pagBaseParams = $_GET;
+                $pagBaseParams['page'] = $_GET['page'] ?? 'laporan';
+                $pagBaseParams['tab'] = 'overall';
+                $buildPagUrl = function($targetPage) use ($pagBaseParams) {
+                    $p = $pagBaseParams;
+                    $p['p'] = $targetPage;
+                    return 'dashboard.php?' . http_build_query($p);
+                };
+                ?>
+                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:16px 20px; border-top:1px solid #e2e8f0; background:#f8fafc; border-radius:0 0 14px 14px;">
+                    <div style="font-size:13px; color:#475569; font-weight:500;">
+                        Menunjukkan <strong style="color:#0f172a;"><?= $overallShowStart ?></strong> hingga <strong style="color:#0f172a;"><?= $overallShowEnd ?></strong> daripada <strong style="color:#0f172a;"><?= $totalOverallRecords ?></strong> rekod
+                        <span style="color:#94a3b8; margin-left:6px;">(Halaman <?= $currentOverallPage ?> / <?= $totalOverallPages ?>)</span>
+                    </div>
+
+                    <?php if ($totalOverallPages > 1): ?>
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                            <?php if ($currentOverallPage > 1): ?>
+                                <a href="<?= htmlspecialchars($buildPagUrl($currentOverallPage - 1)) ?>" style="display:inline-flex; align-items:center; gap:5px; padding:7px 13px; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; font-size:13px; font-weight:600; text-decoration:none;">
+                                    <i class="bi bi-chevron-left"></i> Sebelum
+                                </a>
+                            <?php else: ?>
+                                <span style="display:inline-flex; align-items:center; gap:5px; padding:7px 13px; border-radius:8px; border:1px solid #e2e8f0; background:#f1f5f9; color:#94a3b8; font-size:13px; font-weight:600; cursor:not-allowed;">
+                                    <i class="bi bi-chevron-left"></i> Sebelum
+                                </span>
+                            <?php endif; ?>
+
+                            <?php
+                            $winStart = max(1, $currentOverallPage - 2);
+                            $winEnd = min($totalOverallPages, $currentOverallPage + 2);
+                            if ($winStart > 1): ?>
+                                <a href="<?= htmlspecialchars($buildPagUrl(1)) ?>" style="min-width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; font-size:13px; font-weight:600; text-decoration:none;">1</a>
+                                <?php if ($winStart > 2): ?><span style="color:#94a3b8; padding:0 4px;">...</span><?php endif; ?>
+                            <?php endif; ?>
+
+                            <?php for ($pg = $winStart; $pg <= $winEnd; $pg++): ?>
+                                <?php if ($pg === $currentOverallPage): ?>
+                                    <span style="min-width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid #0f766e; background:#0f766e; color:#ffffff; font-size:13px; font-weight:700;"><?= $pg ?></span>
+                                <?php else: ?>
+                                    <a href="<?= htmlspecialchars($buildPagUrl($pg)) ?>" style="min-width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; font-size:13px; font-weight:600; text-decoration:none;"><?= $pg ?></a>
+                                <?php endif; ?>
+                            <?php endfor; ?>
+
+                            <?php if ($winEnd < $totalOverallPages): ?>
+                                <?php if ($winEnd < $totalOverallPages - 1): ?><span style="color:#94a3b8; padding:0 4px;">...</span><?php endif; ?>
+                                <a href="<?= htmlspecialchars($buildPagUrl($totalOverallPages)) ?>" style="min-width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; font-size:13px; font-weight:600; text-decoration:none;"><?= $totalOverallPages ?></a>
+                            <?php endif; ?>
+
+                            <?php if ($currentOverallPage < $totalOverallPages): ?>
+                                <a href="<?= htmlspecialchars($buildPagUrl($currentOverallPage + 1)) ?>" style="display:inline-flex; align-items:center; gap:5px; padding:7px 13px; border-radius:8px; border:1px solid #0f766e; background:#0f766e; color:#ffffff; font-size:13px; font-weight:600; text-decoration:none;">
+                                    Seterusnya <i class="bi bi-chevron-right"></i>
+                                </a>
+                            <?php else: ?>
+                                <span style="display:inline-flex; align-items:center; gap:5px; padding:7px 13px; border-radius:8px; border:1px solid #e2e8f0; background:#f1f5f9; color:#94a3b8; font-size:13px; font-weight:600; cursor:not-allowed;">
+                                    Seterusnya <i class="bi bi-chevron-right"></i>
+                                </span>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
                 </div>
             <?php else: ?>
                 <div class="overall-empty-state">
@@ -2733,7 +2843,7 @@ try {
 
                 <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
                     <a
-                        href="cetak_borang_lokasi.php?tahun=<?= urlencode($tahunDipilih) ?>"
+                        href="<?= $printPrefixLaporan ?>cetak_borang_lokasi.php?tahun=<?= urlencode($tahunDipilih) ?>"
                         target="_blank"
                         class="filter-button"
                         style="text-decoration:none;">

@@ -6,7 +6,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-$isLoggedIn = isset($_SESSION['google_email']) || isset($_SESSION['user_id']);
+$isLoggedIn = isset($_SESSION['peniaga_id']) || isset($_SESSION['user_id']);
 $userPeranan = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
 if ($userPeranan === 'Super Admin') {
     $loginText = "Dashboard";
@@ -477,7 +477,7 @@ if ($userPeranan === 'Super Admin') {
                 <ol style="color: #475569; font-size: 0.92rem; line-height: 1.85; margin-bottom: 1.5rem; padding-left: 20px;">
                     <li style="margin-bottom: 6px;">Pemohon mestilah <strong>Warganegara Malaysia</strong> dan berumur <strong>18 tahun ke atas</strong> pada tarikh permohonan dibuat.</li>
                     <li style="margin-bottom: 6px;">Keutamaan diberikan kepada individu yg mempunyai kad pengenalan beralamatkan kawasan daerah Muar serta penduduk yang menetap di dalam kawasan daerah Muar.</li>
-                    <li style="margin-bottom: 6px;">Bagi penjual makanan dan minuman, pemohon serta semua pembantu gerai wajib telah menerima <strong>Suntikan Pelalian Anti-Tifoid</strong> yang masih sah laku.</li>
+                    <li style="margin-bottom: 6px;">Bagi penjual makanan dan minuman, pemohon serta semua pembantu gerai wajib telah menerima <strong>Suntikan Anti-Tifoid</strong> yang masih sah laku.</li>
                     <li style="margin-bottom: 6px;">Pemohon serta pembantu wajib mempunyai <strong>Sijil Kursus Pengendalian Makanan</strong> yang diiktiraf oleh Kementerian Kesihatan Malaysia (KKM).</li>
                     <li style="margin-bottom: 6px;">Permohonan hendaklah dibuat secara atas talian melalui portal <strong>SMART BAZAR@MUAR</strong> sebelum tarikh tutup rasmi.</li>
                 </ol>

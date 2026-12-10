@@ -302,13 +302,13 @@ if (!function_exists('logAuditActivity')) {
             $userIdentifier = $overrideUser['user_identifier'] ?? (
                 $_SESSION['user_staf'] ?? (
                     $_SESSION['peniaga_username'] ?? (
-                        $_SESSION['user_emel'] ?? ($_SESSION['google_email'] ?? 'guest')
+                        $_SESSION['user_emel'] ?? 'guest'
                     )
                 )
             );
             $userNama = $overrideUser['user_nama'] ?? (
                 $_SESSION['user_nama'] ?? (
-                    $_SESSION['peniaga_nama'] ?? ($_SESSION['google_name'] ?? 'Tetamu')
+                    $_SESSION['peniaga_nama'] ?? 'Tetamu'
                 )
             );
             $peranan = $overrideUser['peranan'] ?? (
@@ -348,10 +348,10 @@ if (!function_exists('logAuditActivity')) {
 
 if (!function_exists('requireStaffRole')) {
     /**
-     * Kuatkuasakan kawalan akses peranan (RBAC) bagi halaman / API Staf (Admin & Super Admin).
+     * Kuatkuasakan kawalan akses peranan (RBAC) bagi halaman / API Staf (Staf, Ketua Jabatan & Super Admin).
      * Menyekat sesi Peniaga walaupun berlaku pertindihan ID antara jadual peniaga dan pengguna.
      */
-    function requireStaffRole(array $allowedRoles = ['Admin', 'Super Admin'], string $redirectUrl = '../login_administrator.php', bool $isJson = false) {
+    function requireStaffRole(array $allowedRoles = ['Staf', 'Ketua Jabatan', 'Super Admin'], string $redirectUrl = '../login_administrator.php', bool $isJson = false) {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
@@ -386,8 +386,8 @@ if (!function_exists('requirePeniagaAuth')) {
         }
         $accountType = $_SESSION['account_type'] ?? '';
         $role = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
-        $isStaffSession = ($accountType === 'staff' || in_array($role, ['Admin', 'Super Admin'], true));
-        $hasPeniagaIdentity = (!empty($_SESSION['peniaga_id']) || !empty($_SESSION['google_email']));
+        $isStaffSession = ($accountType === 'staff' || in_array($role, ['Staf', 'Ketua Jabatan', 'Admin', 'Super Admin'], true));
+        $hasPeniagaIdentity = !empty($_SESSION['peniaga_id']);
         if ($isStaffSession || !$hasPeniagaIdentity) {
             header('Location: ' . $redirectUrl);
             exit;
@@ -429,7 +429,7 @@ if (!function_exists('enforceMaintenanceMode')) {
             session_start();
         }
         $role = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
-        if (in_array($role, ['Admin', 'Super Admin'], true) && ($_SESSION['account_type'] ?? '') !== 'peniaga') {
+        if (in_array($role, ['Staf', 'Ketua Jabatan', 'Admin', 'Super Admin'], true) && ($_SESSION['account_type'] ?? '') !== 'peniaga') {
             return;
         }
         if (isMaintenanceMode($conn)) {

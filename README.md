@@ -7,7 +7,7 @@ Sistem web bersepadu bagi menguruskan permohonan petak Bazar Ramadan di bawah pe
 ## ✨ Fungsi Utama Mengikut Peranan
 
 ### 1. 👤 Pemohon / Staf (`staff/`)
-- Log masuk selamat melalui Google OAuth atau akaun berdaftar.
+- Log masuk selamat menggunakan akaun berdaftar.
 - Mengisi dan menghantar borang permohonan petak bazar berserta muat naik dokumen (SSM, Suntikan Tifoid, Sijil Pengendali Makanan, Kad Pengenalan).
 - Semak status permohonan (Menunggu Semakan, Perlu Kemaskini, Diluluskan, Ditolak).
 - Kemaskini maklumat atau dokumen permohonan jika diminta oleh pentadbir.
@@ -54,7 +54,7 @@ bazar_mpm/
 ├── uploads/               # Simpanan fail muat naik
 │   ├── permohonan/        # Dokumen PDF / sokongan pemohon
 │   └── maklumat/          # Gambar hebahan dan maklumat
-├── .env                   # Konfigurasi pangkalan data, SMTP, dan Google OAuth
+├── .env                   # Konfigurasi pangkalan data dan SMTP
 ├── .gitignore             # Fail pengecualian penjejakan Git
 ├── .htaccess              # Kawalan keselamatan pelayan web & sekatan fail sensitif
 ├── bazar_mpm.sql          # Skema struktur dan data pangkalan data

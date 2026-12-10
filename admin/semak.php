@@ -5,7 +5,88 @@
  */
 
 require_once __DIR__ . '/../api/config.php';
-requireStaffRole(['Admin', 'Super Admin']);
+requireStaffRole(['Staf', 'Ketua Jabatan', 'Super Admin']);
+
+$currentUserRole = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
+$canApprove = in_array($currentUserRole, ['Ketua Jabatan', 'Super Admin'], true);
+
+/* =========================================================
+   HANDLE KELULUSAN BELI TAPAK (SENARAI SIMPANAN) - KETUA JABATAN
+========================================================= */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'kelulusan_beli_simpanan' && $canApprove) {
+    if (!verifyCsrfToken()) {
+        header('Location: dashboard.php?page=semak&error=csrf');
+        exit;
+    }
+    $tapakId = (int)($_POST['tapak_id'] ?? 0);
+    $simpananId = (int)($_POST['simpanan_id'] ?? 0);
+    $keputusan = trim($_POST['keputusan'] ?? '');
+    $approverName = trim($_SESSION['user_staf'] ?? ($_SESSION['user_nama'] ?? 'Ketua Jabatan'));
+
+    if ($tapakId > 0 && $simpananId > 0 && in_array($keputusan, ['lulus', 'tolak'], true)) {
+        $stmtTap = $conn->prepare("SELECT id, no_undi, no_resit_jual_semula, lokasi_bazar, pembeli_jual_semula FROM permohonan_bazar WHERE id = ? AND pembeli_permohonan_id = ? AND status_jual_semula = 'Menunggu Kelulusan' LIMIT 1");
+        $stmtTap->bind_param("ii", $tapakId, $simpananId);
+        $stmtTap->execute();
+        $tapRow = $stmtTap->get_result()->fetch_assoc();
+        $stmtTap->close();
+
+        if ($tapRow) {
+            $conn->begin_transaction();
+            try {
+                if ($keputusan === 'lulus') {
+                    $u1 = $conn->prepare("UPDATE permohonan_bazar SET status_jual_semula = 'Telah Dijual Semula' WHERE id = ? LIMIT 1");
+                    $u1->bind_param("i", $tapakId);
+                    $u1->execute();
+                    $u1->close();
+
+                    $noUndiTap = (string)($tapRow['no_undi'] ?? '');
+                    $noResitTap = (string)($tapRow['no_resit_jual_semula'] ?? '');
+                    $u2 = $conn->prepare("UPDATE permohonan_bazar SET status_gantian = 'Dipilih Gantian', tarikh_dipilih_gantian = NOW(), no_undi = COALESCE(NULLIF(?, ''), no_undi), no_resit_pelbagai = COALESCE(NULLIF(?, ''), no_resit_pelbagai), status_kehadiran_undi = 'Hadir', diluluskan_oleh = ?, tarikh_diluluskan = NOW() WHERE id = ? LIMIT 1");
+                    $u2->bind_param("sssi", $noUndiTap, $noResitTap, $approverName, $simpananId);
+                    $u2->execute();
+                    $u2->close();
+
+                    logAuditActivity($conn, 'LULUS_BELI_TAPAK_SIMPANAN', "Ketua Jabatan meluluskan pembelian tapak jualan semula bagi peniaga simpanan " . ($tapRow['pembeli_jual_semula'] ?? '') . " (Resit: {$noResitTap})", $simpananId);
+                } else {
+                    $u1 = $conn->prepare("UPDATE permohonan_bazar SET status_jual_semula = 'Tersedia', pembeli_jual_semula = NULL, pembeli_permohonan_id = NULL, no_resit_jual_semula = NULL, tarikh_jual_semula = NULL WHERE id = ? LIMIT 1");
+                    $u1->bind_param("i", $tapakId);
+                    $u1->execute();
+                    $u1->close();
+
+                    logAuditActivity($conn, 'TOLAK_BELI_TAPAK_SIMPANAN', "Ketua Jabatan menolak pembelian tapak jualan semula bagi peniaga simpanan " . ($tapRow['pembeli_jual_semula'] ?? ''), $simpananId);
+                }
+                $conn->commit();
+
+                // Hanya hantar e-mel apabila Ketua Jabatan MENGESAHKAN/MELULUSKAN pembelian tapak (tanpa menyebut Senarai Simpanan)
+                if ($keputusan === 'lulus') {
+                    require_once __DIR__ . '/../api/email_function.php';
+                    $stmtBuyerEmail = $conn->prepare("SELECT id, no_rujukan, username, gmail, nama_penuh, lokasi_bazar, kategori_jualan, jenis_kategori_jualan, tahun_bazar, no_undi, no_resit_pelbagai FROM permohonan_bazar WHERE id = ? LIMIT 1");
+                    if ($stmtBuyerEmail) {
+                        $stmtBuyerEmail->bind_param("i", $simpananId);
+                        $stmtBuyerEmail->execute();
+                        $buyerRowEmail = $stmtBuyerEmail->get_result()->fetch_assoc();
+                        $stmtBuyerEmail->close();
+                        if ($buyerRowEmail) {
+                            $tEmailSim = resolvePeniagaEmail($conn, $buyerRowEmail);
+                            if ($tEmailSim !== '') {
+                                $msgSim = "Tahniah! Permohonan tapak Bazar Ramadan MPM anda di " . ($tapRow['lokasi_bazar'] ?? '') . " (Petak " . ($tapRow['no_undi'] ?? '-') . ", No. Resit Pelbagai: " . ($tapRow['no_resit_jual_semula'] ?? '-') . ") telah disahkan dan diluluskan oleh Majlis Perbandaran Muar.";
+                                @sendPermohonanEmail($tEmailSim, $buyerRowEmail['nama_penuh'], 'Kemaskini Status', $msgSim, 'Pengesahan Perolehan Tapak Bazar Ramadan MPM', array_merge($buyerRowEmail, [
+                                    'lokasi_bazar' => $tapRow['lokasi_bazar'] ?? $buyerRowEmail['lokasi_bazar'],
+                                    'no_undi' => $tapRow['no_undi'] ?? $buyerRowEmail['no_undi'],
+                                    'no_resit_pelbagai' => $tapRow['no_resit_jual_semula'] ?? $buyerRowEmail['no_resit_pelbagai'],
+                                ]));
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable $e) {
+                $conn->rollback();
+            }
+        }
+    }
+    header('Location: dashboard.php?page=semak&simpanan_updated=1');
+    exit;
+}
 
 if (!function_exists('safeRedirect')) {
     function safeRedirect($url) {
@@ -75,12 +156,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['status'])) {
         safeRedirect('dashboard.php?page=semak&error=invalid');
     }
 
-    $allowedStatus = ['Diluluskan', 'Perlu Kemaskini', 'Ditolak'];
+    $allowedStatus = $canApprove
+        ? ['Diluluskan', 'Disemak', 'Perlu Kemaskini', 'Ditolak', 'Tidak Layak']
+        : ['Disemak', 'Perlu Kemaskini', 'Ditolak', 'Tidak Layak'];
     if (!in_array($status, $allowedStatus, true)) {
-        safeRedirect('dashboard.php?page=semak&error=status');
+        safeRedirect('dashboard.php?page=semak&id=' . $post_id . '&error=status');
     }
 
-    if (($status === 'Perlu Kemaskini' || $status === 'Ditolak') && $catatan === '') {
+    if (($status === 'Perlu Kemaskini' || $status === 'Ditolak' || $status === 'Tidak Layak') && $catatan === '') {
         safeRedirect('dashboard.php?page=semak&id=' . $post_id . '&error=catatan');
     }
 
@@ -88,7 +171,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['status'])) {
         $email_content = 'Permohonan telah disemak dan diluluskan.';
     }
 
-    $chkSql = "SELECT id, gmail, username, nama_penuh, no_kp, no_telefon, lokasi_bazar, kategori_jualan, jenis_kategori_jualan, tahun_bazar, status FROM permohonan_bazar WHERE id = ? LIMIT 1";
+    $chkSql = "SELECT id, gmail, username, nama_penuh, no_kp, no_telefon, lokasi_id, lokasi_bazar, pilihan_petak, kategori_jualan, jenis_kategori_jualan, tahun_bazar, status FROM permohonan_bazar WHERE id = ? LIMIT 1";
     $chkStmt = mysqli_prepare($conn, $chkSql);
     mysqli_stmt_bind_param($chkStmt, 'i', $post_id);
     mysqli_stmt_execute($chkStmt);
@@ -104,9 +187,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['status'])) {
         safeRedirect('dashboard.php?page=semak&id=' . $post_id . '&error=finalized');
     }
 
-    // Sekat tindakan lulus atau tolak jika peniaga masih belum menghantar borang kemaskini
-    if ($permohonanRow['status'] === 'Perlu Kemaskini' && in_array($status, ['Diluluskan', 'Ditolak'], true)) {
+    // Sekat tindakan lulus, disemak atau tolak jika peniaga masih belum menghantar borang kemaskini
+    if ($permohonanRow['status'] === 'Perlu Kemaskini' && in_array($status, ['Diluluskan', 'Disemak', 'Ditolak', 'Tidak Layak'], true)) {
         safeRedirect('dashboard.php?page=semak&id=' . $post_id . '&error=sedang_kemaskini');
+    }
+
+    // Semak had kuota utama & had 10% senarai simpanan (floor) bagi jenis petak permohonan ini
+    $thnRowCheck = $permohonanRow['tahun_bazar'] ?? date('Y');
+    $lidRowCheck = (int)($permohonanRow['lokasi_id'] ?? 0);
+    $lokNameCheck = strtolower(trim((string)($permohonanRow['lokasi_bazar'] ?? '')));
+    $typeKeyCheck = normalizePetakTypeKey($permohonanRow['pilihan_petak'] ?? '1 Petak');
+    $qDataCheck = getQuotaEligibilityData($conn, $thnRowCheck);
+    $locSumCheck = $qDataCheck['location_summary'][$lidRowCheck]
+        ?? ($qDataCheck['location_summary_by_name'][$lokNameCheck] ?? null);
+    $isQuotaAndSimpananFullPost = false;
+    if ($locSumCheck) {
+        if (!empty($locSumCheck['has_type_quotas']) && isset($locSumCheck['by_type'][$typeKeyCheck])) {
+            $isQuotaAndSimpananFullPost = !empty($locSumCheck['by_type'][$typeKeyCheck]['is_full']);
+        } else {
+            $pNeedCheck = ($typeKeyCheck === '2petak') ? 2 : 1;
+            $mainFull = ((int)$locSumCheck['orig_petak'] + $pNeedCheck) > (int)$locSumCheck['kuota'];
+            $simFull = (int)$locSumCheck['simpanan_count'] >= (int)$locSumCheck['simpanan_limit_total'];
+            $isQuotaAndSimpananFullPost = ($mainFull && $simFull);
+        }
+    }
+
+    // Jika kuota petak + 10% had simpanan sudah penuh, permohonan tidak boleh diluluskan -> auto Tidak Layak (wajib letak sebab sebelum hantar e-mel)
+    if ($status === 'Diluluskan' && $isQuotaAndSimpananFullPost) {
+        if ($catatan === '') {
+            $redIcFull = !empty($permohonanRow['no_kp']) ? '&no_kp=' . urlencode($permohonanRow['no_kp']) : '';
+            safeRedirect('dashboard.php?page=semak&id=' . $post_id . $redIcFull . '&error=kuota_penuh_sebab');
+        }
+        $status = 'Tidak Layak';
     }
 
     // Dapatkan alamat e-mel daripada profil peniaga berdaftar (jadual peniaga)
@@ -141,18 +253,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['status'])) {
 
     mysqli_begin_transaction($conn);
     try {
-        if ($status === 'Diluluskan') {
-            $upSql = "UPDATE permohonan_bazar SET status = ?, tarikh_semakan = NOW(), disemak_oleh = ?, catatan_kemaskini = NULL, email_content = ?, sebab_ditolak = NULL WHERE id = ?";
+        $dbStatus = ($status === 'Tidak Layak') ? 'Ditolak' : $status;
+        if ($dbStatus === 'Diluluskan') {
+            $upSql = "UPDATE permohonan_bazar
+                      SET status = ?,
+                          diluluskan_oleh = ?,
+                          tarikh_diluluskan = NOW(),
+                          disemak_oleh = COALESCE(NULLIF(disemak_oleh, ''), ?),
+                          tarikh_semakan = COALESCE(tarikh_semakan, NOW()),
+                          catatan_kemaskini = NULL,
+                          email_content = ?,
+                          sebab_ditolak = NULL
+                      WHERE id = ?";
             $upStmt = mysqli_prepare($conn, $upSql);
-            mysqli_stmt_bind_param($upStmt, 'sssi', $status, $disemak_oleh, $email_content, $post_id);
-        } elseif ($status === 'Perlu Kemaskini') {
+            mysqli_stmt_bind_param($upStmt, 'ssssi', $dbStatus, $disemak_oleh, $disemak_oleh, $email_content, $post_id);
+        } elseif ($dbStatus === 'Disemak') {
+            $upSql = "UPDATE permohonan_bazar SET status = ?, tarikh_semakan = NOW(), disemak_oleh = ?, catatan_kemaskini = NULL, sebab_ditolak = NULL WHERE id = ?";
+            $upStmt = mysqli_prepare($conn, $upSql);
+            mysqli_stmt_bind_param($upStmt, 'ssi', $dbStatus, $disemak_oleh, $post_id);
+        } elseif ($dbStatus === 'Perlu Kemaskini') {
             $upSql = "UPDATE permohonan_bazar SET status = ?, tarikh_semakan = NOW(), disemak_oleh = ?, catatan_kemaskini = ?, sebab_ditolak = NULL WHERE id = ?";
             $upStmt = mysqli_prepare($conn, $upSql);
-            mysqli_stmt_bind_param($upStmt, 'sssi', $status, $disemak_oleh, $catatan, $post_id);
+            mysqli_stmt_bind_param($upStmt, 'sssi', $dbStatus, $disemak_oleh, $catatan, $post_id);
         } else {
             $upSql = "UPDATE permohonan_bazar SET status = ?, tarikh_semakan = NOW(), disemak_oleh = ?, catatan_kemaskini = NULL, sebab_ditolak = ? WHERE id = ?";
             $upStmt = mysqli_prepare($conn, $upSql);
-            mysqli_stmt_bind_param($upStmt, 'sssi', $status, $disemak_oleh, $catatan, $post_id);
+            mysqli_stmt_bind_param($upStmt, 'sssi', $dbStatus, $disemak_oleh, $catatan, $post_id);
         }
 
         if (!mysqli_stmt_execute($upStmt)) {
@@ -160,24 +286,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['status'])) {
             throw new Exception('Status permohonan gagal dikemaskini.');
         }
         mysqli_stmt_close($upStmt);
+
+        // Segerakkan status Petak Dijual Semula apabila Ketua Jabatan meluluskan atau menolak permohonan peniaga baharu
+        if ($dbStatus === 'Diluluskan') {
+            $syncJs = mysqli_prepare($conn, "UPDATE permohonan_bazar SET status_jual_semula = 'Telah Dijual Semula' WHERE pembeli_permohonan_id = ? AND status_jual_semula = 'Menunggu Kelulusan'");
+            if ($syncJs) {
+                mysqli_stmt_bind_param($syncJs, 'i', $post_id);
+                mysqli_stmt_execute($syncJs);
+                mysqli_stmt_close($syncJs);
+            }
+        } elseif ($dbStatus === 'Ditolak') {
+            $syncJs = mysqli_prepare($conn, "UPDATE permohonan_bazar SET status_jual_semula = 'Tersedia', pembeli_jual_semula = NULL, pembeli_permohonan_id = NULL, no_resit_jual_semula = NULL, tarikh_jual_semula = NULL WHERE pembeli_permohonan_id = ? AND status_jual_semula = 'Menunggu Kelulusan'");
+            if ($syncJs) {
+                mysqli_stmt_bind_param($syncJs, 'i', $post_id);
+                mysqli_stmt_execute($syncJs);
+                mysqli_stmt_close($syncJs);
+            }
+        }
+
         mysqli_commit($conn);
 
+        $roleLabelAudit = $currentUserRole !== '' ? $currentUserRole : 'Staf';
         logAuditActivity(
             $conn,
             'SEMAK_PERMOHONAN_' . strtoupper(str_replace(' ', '_', $status)),
-            'Admin menetapkan status ' . $status . ' bagi ' . ($permohonanRow['nama_penuh'] ?? '') . ($catatan !== '' ? ' | Catatan: ' . $catatan : ''),
+            $roleLabelAudit . ' menetapkan status ' . $status . ' bagi ' . ($permohonanRow['nama_penuh'] ?? '') . ($catatan !== '' ? ' | Catatan: ' . $catatan : ''),
             $post_id
         );
 
-        // Hantar e-mel pengesahan kelulusan/status permohonan automatik kepada peniaga
-        sendPermohonanEmail(
-            $targetEmail,
-            $permohonanRow['nama_penuh'],
-            $status,
-            $catatan,
-            $email_content,
-            $permohonanRow
-        );
+        // Hantar e-mel pengesahan kelulusan/semakan/status permohonan automatik kepada peniaga
+        if (!empty($targetEmail)) {
+            sendPermohonanEmail(
+                $targetEmail,
+                $permohonanRow['nama_penuh'],
+                $status,
+                $catatan,
+                $email_content,
+                $permohonanRow
+            );
+        }
 
         // Jika permohonan diluluskan, LAYAK dalam had kuota tapak lokasi & tarikh pengundian telah ditetapkan, hantar e-mel pengundian secara automatik
         if ($status === 'Diluluskan') {
@@ -284,7 +431,7 @@ if ($jpResSemak) {
     }
 }
 if (empty($senaraiJenisPetakSemak)) {
-    $senaraiJenisPetakSemak = ['1 Petak', '2 Petak', 'Petak Berbakar'];
+    $senaraiJenisPetakSemak = ['1 Petak', '2 Petak', 'Berbakar (1 Petak)'];
 }
 
 /* =========================================================
@@ -324,7 +471,7 @@ if ($clean_ic !== '') {
             mohon_buka_kemaskini, status_buka_kemaskini, sebab_mohon_kemaskini, staf_mohon_kemaskini, tarikh_mohon_kemaskini, diluluskan_oleh_superadmin, tarikh_lulus_kemaskini, catatan_superadmin, maklumat_dikunci, tarikh_kemaskini
         FROM permohonan_bazar 
         WHERE {$whereSqlIc}
-        ORDER BY created_at DESC
+        ORDER BY created_at ASC, id ASC
     ";
     $stmtIc = $conn->prepare($sqlIc);
     if ($stmtIc) {
@@ -395,6 +542,10 @@ if ($id > 0) {
             created_at,
             disemak_oleh,
             tarikh_semakan,
+            diluluskan_oleh,
+            tarikh_diluluskan,
+            no_resit_pelbagai,
+            no_undi,
             tahun_bazar,
             catatan_kemaskini,
             sebab_ditolak,
@@ -421,6 +572,25 @@ if ($id > 0) {
     }
 
     if ($permohonan) {
+        // Semak jika permohonan ini adalah permohonan Jual Beli Tapak (Petak Dijual Semula)
+        $asalJualSemula = null;
+        $stmtAsalJs = mysqli_prepare($conn, "
+            SELECT id, no_rujukan, nama_penuh, no_undi, no_resit_jual_semula, status_jual_semula, tarikh_jual_semula
+            FROM permohonan_bazar
+            WHERE pembeli_permohonan_id = ?
+            LIMIT 1
+        ");
+        if ($stmtAsalJs) {
+            mysqli_stmt_bind_param($stmtAsalJs, "i", $id);
+            mysqli_stmt_execute($stmtAsalJs);
+            $resAsalJs = mysqli_stmt_get_result($stmtAsalJs);
+            if ($resAsalJs && mysqli_num_rows($resAsalJs) > 0) {
+                $asalJualSemula = mysqli_fetch_assoc($resAsalJs);
+            }
+            mysqli_stmt_close($stmtAsalJs);
+        }
+        $isPermohonanJualSemula = (strpos((string)($permohonan['username'] ?? ''), 'jual_semula_') === 0 || !empty($asalJualSemula));
+
         if (empty($carian_ic)) {
             $carian_ic = $permohonan['no_kp'];
             $clean_ic = preg_replace('/[^0-9]/', '', $carian_ic);
@@ -441,7 +611,7 @@ if ($id > 0) {
                     mohon_buka_kemaskini, status_buka_kemaskini, sebab_mohon_kemaskini, staf_mohon_kemaskini, tarikh_mohon_kemaskini, diluluskan_oleh_superadmin, tarikh_lulus_kemaskini, catatan_superadmin, maklumat_dikunci, tarikh_kemaskini
                 FROM permohonan_bazar 
                 WHERE REPLACE(no_kp, '-', '') = ? OR no_kp = ? 
-                ORDER BY created_at DESC
+                ORDER BY created_at ASC, id ASC
             ");
             if ($stmtIc) {
                 $stmtIc->bind_param("ss", $clean_ic, $carian_ic);
@@ -468,13 +638,14 @@ if (empty($active_tab)) {
     if (!empty($_GET['buka'])) {
         $active_tab = 'buka';
     } else {
-        $active_tab = 'menunggu_semakan'; // Default view: Jadual Permohonan Untuk Disemak Oleh Admin
+        $active_tab = 'default';
     }
 }
 
 // Statistik permohonan untuk tab & penjejakan
 $statCounts = [
     'menunggu_semakan' => 0,
+    'disemak'          => 0,
     'buka_kemaskini'   => 0,
     'sedang_kemaskini' => 0,
     'ditolak'          => 0,
@@ -491,6 +662,7 @@ $statBuka = [
 
 $cntRes = $conn->query("SELECT 
     SUM(CASE WHEN status IN ('Menunggu Semakan', 'Kemaskini') THEN 1 ELSE 0 END) AS jml_menunggu_semakan,
+    SUM(CASE WHEN status = 'Disemak' THEN 1 ELSE 0 END) AS jml_disemak,
     SUM(CASE WHEN mohon_buka_kemaskini = 1 THEN 1 ELSE 0 END) AS jml_buka_kemaskini,
     SUM(CASE WHEN status = 'Perlu Kemaskini' THEN 1 ELSE 0 END) AS jml_sedang_kemaskini,
     SUM(CASE WHEN status = 'Ditolak' THEN 1 ELSE 0 END) AS jml_ditolak,
@@ -503,6 +675,7 @@ FROM permohonan_bazar");
 
 if ($cntRes && $cntRow = $cntRes->fetch_assoc()) {
     $statCounts['menunggu_semakan'] = (int)($cntRow['jml_menunggu_semakan'] ?? 0);
+    $statCounts['disemak']          = (int)($cntRow['jml_disemak'] ?? 0);
     $statCounts['buka_kemaskini']   = (int)($cntRow['jml_buka_kemaskini'] ?? 0);
     $statCounts['sedang_kemaskini'] = (int)($cntRow['jml_sedang_kemaskini'] ?? 0);
     $statCounts['ditolak']          = (int)($cntRow['jml_ditolak'] ?? 0);
@@ -519,16 +692,23 @@ if ($id <= 0 && !$ic_not_found) {
     $whereRecent = [];
     $paramTypesR = "";
     $paramValuesR = [];
-    $orderBy = "created_at ASC, id ASC"; // Default FIFO untuk semakan (siapa hantar dulu, di atas)
+    $orderBy = "created_at ASC, id ASC"; // Susunan mengikut tarikh & masa penghantaran permohonan peniaga (FIFO)
 
-    if ($active_tab === 'menunggu_semakan') {
-        // Permohonan baharu atau permohonan yang telah dikemas kini yang menunggu semakan admin
+    if ($active_tab === 'default') {
+        $whereRecent[] = "status != 'Diluluskan'";
+        $orderBy = "created_at ASC, id ASC";
+    } elseif ($active_tab === 'menunggu_semakan') {
+        // Permohonan baharu atau permohonan yang telah dikemas kini yang menunggu semakan staf
         $whereRecent[] = "status IN ('Menunggu Semakan', 'Kemaskini')";
-        $orderBy = "created_at ASC, id ASC"; // FIFO: Siapa hantar dulu, di atas!
+        $orderBy = "created_at ASC, id ASC";
+    } elseif ($active_tab === 'disemak') {
+        // Permohonan telah ditandakan disemak oleh staf, menunggu kelulusan Ketua Jabatan
+        $whereRecent[] = "status = 'Disemak'";
+        $orderBy = "created_at ASC, id ASC";
     } elseif ($active_tab === 'sedang') {
         // Sedang dikemaskini oleh pemohon
         $whereRecent[] = "status = 'Perlu Kemaskini'";
-        $orderBy = "created_at DESC, id DESC";
+        $orderBy = "created_at ASC, id ASC";
     } elseif ($active_tab === 'buka') {
         $whereRecent[] = "mohon_buka_kemaskini = 1";
         if ($filter_buka === 'menunggu') {
@@ -540,13 +720,13 @@ if ($id <= 0 && !$ic_not_found) {
         } elseif ($filter_buka === 'ditolak') {
             $whereRecent[] = "status_buka_kemaskini = 'Ditolak'";
         }
-        $orderBy = "tarikh_mohon_kemaskini DESC, created_at DESC";
+        $orderBy = "created_at ASC, id ASC";
     } elseif ($active_tab === 'ditolak') {
         $whereRecent[] = "status = 'Ditolak'";
-        $orderBy = "created_at DESC, id DESC";
+        $orderBy = "created_at ASC, id ASC";
     } elseif ($active_tab === 'semua') {
         $whereRecent[] = "status != 'Diluluskan'";
-        $orderBy = "created_at DESC, id DESC";
+        $orderBy = "created_at ASC, id ASC";
     }
 
     if ($carian_lokasi_id > 0) {
@@ -574,12 +754,12 @@ if ($id <= 0 && !$ic_not_found) {
     $whereClauseRecent = !empty($whereRecent) ? ("WHERE " . implode(" AND ", $whereRecent)) : "";
     $sqlRecent = "
         SELECT 
-            id, nama_penuh, no_kp, no_telefon, lokasi_bazar, lokasi_id, pilihan_petak, kategori_jualan, jenis_kategori_jualan, status, created_at, tahun_bazar,
-            mohon_buka_kemaskini, status_buka_kemaskini, sebab_mohon_kemaskini, staf_mohon_kemaskini, tarikh_mohon_kemaskini, diluluskan_oleh_superadmin, tarikh_lulus_kemaskini, catatan_superadmin, maklumat_dikunci, tarikh_kemaskini
+            id, username, nama_penuh, no_kp, no_telefon, lokasi_bazar, lokasi_id, pilihan_petak, kategori_jualan, jenis_kategori_jualan, status, created_at, tahun_bazar, no_undi, no_resit_pelbagai,
+            mohon_buka_kemaskini, status_buka_kemaskini, sebab_mohon_kemaskini, staf_mohon_kemaskini, tarikh_mohon_kemaskini, diluluskan_oleh_superadmin, tarikh_lulus_kemaskini, catatan_superadmin, maklumat_dikunci, tarikh_kemaskini,
+            (username LIKE 'jual_semula_%' OR EXISTS (SELECT 1 FROM permohonan_bazar o WHERE o.pembeli_permohonan_id = permohonan_bazar.id)) AS is_jual_semula
         FROM permohonan_bazar
         {$whereClauseRecent}
         ORDER BY {$orderBy}
-        LIMIT 100
     ";
 
     if (!empty($paramValuesR)) {
@@ -642,6 +822,8 @@ if (!function_exists('statusClass')) {
         switch ($status) {
             case 'Menunggu Semakan':
                 return 'status-menunggu';
+            case 'Disemak':
+                return 'status-disemak';
             case 'Perlu Kemaskini':
             case 'Kemaskini':
                 return 'status-kemaskini';
@@ -659,6 +841,9 @@ if (!function_exists('badgeStatus')) {
     {
         if ($status === 'Menunggu Semakan') {
             return '<span class="status-badge status-menunggu">Menunggu Semakan</span>';
+        }
+        if ($status === 'Disemak') {
+            return '<span class="status-badge status-disemak" style="background:#eef2ff; color:#4338ca; border:1px solid #c7d2fe;"><i class="bi bi-check2-all me-1"></i>Disemak (Menunggu Kelulusan)</span>';
         }
         if ($status === 'Perlu Kemaskini' || $status === 'Menunggu Kemaskini' || $status === 'Kemaskini') {
             return '<span class="status-badge status-kemaskini">Perlu Kemaskini</span>';
@@ -727,7 +912,7 @@ function resolveApplicantPhotoUrl($gambarPemohon, $username = '', $no_kp = '', $
     // Jika gambar_pemohon kosong dalam rekod permohonan, dapatkan dari akaun profil peniaga
     if (empty($gambarPemohon) && $conn) {
         $cleanKp = preg_replace('/[^0-9]/', '', $no_kp);
-        $pStmt = $conn->prepare("SELECT gambar_pemohon, google_picture, username FROM peniaga WHERE (REPLACE(no_kp, '-', '') = ? AND no_kp != '') OR username = ? OR email = ? LIMIT 1");
+        $pStmt = $conn->prepare("SELECT gambar_pemohon, username FROM peniaga WHERE (REPLACE(no_kp, '-', '') = ? AND no_kp != '') OR username = ? OR email = ? LIMIT 1");
         if ($pStmt) {
             $pStmt->bind_param("sss", $cleanKp, $username, $gmail);
             $pStmt->execute();
@@ -735,8 +920,6 @@ function resolveApplicantPhotoUrl($gambarPemohon, $username = '', $no_kp = '', $
             if ($pRes && $pRow = $pRes->fetch_assoc()) {
                 if (!empty($pRow['gambar_pemohon'])) {
                     $gambarPemohon = $pRow['gambar_pemohon'];
-                } elseif (!empty($pRow['google_picture'])) {
-                    $gambarPemohon = $pRow['google_picture'];
                 }
                 if (empty($username) && !empty($pRow['username'])) {
                     $username = $pRow['username'];
@@ -1983,6 +2166,16 @@ if ($permohonan) {
         </div>
     <?php endif; ?>
 
+    <?php if (isset($_GET['error']) && $_GET['error'] === 'kuota_penuh_sebab'): ?>
+        <div class="alert alert-danger d-flex align-items-center my-3 shadow-sm" style="border-radius:12px; background:#fef2f2; border:1px solid #fecaca;">
+            <i class="bi bi-exclamation-octagon-fill fs-3 text-danger me-3"></i>
+            <div>
+                <div class="fw-bold text-danger" style="font-size: 1rem;">Kuota Petak &amp; Had Simpanan 10% Telah Penuh (Auto Tidak Layak)</div>
+                <div class="text-muted small">Permohonan ini tidak boleh diluluskan lagi kerana kuota utama dan had 10% senarai simpanan bagi jenis petak ini sudah penuh. Sila masukkan <strong>sebab tidak layak</strong> sebelum menghantar e-mel makluman kepada peniaga.</div>
+            </div>
+        </div>
+    <?php endif; ?>
+
     <!-- =========================================================
          NOTIS JIKA IC TIDAK DIJUMPAI
     ========================================================= -->
@@ -2032,6 +2225,28 @@ if ($permohonan) {
                 </div>
             </div>
         </div>
+
+        <?php if (!empty($isPermohonanJualSemula)): ?>
+        <div style="background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%); border: 1.5px solid #c4b5fd; border-left: 5px solid #7c3aed; border-radius: 12px; padding: 14px 18px; margin-bottom: 18px; display: flex; align-items: flex-start; gap: 12px;">
+            <div style="width: 38px; height: 38px; border-radius: 10px; background: #7c3aed; color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 1.1rem;">
+                <i class="bi bi-arrow-left-right"></i>
+            </div>
+            <div style="font-size: 0.88rem; color: #4c1d95; line-height: 1.55;">
+                <div style="font-weight: 800; font-size: 0.96rem; margin-bottom: 3px;">Permohonan Jual Beli Tapak (Petak Dijual Semula)</div>
+                <div>
+                    Rekod ini merupakan permohonan perolehan semula tapak bazar.
+                    <?php if (!empty($asalJualSemula['nama_penuh'])): ?>
+                        Pemilik asal: <strong><?= htmlspecialchars($asalJualSemula['nama_penuh']) ?></strong>
+                        <?php if (!empty($asalJualSemula['no_rujukan'])): ?>(<?= htmlspecialchars($asalJualSemula['no_rujukan']) ?>)<?php endif; ?>.
+                    <?php endif; ?>
+                    <?php $petakBanner = !empty($asalJualSemula['no_undi']) ? $asalJualSemula['no_undi'] : ($permohonan['no_undi'] ?? ''); ?>
+                    <?php $resitBanner = !empty($asalJualSemula['no_resit_jual_semula']) ? $asalJualSemula['no_resit_jual_semula'] : ($permohonan['no_resit_pelbagai'] ?? ''); ?>
+                    <?php if ($petakBanner !== ''): ?> No. Petak: <strong><?= htmlspecialchars($petakBanner) ?></strong>.<?php endif; ?>
+                    <?php if ($resitBanner !== ''): ?> No. Resit Pelbagai: <strong><?= htmlspecialchars($resitBanner) ?></strong>.<?php endif; ?>
+                </div>
+            </div>
+        </div>
+        <?php endif; ?>
 
         <!-- 2. MAKLUMAT PEMOHON (GAMBAR 1) -->
         <div class="detail-card">
@@ -2220,6 +2435,14 @@ if ($permohonan) {
                                 <?php endif; ?>
                             </div>
                         <?php endif; ?>
+                        <?php if ($status === 'Diluluskan' && !empty($permohonan['diluluskan_oleh'])): ?>
+                            <div style="margin-top: 6px; font-size: 0.85rem; color: #166534;">
+                                Diluluskan oleh: <strong><?php echo htmlspecialchars($permohonan['diluluskan_oleh']); ?></strong>
+                                <?php if (!empty($permohonan['tarikh_diluluskan'])): ?>
+                                    pada <?php echo date('d/m/Y H:i A', strtotime($permohonan['tarikh_diluluskan'])); ?>
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
 
                         <!-- Status Buka Kemaskini Panel -->
                         <?php if ($stBuka === 'Menunggu Kelulusan'): ?>
@@ -2357,18 +2580,159 @@ if ($permohonan) {
                                 </div>
                             </div>
                         </div>
+                    <?php elseif ($status === 'Disemak' && !$canApprove): ?>
+                        <div style="background: #eef2ff; border: 1.5px solid #c7d2fe; border-radius: 12px; padding: 16px 18px; display: flex; align-items: center; gap: 14px; width: 100%; margin-bottom: 12px;">
+                            <div style="width: 44px; height: 44px; border-radius: 10px; background: #e0e7ff; color: #4338ca; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0;">
+                                <i class="bi bi-check2-all"></i>
+                            </div>
+                            <div>
+                                <div style="font-weight: 700; color: #312e81; font-size: 0.92rem; margin-bottom: 2px;">
+                                    Permohonan Telah Ditandakan Disemak
+                                </div>
+                                <div style="color: #4338ca; font-size: 0.84rem; line-height: 1.45;">
+                                    Disemak oleh <strong><?= htmlspecialchars($disemak_oleh ?: '-') ?></strong>
+                                    <?= !empty($tarikh_semakan) ? (' pada ' . date('d/m/Y H:i A', strtotime($tarikh_semakan))) : '' ?>.
+                                    Permohonan ini kini sedang <strong>menunggu kelulusan Ketua Jabatan</strong>.
+                                </div>
+                            </div>
+                        </div>
                     <?php else: ?>
-                        <div class="review-actions" style="flex-wrap: wrap; gap: 10px;">
-                            <!-- DILULUSKAN -->
-                            <form method="POST" action="dashboard.php?page=semak&id=<?php echo (int)$id; ?><?php echo !empty($carian_ic) ? '&no_kp=' . urlencode($carian_ic) : ''; ?>" class="review-form" onsubmit="return submitApproval(this);">
-                                <?= csrfField() ?>
-                                <input type="hidden" name="id" value="<?php echo (int)$id; ?>">
-                                <input type="hidden" name="status" value="Diluluskan">
-                                <input type="hidden" name="email_content" value="">
-                                <button type="submit" class="review-btn approve">
-                                    <i class="bi bi-check-circle"></i> Diluluskan
-                                </button>
-                            </form>
+                        <?php if ($status === 'Disemak' && $canApprove): ?>
+                            <div style="background: #eef2ff; border: 1.5px solid #c7d2fe; border-radius: 10px; padding: 12px 15px; margin-bottom: 14px; font-size: 0.85rem; color: #312e81; display: flex; align-items: center; gap: 10px;">
+                                <i class="bi bi-check2-all" style="font-size: 1.2rem; color: #4338ca;"></i>
+                                <div>
+                                    Permohonan ini telah disemak oleh staf <strong><?= htmlspecialchars($disemak_oleh ?: '-') ?></strong><?= !empty($tarikh_semakan) ? (' pada ' . date('d/m/Y H:i A', strtotime($tarikh_semakan))) : '' ?> dan sedia untuk <strong>kelulusan Ketua Jabatan</strong>.
+                                    <?php if (!empty($permohonan['no_resit_pelbagai'])): ?>
+                                        <div style="margin-top:5px; font-weight:700; color:#6d28d9;">
+                                            <i class="bi bi-receipt me-1"></i> No. Resit Pelbagai (Jualan Semula): <span style="font-family:monospace;"><?= htmlspecialchars($permohonan['no_resit_pelbagai']) ?></span>
+                                            <?php if (!empty($permohonan['no_undi'])): ?>
+                                                &bull; Petak <span style="font-family:monospace;"><?= htmlspecialchars($permohonan['no_undi']) ?></span>
+                                            <?php endif; ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        <?php endif; ?>
+
+                        <?php
+                        // Semak status kuota petak & had 10% senarai simpanan (khusus paparan pentadbir/staf sahaja)
+                        $semakThn = $permohonan['tahun_bazar'] ?? date('Y');
+                        $semakLid = (int)($permohonan['lokasi_id'] ?? 0);
+                        $semakLokLower = strtolower(trim((string)($permohonan['lokasi_bazar'] ?? '')));
+                        $semakTypeKey = normalizePetakTypeKey($permohonan['pilihan_petak'] ?? '1 Petak');
+                        $semakTypeLabel = getPetakTypeLabel($semakTypeKey);
+                        $semakQData = getQuotaEligibilityData($conn, $semakThn);
+                        $semakLocSum = $semakQData['location_summary'][$semakLid]
+                            ?? ($semakQData['location_summary_by_name'][$semakLokLower] ?? null);
+                        $isTarikhTutupView = isApplicationPeriodClosed($conn, $semakThn);
+                        $isQuotaSimpananFullView = false;
+                        $semakKuotaUtama = 0;
+                        $semakUsedUtama = 0;
+                        $semakHadSim = 0;
+                        $semakUsedSim = 0;
+                        if ($semakLocSum) {
+                            if (!empty($semakLocSum['has_type_quotas']) && isset($semakLocSum['by_type'][$semakTypeKey])) {
+                                $tStat = $semakLocSum['by_type'][$semakTypeKey];
+                                $semakKuotaUtama = (int)$tStat['kuota'];
+                                $semakUsedUtama = (int)$tStat['used'];
+                                $semakHadSim = (int)$tStat['simpanan_limit'];
+                                $semakUsedSim = (int)$tStat['simpanan_count'];
+                                $isQuotaSimpananFullView = !empty($tStat['is_full']);
+                            } else {
+                                $pNeedV = ($semakTypeKey === '2petak') ? 2 : 1;
+                                $semakKuotaUtama = (int)$semakLocSum['kuota'];
+                                $semakUsedUtama = (int)$semakLocSum['orig_petak'];
+                                $semakHadSim = (int)$semakLocSum['simpanan_limit_total'];
+                                $semakUsedSim = (int)$semakLocSum['simpanan_count'];
+                                $isQuotaSimpananFullView = (($semakUsedUtama + $pNeedV) > $semakKuotaUtama) && ($semakUsedSim >= $semakHadSim);
+                            }
+                        }
+                        $isMainQuotaFullView = ($semakKuotaUtama <= 0) || ($semakUsedUtama >= $semakKuotaUtama);
+                        ?>
+
+                        <?php if ($semakLocSum): ?>
+                            <?php if ($isQuotaSimpananFullView): ?>
+                                <div style="background:#fef2f2; border:1.5px solid #fca5a5; border-radius:10px; padding:13px 16px; margin-bottom:14px; font-size:0.85rem; color:#991b1b;">
+                                    <div style="font-weight:700; display:flex; align-items:center; gap:8px; margin-bottom:4px;">
+                                        <i class="bi bi-exclamation-octagon-fill"></i>
+                                        <span>Kuota <?= htmlspecialchars($semakTypeLabel) ?> &amp; Had Simpanan 10% Telah Penuh (Auto Tidak Layak)</span>
+                                    </div>
+                                    <div style="color:#7f1d1d; line-height:1.45;">
+                                        Kuota Utama: <strong><?= $semakUsedUtama ?> / <?= $semakKuotaUtama ?></strong> &bull;
+                                        Had Simpanan 10% (floor): <strong><?= $semakUsedSim ?> / <?= $semakHadSim ?></strong>
+                                        <?php if ($isTarikhTutupView): ?>
+                                            &bull; <span class="badge bg-danger">Tarikh Permohonan Ditutup</span>
+                                        <?php endif; ?>
+                                        <br>
+                                        Permohonan ini secara automatik berstatus <strong>Tidak Layak</strong>. Sila klik butang <strong>Sahkan Tidak Layak &amp; Hantar E-mel</strong> dan nyatakan sebab sebelum e-mel dihantar kepada peniaga.
+                                    </div>
+                                </div>
+                            <?php elseif ($isMainQuotaFullView): ?>
+                                <div style="background:#fffbeb; border:1.5px solid #fcd34d; border-radius:10px; padding:12px 15px; margin-bottom:14px; font-size:0.84rem; color:#92400e;">
+                                    <div style="font-weight:700; display:flex; align-items:center; gap:8px; margin-bottom:3px;">
+                                        <i class="bi bi-info-circle-fill"></i>
+                                        <span>Kuota Utama <?= htmlspecialchars($semakTypeLabel) ?> Penuh — Akan Masuk Senarai Simpanan</span>
+                                    </div>
+                                    <div>
+                                        Kuota Utama: <strong><?= $semakUsedUtama ?> / <?= $semakKuotaUtama ?></strong> &bull;
+                                        Slot Simpanan 10% (floor): <strong><?= $semakUsedSim ?> / <?= $semakHadSim ?></strong> (Baki simpanan: <?= max(0, $semakHadSim - $semakUsedSim) ?>)
+                                    </div>
+                                </div>
+                            <?php else: ?>
+                                <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:10px 14px; margin-bottom:14px; font-size:0.82rem; color:#166534; display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
+                                    <span><i class="bi bi-shop me-1"></i> <strong><?= htmlspecialchars($semakTypeLabel) ?></strong></span>
+                                    <span>Kuota Utama: <strong><?= $semakUsedUtama ?> / <?= $semakKuotaUtama ?></strong></span>
+                                    <span>Had Simpanan 10%: <strong><?= $semakUsedSim ?> / <?= $semakHadSim ?></strong></span>
+                                </div>
+                            <?php endif; ?>
+                        <?php endif; ?>
+
+                        <?php if (!$canApprove): ?>
+                            <div style="background:#f0fdf4; border:1px solid #bbf7d0; padding:12px 14px; border-radius:10px; margin-bottom:14px;">
+                                <label style="display:flex; align-items:center; gap:9px; margin:0; font-size:0.86rem; font-weight:600; color:#166534; cursor:pointer;">
+                                    <input type="checkbox" id="chkSahSemakan" style="width:18px; height:18px; accent-color:#059669; cursor:pointer; flex-shrink:0;">
+                                    <span>Saya sahkan maklumat &amp; dokumen pemohon telah disemak (Hantar kepada Ketua Jabatan untuk kelulusan)</span>
+                                </label>
+                            </div>
+                        <?php endif; ?>
+
+                        <div class="review-actions" style="flex-wrap: wrap; gap: 10px; align-items: center;">
+                            <?php if ($canApprove): ?>
+                                <?php if ($isQuotaSimpananFullView): ?>
+                                    <!-- AUTO TIDAK LAYAK (KUOTA & HAD 10% SIMPANAN PENUH) -->
+                                    <button type="button" class="review-btn reject" onclick="openTidakLayakKuotaModal()" style="background:#dc2626; color:#ffffff; border:none; padding:10px 18px; border-radius:8px; font-weight:700; display:inline-flex; align-items:center; gap:6px; cursor:pointer; box-shadow:0 2px 6px rgba(220,38,38,0.28);">
+                                        <i class="bi bi-envelope-exclamation-fill"></i> Sahkan Tidak Layak &amp; Hantar E-mel
+                                    </button>
+                                <?php else: ?>
+                                    <!-- DILULUSKAN (KETUA JABATAN / SUPER ADMIN SAHAJA) -->
+                                    <form method="POST" action="dashboard.php?page=semak&id=<?php echo (int)$id; ?><?php echo !empty($carian_ic) ? '&no_kp=' . urlencode($carian_ic) : ''; ?>" class="review-form" onsubmit="return submitApproval(this);">
+                                        <?= csrfField() ?>
+                                        <input type="hidden" name="id" value="<?php echo (int)$id; ?>">
+                                        <input type="hidden" name="status" value="Diluluskan">
+                                        <input type="hidden" name="email_content" value="">
+                                        <button type="submit" class="review-btn approve">
+                                            <i class="bi bi-check-circle"></i> Luluskan Permohonan
+                                        </button>
+                                    </form>
+                                <?php endif; ?>
+                            <?php else: ?>
+                                <?php if ($isQuotaSimpananFullView && $isTarikhTutupView): ?>
+                                    <!-- AUTO TIDAK LAYAK UNTUK STAF BILA TARIKH TUTUP & KUOTA+SIMPANAN PENUH -->
+                                    <button type="button" class="review-btn reject" onclick="openTidakLayakKuotaModal()" style="background:#dc2626; color:#ffffff; border:none; padding:10px 18px; border-radius:8px; font-weight:700; display:inline-flex; align-items:center; gap:6px; cursor:pointer; box-shadow:0 2px 6px rgba(220,38,38,0.28);">
+                                        <i class="bi bi-envelope-exclamation-fill"></i> Sahkan Tidak Layak &amp; Hantar E-mel
+                                    </button>
+                                <?php else: ?>
+                                    <!-- TANDAKAN DISEMAK (STAF BIASA) -->
+                                    <form method="POST" action="dashboard.php?page=semak&id=<?php echo (int)$id; ?><?php echo !empty($carian_ic) ? '&no_kp=' . urlencode($carian_ic) : ''; ?>" class="review-form" onsubmit="return submitDisemak(this);">
+                                        <?= csrfField() ?>
+                                        <input type="hidden" name="id" value="<?php echo (int)$id; ?>">
+                                        <input type="hidden" name="status" value="Disemak">
+                                        <button type="submit" class="review-btn" style="background:#059669; color:#ffffff; border:none; padding:10px 18px; border-radius:8px; font-weight:700; display:inline-flex; align-items:center; gap:6px; cursor:pointer; box-shadow:0 2px 6px rgba(5,150,105,0.28);">
+                                            <i class="bi bi-check2-square"></i> Tandakan Disemak
+                                        </button>
+                                    </form>
+                                <?php endif; ?>
+                            <?php endif; ?>
 
                             <!-- DITOLAK -->
                             <form method="POST" action="dashboard.php?page=semak&id=<?php echo (int)$id; ?><?php echo !empty($carian_ic) ? '&no_kp=' . urlencode($carian_ic) : ''; ?>" class="review-form" onsubmit="return submitWithReason(this, 'Adakah anda pasti mahu menolak permohonan ini?', 'Masukkan sebab permohonan tidak diluluskan:');">
@@ -2426,7 +2790,56 @@ if ($permohonan) {
             </div>
         </div>
 
+        <!-- MODAL SAHKAN TIDAK LAYAK (KUOTA & HAD 10% SIMPANAN PENUH) -->
+        <div id="tidakLayakKuotaModal" style="display:none; position:fixed; z-index:99999; left:0; top:0; width:100%; height:100%; background:rgba(15,23,42,0.6); backdrop-filter:blur(3px); align-items:center; justify-content:center;">
+            <div style="background:#ffffff; border-radius:16px; max-width:520px; width:92%; padding:26px; box-shadow:0 25px 50px rgba(0,0,0,0.25); font-family:'Outfit', sans-serif;">
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+                    <h4 style="margin:0; color:#991b1b; font-size:1.12rem; font-weight:700; display:flex; align-items:center; gap:8px;">
+                        <i class="bi bi-envelope-exclamation-fill text-danger"></i> Sahkan Tidak Layak &amp; Hantar E-mel
+                    </h4>
+                    <button type="button" onclick="closeTidakLayakKuotaModal()" style="border:none; background:transparent; font-size:1.25rem; color:#94a3b8; cursor:pointer;">&times;</button>
+                </div>
+                <p style="font-size:0.86rem; color:#64748b; line-height:1.5; margin-bottom:14px;">
+                    Kuota petak dan had 10% senarai simpanan bagi <strong><?= htmlspecialchars($permohonan['pilihan_petak'] ?? '1 Petak') ?></strong> di <strong><?= htmlspecialchars($permohonan['lokasi_bazar'] ?? '-') ?></strong> telah penuh. Sila masukkan <strong>sebab tidak layak</strong> untuk dimaklumkan kepada <strong><?= htmlspecialchars($nama_penuh) ?></strong> melalui e-mel.
+                </p>
+                <form method="POST" action="dashboard.php?page=semak&id=<?= (int)$id ?><?= !empty($carian_ic) ? '&no_kp=' . urlencode($carian_ic) : '' ?>">
+                    <?= csrfField() ?>
+                    <input type="hidden" name="id" value="<?= (int)$id ?>">
+                    <input type="hidden" name="status" value="Tidak Layak">
+                    <div style="margin-bottom:18px;">
+                        <label style="display:block; font-size:0.82rem; font-weight:700; color:#334155; margin-bottom:6px;">
+                            Sebab Tidak Layak (Akan Dipaparkan Dalam E-mel Peniaga): <span style="color:#ef4444;">*</span>
+                        </label>
+                        <textarea name="catatan" rows="4" style="width:100%; padding:10px 12px; border:1.5px solid #cbd5e1; border-radius:9px; font-size:0.88rem; box-sizing:border-box; outline:none; font-family:inherit;" placeholder="Contoh: Kuota petak bagi lokasi dan jenis petak yang dipohon telah penuh." required></textarea>
+                    </div>
+                    <div style="display:flex; justify-content:flex-end; gap:10px;">
+                        <button type="button" onclick="closeTidakLayakKuotaModal()" style="padding:9px 18px; border:1px solid #cbd5e1; background:#f1f5f9; color:#475569; border-radius:9px; font-size:0.86rem; font-weight:600; cursor:pointer;">Batal</button>
+                        <button type="submit" style="padding:9px 20px; border:none; background:#dc2626; color:#ffffff; border-radius:9px; font-size:0.86rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+                            <i class="bi bi-send-fill"></i> Sahkan &amp; Hantar E-mel
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
         <script>
+            function openTidakLayakKuotaModal() {
+                const m = document.getElementById('tidakLayakKuotaModal');
+                if (m) {
+                    m.style.display = 'flex';
+                }
+            }
+            function closeTidakLayakKuotaModal() {
+                const m = document.getElementById('tidakLayakKuotaModal');
+                if (m) {
+                    m.style.display = 'none';
+                }
+            }
+            <?php if (isset($_GET['error']) && $_GET['error'] === 'kuota_penuh_sebab'): ?>
+            document.addEventListener('DOMContentLoaded', function() {
+                openTidakLayakKuotaModal();
+            });
+            <?php endif; ?>
             function openRequestKemaskiniModal() {
                 const m = document.getElementById('requestKemaskiniModal');
                 if (m) {
@@ -2458,6 +2871,16 @@ if ($permohonan) {
             function submitApproval(form) {
                 return confirm('Adakah anda pasti mahu meluluskan permohonan ini?\n\nE-mel kelulusan rasmi akan dijana dan dihantar secara automatik ke alamat e-mel berdaftar pemohon.');
             }
+
+            function submitDisemak(form) {
+                const chk = document.getElementById('chkSahSemakan');
+                if (chk && !chk.checked) {
+                    alert('Sila tandakan kotak pengesahan semakan terlebih dahulu.');
+                    chk.focus();
+                    return false;
+                }
+                return confirm('Adakah anda pasti mahu menandakan permohonan ini sebagai Disemak?\n\nPermohonan akan dihantar kepada Ketua Jabatan untuk kelulusan.');
+            }
         </script>
 
     <!-- =========================================================
@@ -2475,109 +2898,157 @@ if ($permohonan) {
         $filterQueryStr = !empty($filterUrlParams) ? ('&' . http_build_query($filterUrlParams)) : '';
         ?>
 
-        <div class="table-card">
-            <div class="tracking-panel">
-                <div class="tracking-header">
-                    <div class="tracking-title">
-                        <?php if ($active_tab === 'menunggu_semakan'): ?>
-                            <span class="tracking-icon-badge" style="background:#ecfdf5; color:#059669; border-color:#a7f3d0;"><i class="bi bi-clipboard-check-fill"></i></span>
-                            <div>
-                                <div class="tracking-title-text">Jadual Permohonan Untuk Disemak Oleh Admin</div>
-                                <div class="tracking-subtitle-text">Senarai permohonan yang dihantar oleh peniaga mengikut giliran masa (siapa hantar dahulu dipaparkan di atas).</div>
-                            </div>
-                        <?php elseif ($active_tab === 'buka'): ?>
-                            <span class="tracking-icon-badge" style="background:#eef2ff; color:#4f46e5; border-color:#c7d2fe;"><i class="bi bi-shield-lock-fill"></i></span>
-                            <div>
-                                <div class="tracking-title-text">Penjejakan Permohonan Buka Kemas Kini (Kepada Super Admin)</div>
-                                <div class="tracking-subtitle-text">Pantau status kebenaran kemas kini borang yang dimohon kepada Super Admin.</div>
-                            </div>
-                        <?php elseif ($active_tab === 'sedang'): ?>
-                            <span class="tracking-icon-badge" style="background:#f0f9ff; color:#0284c7; border-color:#bae6fd;"><i class="bi bi-pencil-square"></i></span>
-                            <div>
-                                <div class="tracking-title-text">Permohonan Sedang Dikemaskini oleh Pemohon</div>
-                                <div class="tracking-subtitle-text">Senarai permohonan yang telah dibuka semula untuk dikemaskini oleh peniaga.</div>
-                            </div>
-                        <?php elseif ($active_tab === 'ditolak'): ?>
-                            <span class="tracking-icon-badge" style="background:#fff1f2; color:#e11d48; border-color:#fecdd3;"><i class="bi bi-x-circle-fill"></i></span>
-                            <div>
-                                <div class="tracking-title-text">Senarai Permohonan Ditolak</div>
-                                <div class="tracking-subtitle-text">Senarai permohonan bazar yang telah ditolak oleh pentadbir.</div>
-                            </div>
-                        <?php else: ?>
-                            <span class="tracking-icon-badge"><i class="bi bi-grid-fill"></i></span>
-                            <div>
-                                <div class="tracking-title-text">Semua Rekod Permohonan Bazar</div>
-                                <div class="tracking-subtitle-text">Senarai rekod permohonan bazar yang belum diluluskan sepenuhnya.</div>
-                            </div>
-                        <?php endif; ?>
+        <?php
+        // Senarai Pembelian Tapak Senarai Simpanan yang menunggu kelulusan Ketua Jabatan
+        $pendingSimpananBuys = [];
+        if ($canApprove) {
+            $resPendSim = $conn->query("
+                SELECT
+                    orig.id AS tapak_id,
+                    orig.no_rujukan AS tapak_ref,
+                    orig.nama_penuh AS nama_asal,
+                    orig.lokasi_bazar AS tapak_lokasi,
+                    orig.pilihan_petak AS tapak_petak,
+                    orig.no_undi AS tapak_no_petak,
+                    orig.no_resit_jual_semula,
+                    orig.tarikh_jual_semula,
+                    buyer.id AS simpanan_id,
+                    buyer.no_rujukan AS buyer_ref,
+                    buyer.nama_penuh AS buyer_nama,
+                    buyer.no_kp AS buyer_nokp,
+                    buyer.no_telefon AS buyer_tel,
+                    buyer.kategori_jualan AS buyer_kategori
+                FROM permohonan_bazar orig
+                INNER JOIN permohonan_bazar buyer ON buyer.id = orig.pembeli_permohonan_id
+                WHERE orig.status_jual_semula = 'Menunggu Kelulusan'
+                  AND buyer.status = 'Diluluskan'
+                ORDER BY orig.tarikh_jual_semula ASC, orig.id ASC
+            ");
+            if ($resPendSim) {
+                $pendingSimpananBuys = $resPendSim->fetch_all(MYSQLI_ASSOC);
+            }
+        }
+        ?>
+
+        <?php if ($canApprove && !empty($pendingSimpananBuys)): ?>
+            <div class="table-card" style="margin-bottom: 20px; border: 1.5px solid #c4b5fd;">
+                <div class="table-header" style="background: linear-gradient(135deg, #f5f3ff 0%, #eef2ff 100%); border-bottom: 1px solid #ddd6fe;">
+                    <div>
+                        <h2 style="color: #5b21b6;">
+                            <i class="bi bi-shop-window me-1"></i> Kelulusan Pembelian Tapak (Senarai Simpanan)
+                        </h2>
+                        <p class="text-muted small mb-0 mt-1">
+                            Peniaga Senarai Simpanan yang telah direkod membeli petak dijual semula oleh staf dan menunggu kelulusan anda.
+                        </p>
                     </div>
-
-                    <?php if ($active_tab === 'menunggu_semakan'): ?>
-                        <span class="tracking-total-badge" style="background:#ecfdf5; color:#065f46; border-color:#a7f3d0; font-weight:700;">
-                            <i class="bi bi-clock-history me-1 text-success"></i> <?= $statCounts['menunggu_semakan'] ?> Menunggu Semakan
-                        </span>
-                    <?php elseif ($active_tab === 'buka'): ?>
-                        <span class="tracking-total-badge" style="background:#eef2ff; color:#3730a3; border-color:#c7d2fe; font-weight:700;">
-                            <i class="bi bi-folder2-open me-1 text-primary"></i> <?= $statCounts['buka_kemaskini'] ?> Rekod Dipohon
-                        </span>
-                    <?php endif; ?>
+                    <span class="total-record" style="background:#ede9fe; color:#6d28d9; border-color:#c4b5fd;"><?= count($pendingSimpananBuys) ?> menunggu</span>
                 </div>
-
-                <!-- TAB / FILTER BUTTONS -->
-                <div class="tracking-pills-row">
-                    <a href="dashboard.php?page=semak&tab=menunggu_semakan<?= $filterQueryStr ?>" class="tracking-pill <?= $active_tab === 'menunggu_semakan' ? 'active-menunggu-admin' : '' ?>">
-                        <i class="bi bi-clock-history"></i>
-                        <span>Menunggu Semakan Admin</span>
-                        <span class="badge"><?= $statCounts['menunggu_semakan'] ?></span>
-                    </a>
-
-                    <a href="dashboard.php?page=semak&tab=sedang<?= $filterQueryStr ?>" class="tracking-pill <?= $active_tab === 'sedang' ? 'active-sedang' : '' ?>">
-                        <i class="bi bi-pencil-square"></i>
-                        <span>Sedang Dikemaskini Pemohon</span>
-                        <span class="badge"><?= $statCounts['sedang_kemaskini'] ?></span>
-                    </a>
-
-                    <a href="dashboard.php?page=semak&tab=ditolak<?= $filterQueryStr ?>" class="tracking-pill <?= $active_tab === 'ditolak' ? 'active-ditolak' : '' ?>">
-                        <i class="bi bi-x-circle-fill"></i>
-                        <span>Ditolak</span>
-                        <span class="badge"><?= $statCounts['ditolak'] ?></span>
-                    </a>
-
-                    <a href="dashboard.php?page=semak&tab=semua<?= $filterQueryStr ?>" class="tracking-pill <?= $active_tab === 'semua' ? 'active-all' : '' ?>">
-                        <i class="bi bi-grid-fill"></i>
-                        <span>Semua Rekod</span>
-                        <span class="badge"><?= $statCounts['semua'] ?></span>
-                    </a>
+                <div class="table-wrapper">
+                    <table class="application-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 50px;">Bil.</th>
+                                <th>Peniaga (Senarai Simpanan)</th>
+                                <th>Petak Dijual Semula</th>
+                                <th>No. Resit Pelbagai</th>
+                                <th style="width: 260px; text-align: center;">Tindakan Kelulusan</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($pendingSimpananBuys as $psIdx => $ps): ?>
+                                <tr>
+                                    <td><strong><?= $psIdx + 1 ?></strong></td>
+                                    <td>
+                                        <div class="applicant-name"><?= htmlspecialchars($ps['buyer_nama']) ?></div>
+                                        <div class="small text-muted">
+                                            <span class="font-monospace fw-bold text-success"><?= htmlspecialchars($ps['buyer_ref'] ?: ('#' . $ps['simpanan_id'])) ?></span>
+                                            &bull; IC: <?= htmlspecialchars($ps['buyer_nokp'] ?: '-') ?> &bull; <?= htmlspecialchars($ps['buyer_tel'] ?: '-') ?>
+                                        </div>
+                                        <div class="small text-muted"><?= htmlspecialchars($ps['buyer_kategori'] ?: '-') ?></div>
+                                    </td>
+                                    <td>
+                                        <div class="fw-bold text-dark"><?= htmlspecialchars($ps['tapak_lokasi']) ?></div>
+                                        <div class="small text-muted">
+                                            <?= htmlspecialchars($ps['tapak_petak'] ?: '1 Petak') ?>
+                                            <?php if (!empty($ps['tapak_no_petak'])): ?>
+                                                &bull; <span class="font-monospace fw-bold" style="color:#6d28d9;">Petak <?= htmlspecialchars($ps['tapak_no_petak']) ?></span>
+                                            <?php endif; ?>
+                                        </div>
+                                        <div class="small text-muted">Asal: <?= htmlspecialchars($ps['nama_asal']) ?> (<?= htmlspecialchars($ps['tapak_ref'] ?: ('#' . $ps['tapak_id'])) ?>)</div>
+                                    </td>
+                                    <td>
+                                        <span class="badge font-monospace fw-bold px-2 py-1" style="background:#ede9fe; color:#6d28d9; border:1px solid #c4b5fd; font-size:12px;">
+                                            <?= htmlspecialchars($ps['no_resit_jual_semula'] ?: '-') ?>
+                                        </span>
+                                    </td>
+                                    <td style="text-align: center;">
+                                        <div class="d-inline-flex align-items-center gap-1 flex-wrap justify-content-center">
+                                            <a href="dashboard.php?page=semak&id=<?= (int)$ps['simpanan_id'] ?>&no_kp=<?= urlencode($ps['buyer_nokp'] ?? '') ?>" class="btn btn-sm btn-light border fw-semibold" style="font-size:11.5px;">
+                                                <i class="bi bi-eye"></i> Lihat
+                                            </a>
+                                            <form method="POST" action="dashboard.php?page=semak" class="d-inline m-0" onsubmit="return confirm('Luluskan pembelian tapak jualan semula untuk <?= htmlspecialchars($ps['buyer_nama'], ENT_QUOTES) ?>? Selepas diluluskan, rekod akan dikunci.');">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="action" value="kelulusan_beli_simpanan">
+                                                <input type="hidden" name="tapak_id" value="<?= (int)$ps['tapak_id'] ?>">
+                                                <input type="hidden" name="simpanan_id" value="<?= (int)$ps['simpanan_id'] ?>">
+                                                <input type="hidden" name="keputusan" value="lulus">
+                                                <button type="submit" class="btn btn-sm btn-success fw-semibold" style="font-size:11.5px;">
+                                                    <i class="bi bi-check-circle me-1"></i>Luluskan
+                                                </button>
+                                            </form>
+                                            <form method="POST" action="dashboard.php?page=semak" class="d-inline m-0" onsubmit="return confirm('Tolak pembelian tapak ini dan pulangkan petak kepada status Tersedia Dijual Semula?');">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="action" value="kelulusan_beli_simpanan">
+                                                <input type="hidden" name="tapak_id" value="<?= (int)$ps['tapak_id'] ?>">
+                                                <input type="hidden" name="simpanan_id" value="<?= (int)$ps['simpanan_id'] ?>">
+                                                <input type="hidden" name="keputusan" value="tolak">
+                                                <button type="submit" class="btn btn-sm btn-outline-danger fw-semibold" style="font-size:11.5px;">
+                                                    <i class="bi bi-x-circle me-1"></i>Tolak
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
                 </div>
             </div>
+        <?php endif; ?>
 
+        <div class="table-card">
             <div class="table-header">
                 <div>
                     <h2>
-                        <?php if ($active_tab === 'menunggu_semakan'): ?>
-                            Senarai Permohonan Menunggu Semakan (Giliran Hantar Awal di Atas)
-                        <?php elseif ($active_tab === 'buka'): ?>
-                            Senarai Permohonan Buka Kemas Kini (Super Admin)
-                        <?php elseif ($active_tab === 'sedang'): ?>
-                            Senarai Permohonan Sedang Dikemaskini oleh Pemohon
-                        <?php elseif ($active_tab === 'ditolak'): ?>
-                            Senarai Permohonan Ditolak
+                        <?php if ($canApprove): ?>
+                            Senarai Permohonan Untuk Kelulusan
                         <?php else: ?>
-                            Senarai Permohonan Terkini
+                            Senarai Permohonan Untuk Disemak
                         <?php endif; ?>
                     </h2>
                     <p class="text-muted small mb-0 mt-1">
-                        <?php if ($active_tab === 'menunggu_semakan'): ?>
-                            Disusun secara automatik mengikut susunan masa permohonan dihantar (siapa hantar dahulu dipaparkan di atas). Klik butang <strong>"Semak"</strong> untuk memproses permohonan.
+                        <?php if ($canApprove): ?>
+                            Permohonan yang telah disemak oleh staf dipaparkan di bahagian atas. Klik butang <strong>"Semak"</strong> untuk melihat butiran dan meluluskan permohonan.
                         <?php else: ?>
-                            Klik pada butang <strong>"Semak"</strong> untuk menyemak butiran penuh atau status permohonan.
+                            Disusun mengikut giliran masa penghantaran (siapa hantar dahulu dipaparkan di atas). Klik butang <strong>"Semak"</strong> untuk memproses permohonan.
                         <?php endif; ?>
                     </p>
                 </div>
                 <span class="total-record"><?php echo count($recentApps); ?> rekod</span>
             </div>
 
-            <?php if (!empty($recentApps)): ?>
+            <?php
+            $semakLimit = 10;
+            $semakTotal = count($recentApps);
+            $semakTotalPages = max(1, (int)ceil($semakTotal / $semakLimit));
+            $semakPage = max(1, min($semakTotalPages, (int)($_GET['p'] ?? 1)));
+            $semakOffset = ($semakPage - 1) * $semakLimit;
+            $recentAppsPage = array_slice($recentApps, $semakOffset, $semakLimit);
+            $semakShowStart = $semakTotal > 0 ? ($semakOffset + 1) : 0;
+            $semakShowEnd = min($semakOffset + $semakLimit, $semakTotal);
+            ?>
+
+            <?php if (!empty($recentAppsPage)): ?>
                 <div class="table-wrapper">
                     <table class="application-table">
                         <thead>
@@ -2593,12 +3064,19 @@ if ($permohonan) {
                             </tr>
                         </thead>
                         <tbody>
-                            <?php foreach ($recentApps as $rIdx => $rApp): ?>
+                            <?php foreach ($recentAppsPage as $rIdx => $rApp): ?>
                                 <tr>
-                                    <td><strong><?php echo $rIdx + 1; ?></strong></td>
+                                    <td><strong><?php echo $semakOffset + $rIdx + 1; ?></strong></td>
                                     <td>
                                         <div class="applicant-name"><?php echo htmlspecialchars($rApp['nama_penuh']); ?></div>
                                         <span class="applicant-phone"><?php echo htmlspecialchars($rApp['no_telefon']); ?></span>
+                                        <?php if (!empty($rApp['is_jual_semula'])): ?>
+                                            <div class="mt-1">
+                                                <span class="badge px-2 py-1" style="background:#f3e8ff; color:#6d28d9; border:1px solid #d8b4fe; font-size:0.72rem; font-weight:700; display:inline-flex; align-items:center; gap:4px; border-radius:6px;">
+                                                    <i class="bi bi-arrow-left-right"></i> Jual Beli Tapak
+                                                </span>
+                                            </div>
+                                        <?php endif; ?>
                                     </td>
                                     <td>
                                         <span class="badge bg-light text-dark border px-2 py-1" style="font-family: monospace; font-size: 0.88rem; letter-spacing: 0.5px;">
@@ -2690,6 +3168,68 @@ if ($permohonan) {
                             <?php endforeach; ?>
                         </tbody>
                     </table>
+                </div>
+
+                <?php
+                $semakPagBase = $_GET;
+                $semakPagBase['page'] = 'semak';
+                unset($semakPagBase['id']);
+                $buildSemakPagUrl = function($targetP) use ($semakPagBase) {
+                    $q = $semakPagBase;
+                    $q['p'] = $targetP;
+                    return 'dashboard.php?' . http_build_query($q);
+                };
+                ?>
+                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:14px 20px; border-top:1px solid #e2e8f0; background:#f8fafc; border-radius:0 0 14px 14px;">
+                    <div style="font-size:13px; color:#475569; font-weight:500;">
+                        Menunjukkan <strong style="color:#0f172a;"><?= $semakShowStart ?></strong> hingga <strong style="color:#0f172a;"><?= $semakShowEnd ?></strong> daripada <strong style="color:#0f172a;"><?= $semakTotal ?></strong> rekod
+                        <span style="color:#94a3b8; margin-left:6px;">(Halaman <?= $semakPage ?> / <?= $semakTotalPages ?>)</span>
+                    </div>
+
+                    <?php if ($semakTotalPages > 1): ?>
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                            <?php if ($semakPage > 1): ?>
+                                <a href="<?= htmlspecialchars($buildSemakPagUrl($semakPage - 1)) ?>" style="display:inline-flex; align-items:center; gap:5px; padding:7px 13px; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; font-size:13px; font-weight:600; text-decoration:none;">
+                                    <i class="bi bi-chevron-left"></i> Sebelum
+                                </a>
+                            <?php else: ?>
+                                <span style="display:inline-flex; align-items:center; gap:5px; padding:7px 13px; border-radius:8px; border:1px solid #e2e8f0; background:#f1f5f9; color:#94a3b8; font-size:13px; font-weight:600; cursor:not-allowed;">
+                                    <i class="bi bi-chevron-left"></i> Sebelum
+                                </span>
+                            <?php endif; ?>
+
+                            <?php
+                            $sWinStart = max(1, $semakPage - 2);
+                            $sWinEnd = min($semakTotalPages, $semakPage + 2);
+                            if ($sWinStart > 1): ?>
+                                <a href="<?= htmlspecialchars($buildSemakPagUrl(1)) ?>" style="min-width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; font-size:13px; font-weight:600; text-decoration:none;">1</a>
+                                <?php if ($sWinStart > 2): ?><span style="color:#94a3b8; padding:0 4px;">...</span><?php endif; ?>
+                            <?php endif; ?>
+
+                            <?php for ($spg = $sWinStart; $spg <= $sWinEnd; $spg++): ?>
+                                <?php if ($spg === $semakPage): ?>
+                                    <span style="min-width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid #0f766e; background:#0f766e; color:#ffffff; font-size:13px; font-weight:700;"><?= $spg ?></span>
+                                <?php else: ?>
+                                    <a href="<?= htmlspecialchars($buildSemakPagUrl($spg)) ?>" style="min-width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; font-size:13px; font-weight:600; text-decoration:none;"><?= $spg ?></a>
+                                <?php endif; ?>
+                            <?php endfor; ?>
+
+                            <?php if ($sWinEnd < $semakTotalPages): ?>
+                                <?php if ($sWinEnd < $semakTotalPages - 1): ?><span style="color:#94a3b8; padding:0 4px;">...</span><?php endif; ?>
+                                <a href="<?= htmlspecialchars($buildSemakPagUrl($semakTotalPages)) ?>" style="min-width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; font-size:13px; font-weight:600; text-decoration:none;"><?= $semakTotalPages ?></a>
+                            <?php endif; ?>
+
+                            <?php if ($semakPage < $semakTotalPages): ?>
+                                <a href="<?= htmlspecialchars($buildSemakPagUrl($semakPage + 1)) ?>" style="display:inline-flex; align-items:center; gap:5px; padding:7px 13px; border-radius:8px; border:1px solid #0f766e; background:#0f766e; color:#ffffff; font-size:13px; font-weight:600; text-decoration:none;">
+                                    Seterusnya <i class="bi bi-chevron-right"></i>
+                                </a>
+                            <?php else: ?>
+                                <span style="display:inline-flex; align-items:center; gap:5px; padding:7px 13px; border-radius:8px; border:1px solid #e2e8f0; background:#f1f5f9; color:#94a3b8; font-size:13px; font-weight:600; cursor:not-allowed;">
+                                    Seterusnya <i class="bi bi-chevron-right"></i>
+                                </span>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
                 </div>
             <?php else: ?>
                 <div class="text-center py-5 text-muted">

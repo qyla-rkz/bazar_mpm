@@ -356,8 +356,9 @@
 
             <div class="footer-column">
 
+                <?php $footerBaseUrl = function_exists('getAppBasePath') ? getAppBasePath() : ''; ?>
                 <div class="footer-main">
-                    <img src="/bazar_mpm/assets/images/logo.png"
+                    <img src="<?= htmlspecialchars($footerBaseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/images/logo.png"
                         alt="Majlis Perbandaran Muar"
                         class="footer-logo">
 
@@ -373,7 +374,7 @@
                     </div>
                 </div>
 
-                <div class="iso-logos"><img src="/bazar_mpm/assets/images/ISO.png" alt="ISO"><img src="/bazar_mpm/assets/images/ISO1.png" alt="ISO 1"></div>
+                <div class="iso-logos"><img src="<?= htmlspecialchars($footerBaseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/images/ISO.png" alt="ISO"><img src="<?= htmlspecialchars($footerBaseUrl, ENT_QUOTES, 'UTF-8') ?>/assets/images/ISO1.png" alt="ISO 1"></div>
             </div>
 
             <div class="footer-column">

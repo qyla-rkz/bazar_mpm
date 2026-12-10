@@ -11,7 +11,7 @@ if (session_status() === PHP_SESSION_NONE) {
 
 enforceMaintenanceMode($conn, 'maintenance.php');
 
-$isLoggedIn = isset($_SESSION['google_email']) || isset($_SESSION['user_id']) || isset($_SESSION['peniaga_id']);
+$isLoggedIn = isset($_SESSION['user_id']) || isset($_SESSION['peniaga_id']);
 $userPeranan = $_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '');
 
 $queryString = !empty($_SERVER['QUERY_STRING']) ? ('?' . $_SERVER['QUERY_STRING']) : '';

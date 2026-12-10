@@ -9,7 +9,7 @@ if (session_status() === PHP_SESSION_NONE) {
 // Semak log masuk peniaga (RBAC)
 requirePeniagaAuth('../login_peniaga.php');
 
-$userEmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? '');
+$userEmail = $_SESSION['user_emel'] ?? '';
 $peniagaId = (int)($_SESSION['peniaga_id'] ?? 0);
 
 // Ambil rekod peniaga dari pangkalan data
@@ -19,27 +19,19 @@ $stmt->execute();
 $res = $stmt->get_result();
 $peniaga = ($res && $res->num_rows > 0) ? $res->fetch_assoc() : null;
 
-// Jika tiada rekod peniaga lagi tapi log masuk Google, auto cipta rekod peniaga
-if (!$peniaga && !empty($userEmail)) {
-    $googleName = $_SESSION['google_name'] ?? 'Peniaga';
-    $googlePic = $_SESSION['google_picture'] ?? '';
-    $baseUsername = strtolower(preg_replace('/[^a-zA-Z0-9_]/', '', explode('@', $userEmail)[0]));
-    if (empty($baseUsername)) $baseUsername = 'peniaga_' . rand(100, 999);
-    $dummyPw = password_hash(bin2hex(random_bytes(10)), PASSWORD_BCRYPT);
-
-    $ins = $conn->prepare("INSERT INTO peniaga (username, password, nama, no_tel, email, google_picture) VALUES (?, ?, ?, '', ?, ?)");
-    $ins->bind_param("sssss", $baseUsername, $dummyPw, $googleName, $userEmail, $googlePic);
-    $ins->execute();
-    $peniagaId = $ins->insert_id;
-
-    $stmt2 = $conn->prepare("SELECT * FROM peniaga WHERE id_peniaga = ? LIMIT 1");
-    $stmt2->bind_param("i", $peniagaId);
-    $stmt2->execute();
-    $peniaga = $stmt2->get_result()->fetch_assoc();
-}
-
 $successMsg = '';
 $errorMsg = '';
+
+// Senarai Poskod Rasmi Daerah Muar (15 poskod sah)
+$senaraiPoskodMuar = getPoskodDaerahMuar();
+
+// Tentukan status kunci bagi No. IC dan Poskod (dikunci sebaik sahaja diisi semasa pendaftaran / profil)
+$existingNoKpFormatted = formatNoKp($peniaga['no_kp'] ?? '');
+$existingCleanNoKp = preg_replace('/\D/', '', $existingNoKpFormatted);
+$isIcLocked = (strlen($existingCleanNoKp) === 12 && isJohorIc($existingNoKpFormatted));
+
+$existingPoskod = trim((string)($peniaga['poskod'] ?? ''));
+$isPoskodLocked = (!empty($existingPoskod) && isPoskodMuar($existingPoskod));
 
 function resolveProfilePic($pic) {
     if (empty($pic)) return '';
@@ -108,45 +100,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 // 1. KEMASKINI MAKLUMAT DIRI
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_profile') {
     $nama = trim($_POST['nama'] ?? '');
-    $no_kp = preg_replace('/\D/', '', trim($_POST['no_kp'] ?? ''));
+    if ($isIcLocked) {
+        $no_kp = $existingNoKpFormatted;
+        $digits_no_kp = $existingCleanNoKp;
+    } else {
+        $raw_no_kp = trim($_POST['no_kp'] ?? '');
+        $digits_no_kp = preg_replace('/\D/', '', $raw_no_kp);
+        $no_kp = formatNoKp($digits_no_kp);
+    }
     $no_tel = trim($_POST['no_tel'] ?? '');
     $email = trim($_POST['email'] ?? '');
     $username = trim($_POST['username'] ?? '');
     $alamat = trim($_POST['alamat'] ?? '');
+    $poskod = $isPoskodLocked ? $existingPoskod : trim($_POST['poskod'] ?? '');
 
     if (empty($nama) || empty($email) || empty($username)) {
         $errorMsg = 'Sila lengkapkan nama, username, dan emel.';
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $errorMsg = 'Format alamat emel tidak sah.';
-    } elseif (empty($no_kp)) {
+    } elseif (empty($digits_no_kp)) {
         $errorMsg = 'Sila masukkan No. Kad Pengenalan anda.';
-    } elseif (strlen($no_kp) !== 12) {
-        $errorMsg = 'No. Kad Pengenalan mestilah mengandungi 12 digit nombor tanpa tanda sempang (-).';
+    } elseif (strlen($digits_no_kp) !== 12 || !preg_match('/^\d{6}-\d{2}-\d{4}$/', $no_kp)) {
+        $errorMsg = 'No. Kad Pengenalan mestilah mengikut format XXXXXX-01-XXXX (12 digit nombor).';
+    } elseif (!isJohorIc($no_kp)) {
+        $errorMsg = 'No. Kad Pengenalan mestilah kod negeri 01 (Johor) mengikut format XXXXXX-01-XXXX sahaja.';
     } elseif (empty($no_tel)) {
         $errorMsg = 'Sila masukkan nombor telefon anda.';
     } elseif (empty($alamat)) {
         $errorMsg = 'Sila masukkan alamat kediaman anda.';
+    } elseif (empty($poskod) || !isPoskodMuar($poskod)) {
+        $errorMsg = 'Sila pilih poskod yang sah di dalam Daerah Muar sahaja.';
     } else {
         $curId = $peniaga ? (int)$peniaga['id_peniaga'] : 0;
-        $chk = $conn->prepare("SELECT id_peniaga FROM peniaga WHERE (username = ? OR email = ? OR (no_kp = ? AND no_kp != '')) AND id_peniaga != ? LIMIT 1");
-        $chk->bind_param("sssi", $username, $email, $no_kp, $curId);
+        $chk = $conn->prepare("SELECT id_peniaga FROM peniaga WHERE (username = ? OR email = ? OR (REPLACE(REPLACE(TRIM(COALESCE(no_kp, '')), '-', ''), ' ', '') = ? AND no_kp != '')) AND id_peniaga != ? LIMIT 1");
+        $chk->bind_param("sssi", $username, $email, $digits_no_kp, $curId);
         $chk->execute();
         if ($chk->get_result()->num_rows > 0) {
             $errorMsg = 'Username, emel atau No. Kad Pengenalan ini telah digunakan oleh akaun lain.';
         } else {
-            $up = $conn->prepare("UPDATE peniaga SET nama = ?, no_kp = ?, no_tel = ?, email = ?, username = ?, alamat = ? WHERE id_peniaga = ?");
-            $up->bind_param("ssssssi", $nama, $no_kp, $no_tel, $email, $username, $alamat, $curId);
+            $up = $conn->prepare("UPDATE peniaga SET nama = ?, no_kp = ?, no_tel = ?, email = ?, username = ?, alamat = ?, poskod = ? WHERE id_peniaga = ?");
+            $up->bind_param("sssssssi", $nama, $no_kp, $no_tel, $email, $username, $alamat, $poskod, $curId);
             if ($up->execute()) {
                 $_SESSION['peniaga_nama']           = $nama;
                 $_SESSION['user_nama']              = $nama;
-                $_SESSION['google_name']            = $nama;
                 $_SESSION['peniaga_no_kp']          = $no_kp;
                 $_SESSION['user_no_kp']             = $no_kp;
                 $_SESSION['peniaga_username']       = $username;
                 $_SESSION['peniaga_tel']            = $no_tel;
                 $_SESSION['peniaga_alamat']         = $alamat;
+                $_SESSION['peniaga_poskod']         = $poskod;
                 $_SESSION['user_emel']              = $email;
-                $_SESSION['google_email']           = $email;
                 $successMsg = 'Maklumat profil anda telah berjaya dikemaskini!';
 
                 $peniaga['nama']           = $nama;
@@ -155,6 +158,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 $peniaga['email']          = $email;
                 $peniaga['username']       = $username;
                 $peniaga['alamat']         = $alamat;
+                $peniaga['poskod']         = $poskod;
+
+                // Kemaskini status kunci serta-merta selepas simpanan berjaya
+                $existingNoKpFormatted = $no_kp;
+                $existingCleanNoKp     = $digits_no_kp;
+                $isIcLocked            = (strlen($existingCleanNoKp) === 12 && isJohorIc($existingNoKpFormatted));
+                $existingPoskod        = $poskod;
+                $isPoskodLocked        = (!empty($existingPoskod) && isPoskodMuar($existingPoskod));
             } else {
                 $errorMsg = safeErrorMessage('Ralat pangkalan data semasa mengemaskini profil.', $conn->error);
             }
@@ -185,7 +196,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $hasExistingPw = !empty($peniaga['password']);
         if ($hasExistingPw && !empty($currentPw) && !password_verify($currentPw, $peniaga['password'])) {
             $errorMsg = 'Kata laluan semasa yang anda masukkan tidak tepat.';
-        } elseif ($hasExistingPw && empty($currentPw) && empty($peniaga['google_id'])) {
+        } elseif ($hasExistingPw && empty($currentPw)) {
             $errorMsg = 'Sila masukkan kata laluan semasa anda untuk keselamatan.';
         } else {
             $hashed = password_hash($newPw, PASSWORD_BCRYPT);
@@ -241,10 +252,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 }
 
-$userName = $peniaga['nama'] ?? ($_SESSION['google_name'] ?? 'Peniaga');
-$userEmail = $peniaga['email'] ?? ($_SESSION['google_email'] ?? '');
-$userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gambar_pemohon']) : ($peniaga['google_picture'] ?? ($_SESSION['google_picture'] ?? ''));
-$isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_picture']);
+$userName = $peniaga['nama'] ?? ($_SESSION['peniaga_nama'] ?? ($_SESSION['user_nama'] ?? 'Peniaga'));
+$userEmail = $peniaga['email'] ?? ($_SESSION['user_emel'] ?? '');
+$userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gambar_pemohon']) : '';
 ?>
 <!DOCTYPE html>
 <html lang="ms">
@@ -466,19 +476,6 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
             background: #115e59;
             color: #ffffff;
             transform: translateY(-1px);
-        }
-
-        .google-sync-box {
-            background: #f8fafc;
-            border: 1.5px dashed #cbd5e1;
-            border-radius: 14px;
-            padding: 1.25rem 1.5rem;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 1rem;
-            margin-bottom: 1.5rem;
         }
 
         /* Sembunyikan ikon mata bawaan pelayar (Microsoft Edge & IE) */
@@ -725,15 +722,9 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
                 <h1><?= htmlspecialchars($userName) ?></h1>
                 <p><i class="bi bi-envelope me-1"></i> <?= htmlspecialchars($userEmail) ?> &bull; <i class="bi bi-person-badge me-1"></i> <?= htmlspecialchars($peniaga['username'] ?? '-') ?></p>
                 <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <?php if ($isGoogleSynced): ?>
-                        <div class="sync-badge">
-                            <i class="bi bi-google"></i> Akaun Google Diselaraskan
-                        </div>
-                    <?php else: ?>
-                        <div class="sync-badge" style="background: rgba(0,0,0,0.2);">
-                            <i class="bi bi-shield-lock"></i> Akaun Peniaga MPM
-                        </div>
-                    <?php endif; ?>
+                    <div class="sync-badge" style="background: rgba(0,0,0,0.2);">
+                        <i class="bi bi-shield-lock"></i> Akaun Peniaga MPM
+                    </div>
 
                     <?php if (!empty($peniaga['gambar_pemohon'])): ?>
                         <button type="button" class="sync-badge border-0 text-white" style="background: rgba(16, 185, 129, 0.28); cursor:pointer;" onclick="document.getElementById('avatarFileInput').click();">
@@ -775,7 +766,7 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
                     <strong style="color: #92400e; font-size: 0.98rem; display: block; margin-bottom: 2px;">Peringatan: Lengkapkan Profil &amp; Muat Naik Gambar Pemohon</strong>
                     <span style="color: #b45309; font-size: 0.86rem; line-height: 1.5;">
                         Sila pastikan <strong>No. Kad Pengenalan (12 digit)</strong>, <strong>No. Telefon</strong>, <strong>Alamat Kediaman</strong>, dan <strong>Gambar Pemohon</strong> (klik pada gambar profil bulat di atas) anda dimuat naik dan lengkap di profil ini.
-                        Maklumat ini akan diambil terus dan dikunci secara automatik di borang permohonan petak Bazar Ramadan. <strong>Wajib bagi semua peniaga (sama ada akaun berdaftar melalui Username atau Google).</strong>
+                        Maklumat ini akan diambil terus dan dikunci secara automatik di borang permohonan petak Bazar Ramadan. <strong>Wajib bagi semua peniaga.</strong>
                     </span>
                 </div>
             </div>
@@ -793,32 +784,6 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
                         Kemaskini maklumat profil anda untuk urusan permohonan petak Bazar Ramadan.
                     </div>
 
-                    <!-- Status Google Account Sync -->
-                    <div class="google-sync-box">
-                        <div class="d-flex align-items-center gap-3">
-                            <i class="bi bi-google fs-3 text-danger"></i>
-                            <div>
-                                <div class="fw-bold fs-6">Penyelarasan Google</div>
-                                <div class="small text-muted">
-                                    <?php if ($isGoogleSynced): ?>
-                                        Diselaraskan dengan: <strong><?= htmlspecialchars($userEmail) ?></strong>
-                                    <?php else: ?>
-                                        Belum diselaraskan dengan Google OAuth
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-                        </div>
-                        <?php if (!$isGoogleSynced): ?>
-                            <a href="../google_login.php" class="btn btn-sm btn-outline-danger fw-bold">
-                                <i class="bi bi-google me-1"></i> Pautkan Akaun
-                            </a>
-                        <?php else: ?>
-                            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill">
-                                <i class="bi bi-check2-circle me-1"></i> Telah Diselaraskan
-                            </span>
-                        <?php endif; ?>
-                    </div>
-
                     <form method="POST" action="profil.php">
                         <input type="hidden" name="action" value="update_profile">
 
@@ -828,9 +793,20 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
                         </div>
 
                         <div class="mb-3">
-                            <label class="form-label">No. Kad Pengenalan (MyKad) <span class="text-danger">*</span></label>
-                            <input type="text" name="no_kp" id="profile_no_kp" class="form-control" value="<?= htmlspecialchars($peniaga['no_kp'] ?? '') ?>" placeholder="Cth: 950101015555" maxlength="12" pattern="[0-9]{12}" inputmode="numeric" required>
-                            <div class="form-text" style="font-size:0.78rem;">12 digit nombor tanpa tanda sempang (-)</div>
+                            <label class="form-label d-flex align-items-center justify-content-between">
+                                <span>No. Kad Pengenalan (MyKad) <span class="text-danger">*</span></span>
+                                <?php if ($isIcLocked): ?>
+                                    <span style="font-size: 11px; font-weight: 600; color: #64748b; background: #e2e8f0; padding: 2px 8px; border-radius: 4px;"><i class="bi bi-lock-fill me-1"></i>Terkunci</span>
+                                <?php endif; ?>
+                            </label>
+                            <input type="text" name="no_kp" id="profile_no_kp" class="form-control" value="<?= htmlspecialchars(formatNoKp($peniaga['no_kp'] ?? '')) ?>" placeholder="Cth: 950101-01-5555" maxlength="14" minlength="14" pattern="[0-9]{6}-01-[0-9]{4}" inputmode="numeric" <?= $isIcLocked ? 'readonly style="background-color:#f1f5f9; cursor:not-allowed; border-color:#cbd5e1; color:#334155; font-weight:500;" title="No. Kad Pengenalan dikunci selepas pendaftaran."' : '' ?> required>
+                            <div class="form-text" style="font-size:0.78rem;">
+                                <?php if ($isIcLocked): ?>
+                                    <i class="bi bi-lock-fill text-secondary me-1"></i> No. Kad Pengenalan telah dikunci berdasarkan maklumat pendaftaran dan tidak boleh diubah.
+                                <?php else: ?>
+                                    Format: <strong>XXXXXX-01-XXXX</strong> (tanda sempang ditambah automatik, kod negeri <strong>01</strong> sahaja). Akan dikunci selepas disimpan.
+                                <?php endif; ?>
+                            </div>
                         </div>
 
                         <div class="mb-3">
@@ -848,10 +824,38 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
                             <input type="text" name="no_tel" class="form-control" value="<?= htmlspecialchars($peniaga['no_tel'] ?? '') ?>" placeholder="Cth: 0123456789" required>
                         </div>
 
-                        <div class="mb-4">
+                        <div class="mb-3">
                             <label class="form-label">Alamat Kediaman / Surat-menyurat <span class="text-danger">*</span></label>
                             <textarea name="alamat" class="form-control" rows="3" placeholder="Masukkan alamat lengkap kediaman anda" required><?= htmlspecialchars($peniaga['alamat'] ?? '') ?></textarea>
                             <div class="form-text" style="font-size:0.78rem;">Alamat ini akan digunakan secara automatik dalam borang permohonan petak.</div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label class="form-label d-flex align-items-center justify-content-between" for="profile_poskod">
+                                <span>Poskod (Daerah Muar Sahaja) <span class="text-danger">*</span></span>
+                                <?php if ($isPoskodLocked): ?>
+                                    <span style="font-size: 11px; font-weight: 600; color: #64748b; background: #e2e8f0; padding: 2px 8px; border-radius: 4px;"><i class="bi bi-lock-fill me-1"></i>Terkunci</span>
+                                <?php endif; ?>
+                            </label>
+                            <?php $selectedPoskod = trim((string)($peniaga['poskod'] ?? '')); ?>
+                            <select name="<?= $isPoskodLocked ? 'poskod_display' : 'poskod' ?>" id="profile_poskod" class="form-select" <?= $isPoskodLocked ? 'disabled style="background-color:#f1f5f9; cursor:not-allowed; border-color:#cbd5e1; color:#334155; font-weight:500;" title="Poskod dikunci selepas pendaftaran."' : 'required' ?>>
+                                <option value="">-- Pilih Poskod Daerah Muar --</option>
+                                <?php foreach ($senaraiPoskodMuar as $kod => $labelKod): ?>
+                                    <option value="<?= htmlspecialchars($kod) ?>" <?= ($selectedPoskod === (string)$kod) ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars($labelKod) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <?php if ($isPoskodLocked): ?>
+                                <input type="hidden" name="poskod" value="<?= htmlspecialchars($selectedPoskod) ?>">
+                            <?php endif; ?>
+                            <div class="form-text" style="font-size:0.78rem;">
+                                <?php if ($isPoskodLocked): ?>
+                                    <i class="bi bi-lock-fill text-secondary me-1"></i> Poskod Daerah Muar telah dikunci berdasarkan maklumat pendaftaran dan tidak boleh diubah.
+                                <?php else: ?>
+                                    Hanya poskod kawasan &amp; mukim dalam <strong>Daerah Muar</strong> sahaja dibenarkan. Akan dikunci selepas disimpan.
+                                <?php endif; ?>
+                            </div>
                         </div>
 
                         <button type="submit" class="btn btn-mpm">
@@ -870,7 +874,7 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
                     <form method="POST" action="profil.php" id="changePasswordForm">
                         <input type="hidden" name="action" value="change_password">
 
-                        <?php if (!empty($peniaga['password']) && empty($peniaga['google_id'])): ?>
+                        <?php if (!empty($peniaga['password'])): ?>
                             <div class="mb-3">
                                 <label class="form-label" for="currentPassword">Kata Laluan Semasa <span class="text-danger">*</span></label>
                                 <div class="pw-input-wrapper">
@@ -1223,16 +1227,27 @@ $isGoogleSynced = !empty($peniaga['google_id']) || !empty($_SESSION['google_pict
                 }
             });
         }
-        // Filter No KP (12 digits only)
+        // Auto-format No KP ke format XXXXXX-XX-XXXX
         const profileNoKp = document.getElementById('profile_no_kp');
         if (profileNoKp) {
+            const formatIcValue = (val) => {
+                const digits = String(val || '').replace(/\D/g, '').slice(0, 12);
+                if (digits.length > 8) {
+                    return digits.slice(0, 6) + '-' + digits.slice(6, 8) + '-' + digits.slice(8);
+                }
+                if (digits.length > 6) {
+                    return digits.slice(0, 6) + '-' + digits.slice(6);
+                }
+                return digits;
+            };
+            profileNoKp.value = formatIcValue(profileNoKp.value);
             profileNoKp.addEventListener('input', function() {
-                this.value = this.value.replace(/\D/g, '').slice(0, 12);
+                this.value = formatIcValue(this.value);
             });
             profileNoKp.addEventListener('paste', function(e) {
                 e.preventDefault();
                 const text = (e.clipboardData || window.clipboardData).getData('text');
-                this.value = text.replace(/\D/g, '').slice(0, 12);
+                this.value = formatIcValue(text);
             });
         }
 

@@ -15,8 +15,13 @@ $action = $_GET['action'] ?? '';
    CHECK LOGIN & ROLE (RBAC) + SESSION TIMEOUT
 ========================================================= */
 
-if (!isset($_SESSION['user_id']) || !in_array($_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? ''), ['Admin', 'Super Admin'], true)) {
+if (!isset($_SESSION['user_id']) || !in_array($_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? ''), ['Staf', 'Ketua Jabatan', 'Super Admin'], true)) {
     header('Location: ../login_administrator.php');
+    exit;
+}
+
+if (($_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '')) === 'Ketua Jabatan') {
+    header('Location: ../ketua_jabatan/dashboard.php' . (!empty($_SERVER['QUERY_STRING']) ? '?' . $_SERVER['QUERY_STRING'] : ''));
     exit;
 }
 
@@ -33,7 +38,7 @@ if (!empty($_SESSION['user_id'])) {
         $uStmt->execute();
         $uRes = $uStmt->get_result();
         if ($uRes && $uRow = $uRes->fetch_assoc()) {
-            if (($uRow['status'] ?? '') !== 'Aktif' || !in_array($uRow['peranan'] ?? '', ['Admin', 'Super Admin'], true)) {
+            if (($uRow['status'] ?? '') !== 'Aktif' || !in_array($uRow['peranan'] ?? '', ['Staf', 'Ketua Jabatan', 'Super Admin'], true)) {
                 $uStmt->close();
                 session_unset();
                 session_destroy();

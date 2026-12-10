@@ -26,7 +26,7 @@ if (isset($_SESSION['user_peranan'])) {
     }
 }
 
-if (isset($_SESSION['google_email']) || isset($_SESSION['user_id']) || isset($_SESSION['peniaga_id'])) {
+if (isset($_SESSION['user_id']) || isset($_SESSION['peniaga_id'])) {
     header('Location: peniaga/dashboard.php');
     exit;
 }
@@ -35,21 +35,11 @@ $error = '';
 $error_detail = '';
 $info_msg = '';
 
-if (isset($_GET['msg']) && $_GET['msg'] === 'batal_cipta') {
-    $info_msg = 'Pendaftaran akaun baharu melalui akaun Google telah dibatalkan.';
-}
 if (isset($_GET['logout']) && $_GET['logout'] === 'success') {
     $info_msg = 'Anda telah berjaya log keluar daripada sistem.';
 }
 if (isset($_GET['timeout']) && $_GET['timeout'] === '1') {
     $info_msg = 'Sesi anda telah tamat tempoh atas faktor keselamatan. Sila log masuk semula.';
-}
-
-if (isset($_GET['error']) && $_GET['error'] === 'login_failed') {
-    $error = 'Log masuk Google gagal. Sila cuba lagi atau gunakan akaun Google yang sah.';
-    if (!empty($_GET['reason'])) {
-        $error_detail = $_GET['reason'];
-    }
 }
 
 // 1. Dapatkan maklumat aktif (tetapan permohonan tahunan)
@@ -136,7 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
         } else {
             $stmt = $conn->prepare("
-                SELECT id_peniaga, username, password, nama, no_kp, no_tel, email, google_picture, google_id
+                SELECT id_peniaga, username, password, nama, no_kp, no_tel, email, poskod
                 FROM peniaga
                 WHERE username = ? OR email = ?
                 LIMIT 1
@@ -160,9 +150,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $_SESSION['peniaga_no_kp']    = $peniaga['no_kp'] ?? '';
                     $_SESSION['user_no_kp']       = $peniaga['no_kp'] ?? '';
                     $_SESSION['peniaga_tel']      = $peniaga['no_tel'];
-                    $_SESSION['google_email']     = $peniaga['email'];
-                    $_SESSION['google_name']      = $peniaga['nama'];
-                    $_SESSION['google_picture']   = $peniaga['google_picture'] ?? '';
+                    $_SESSION['peniaga_poskod']   = $peniaga['poskod'] ?? '';
                     $_SESSION['user_nama']        = $peniaga['nama'];
                     $_SESSION['user_emel']        = $peniaga['email'];
                     $_SESSION['peranan']          = 'Peniaga';
@@ -180,11 +168,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'user_nama' => $peniaga['nama'],
                         'peranan' => 'Peniaga'
                     ]);
-                    if (!empty($peniaga['google_id'])) {
-                        $error = 'Akaun anda (' . htmlspecialchars($peniaga['email']) . ') didaftarkan menggunakan Log Masuk Google. Sila klik butang "Log Masuk dengan Google", atau cipta kata laluan manual melalui "Lupa Kata Laluan?".';
-                    } else {
-                        $error = 'Username / E-mel atau kata laluan tidak tepat.';
-                    }
+                    $error = 'Username / E-mel atau kata laluan tidak tepat.';
                 }
             } else {
                 recordFailedLogin($conn, $identifier, 'peniaga');
@@ -251,7 +235,8 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            padding: 3rem;
+            gap: 1.25rem;
+            padding: 2.25rem 2.75rem 1.75rem 2.75rem;
             box-sizing: border-box;
             overflow: hidden;
         }
@@ -333,17 +318,17 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
         }
 
         .visual-subtitle {
-            font-size: 1.05rem;
+            font-size: 1rem;
             color: #cbd5e1;
-            line-height: 1.65;
-            margin-bottom: 1.8rem;
+            line-height: 1.55;
+            margin-bottom: 1.2rem;
         }
 
         .visual-features-list {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 12px;
-            margin-bottom: 1.5rem;
+            gap: 10px;
+            margin-bottom: 1rem;
         }
 
         .visual-feature-item {
@@ -362,6 +347,115 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
         .visual-feature-item i {
             color: #34d399;
             font-size: 1.1rem;
+        }
+
+        .visual-bottom-section {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .visual-info-panel {
+            position: relative;
+            z-index: 2;
+            display: grid;
+            grid-template-columns: 1.3fr 1fr;
+            gap: 14px;
+            align-items: stretch;
+        }
+
+        .visual-glass-box {
+            background: rgba(15, 23, 42, 0.58);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(52, 211, 153, 0.25);
+            border-radius: 14px;
+            padding: 13px 16px;
+            color: #e2e8f0;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.22);
+        }
+
+        .visual-glass-title {
+            font-size: 0.8rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #6ee7b7;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+
+        .visual-syarat-list {
+            margin: 0;
+            padding: 0;
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            font-size: 0.78rem;
+            line-height: 1.4;
+            color: #cbd5e1;
+        }
+
+        .visual-syarat-list li {
+            display: flex;
+            align-items: flex-start;
+            gap: 6px;
+        }
+
+        .visual-syarat-list li i {
+            color: #34d399;
+            margin-top: 2px;
+            flex-shrink: 0;
+        }
+
+        .visual-rate-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 5px 0;
+            font-size: 0.8rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .visual-rate-row:last-of-type {
+            border-bottom: none;
+            margin-bottom: 8px;
+        }
+
+        .visual-rate-price {
+            font-weight: 800;
+            color: #34d399;
+            font-size: 0.88rem;
+            white-space: nowrap;
+        }
+
+        .btn-user-manual {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            width: 100%;
+            padding: 8px 12px;
+            border-radius: 9px;
+            background: rgba(16, 185, 129, 0.2);
+            border: 1px solid rgba(52, 211, 153, 0.45);
+            color: #ecfdf5;
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-decoration: none;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .btn-user-manual:hover {
+            background: rgba(16, 185, 129, 0.35);
+            color: #ffffff;
+            transform: translateY(-1px);
         }
 
         .visual-footer-info {
@@ -387,49 +481,48 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
             background: #ffffff;
             display: flex;
             flex-direction: column;
-            justify-content: space-between;
-            padding: 2.2rem 2.6rem;
+            padding: 1.1rem 2.2rem;
             box-sizing: border-box;
             position: relative;
             z-index: 10;
             box-shadow: -10px 0 35px rgba(0, 0, 0, 0.05);
             overflow-y: auto;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
         }
 
         .login-form-side::-webkit-scrollbar {
-            width: 6px;
-        }
-        .login-form-side::-webkit-scrollbar-track {
-            background: #f1f5f9;
-        }
-        .login-form-side::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 4px;
+            display: none;
         }
 
         .login-box {
             width: 100%;
+            height: auto;
             margin: auto 0;
+            display: flex;
+            flex-direction: column;
             box-sizing: border-box;
+            min-height: 0;
         }
 
         .side-brand {
+            flex-shrink: 0;
             display: flex;
             flex-direction: column;
             align-items: center;
             text-align: center;
-            margin-bottom: 1.2rem;
+            margin-bottom: 0.45rem;
             text-decoration: none;
         }
 
         .side-brand img {
-            height: 52px;
+            height: 40px;
             width: auto;
-            margin-bottom: 0.4rem;
+            margin-bottom: 0.25rem;
         }
 
         .side-brand-title {
-            font-size: 1.3rem;
+            font-size: 1.15rem;
             font-weight: 800;
             color: #0f172a;
             letter-spacing: -0.3px;
@@ -440,7 +533,7 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
         }
 
         .side-brand-sub {
-            font-size: 0.74rem;
+            font-size: 0.7rem;
             font-weight: 700;
             color: #64748b;
             text-transform: uppercase;
@@ -449,18 +542,19 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
 
         /* STEPPER INDICATOR */
         .onboarding-stepper {
+            flex-shrink: 0;
             display: flex;
             align-items: center;
             justify-content: space-between;
             position: relative;
-            margin: 1.2rem 0 1.6rem 0;
+            margin: 0.4rem 0 0.7rem 0;
             padding: 0 0.5rem;
         }
 
         .onboarding-stepper::before {
             content: '';
             position: absolute;
-            top: 18px;
+            top: 15px;
             left: 2.5rem;
             right: 2.5rem;
             height: 2px;
@@ -477,21 +571,21 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 6px;
+            gap: 4px;
             padding: 0 4px;
             outline: none;
             transition: all 0.2s ease;
         }
 
         .stepper-circle {
-            width: 36px;
-            height: 36px;
+            width: 30px;
+            height: 30px;
             border-radius: 50%;
             background: #f8fafc;
             border: 2px solid #cbd5e1;
             color: #64748b;
             font-weight: 700;
-            font-size: 0.85rem;
+            font-size: 0.8rem;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -549,11 +643,15 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
         /* SLIDE PANES */
         .step-pane {
             display: none;
-            animation: fadeInSlide 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            animation: none;
         }
 
         .step-pane.active {
-            display: block;
+            display: flex;
+            flex-direction: column;
+            flex: 0 0 auto;
+            min-height: 0;
+            overflow: hidden;
         }
 
         @keyframes fadeInSlide {
@@ -570,31 +668,32 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
         .pane-badge {
             display: inline-flex;
             align-items: center;
+            align-self: flex-start;
             gap: 6px;
-            padding: 4px 12px;
+            padding: 3px 10px;
             background: #e6f4f2;
             color: #00897b;
-            font-size: 0.75rem;
+            font-size: 0.72rem;
             font-weight: 700;
             border-radius: 20px;
-            margin-bottom: 0.6rem;
+            margin-bottom: 0.35rem;
             text-transform: uppercase;
             letter-spacing: 0.5px;
         }
 
         .pane-title {
-            font-size: 1.4rem;
+            font-size: 1.25rem;
             font-weight: 800;
             color: #0f172a;
-            margin: 0 0 0.4rem 0;
-            line-height: 1.3;
+            margin: 0 0 0.2rem 0;
+            line-height: 1.25;
         }
 
         .pane-desc {
-            font-size: 0.86rem;
+            font-size: 0.82rem;
             color: #64748b;
-            margin: 0 0 1.2rem 0;
-            line-height: 1.5;
+            margin: 0 0 0.65rem 0;
+            line-height: 1.4;
         }
 
         /* CARD GAYA MAKLUMAT & PANDUAN */
@@ -602,45 +701,49 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
             background: #f8fafc;
             border: 1.5px solid #e2e8f0;
             border-radius: 14px;
-            padding: 1.15rem;
-            margin-bottom: 1.1rem;
+            padding: 0.85rem;
+            margin-bottom: 0.7rem;
         }
 
         .countdown-strip {
             background: linear-gradient(135deg, #064e3b 0%, #00897b 100%);
             border-radius: 12px;
-            padding: 1rem 1.2rem;
+            padding: 0.75rem 1rem;
             color: #ffffff;
-            margin-bottom: 1.1rem;
+            margin-bottom: 0.7rem;
             box-shadow: 0 4px 14px rgba(0, 137, 123, 0.2);
         }
 
         .countdown-strip-title {
-            font-size: 0.8rem;
+            font-size: 0.76rem;
             text-transform: uppercase;
             letter-spacing: 0.5px;
             color: #a7f3d0;
             font-weight: 700;
-            margin-bottom: 4px;
+            margin-bottom: 3px;
             display: flex;
             align-items: center;
             gap: 6px;
         }
 
         .countdown-strip-dates {
-            font-size: 0.95rem;
+            font-size: 0.9rem;
             font-weight: 700;
             color: #ffffff;
-            line-height: 1.4;
+            line-height: 1.35;
         }
 
         .announcement-box {
             background: #ffffff;
             border: 1px solid #e2e8f0;
             border-radius: 10px;
-            padding: 0.9rem;
-            margin-bottom: 0.75rem;
+            padding: 0.65rem 0.85rem;
+            margin-bottom: 0.45rem;
             transition: all 0.2s;
+        }
+
+        .announcement-box:last-child {
+            margin-bottom: 0;
         }
 
         .announcement-box:hover {
@@ -649,29 +752,36 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
         }
 
         .announcement-box h5 {
-            font-size: 0.88rem;
+            font-size: 0.85rem;
             font-weight: 700;
             color: #0f172a;
-            margin: 0 0 4px 0;
+            margin: 0 0 3px 0;
         }
 
         .announcement-box p {
-            font-size: 0.78rem;
+            font-size: 0.76rem;
             color: #64748b;
             margin: 0;
-            line-height: 1.45;
+            line-height: 1.4;
         }
 
         /* WORKFLOW STEPS LIST */
+        .guide-steps-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 7px;
+            margin-bottom: 0.55rem;
+        }
+
         .guide-step-row {
             display: flex;
             align-items: flex-start;
-            gap: 12px;
-            padding: 10px;
+            gap: 8px;
+            padding: 7px 9px;
             background: #f8fafc;
             border: 1px solid #e2e8f0;
             border-radius: 10px;
-            margin-bottom: 8px;
+            margin-bottom: 0;
             transition: background 0.2s;
         }
 
@@ -680,13 +790,13 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
         }
 
         .guide-num {
-            width: 28px;
-            height: 28px;
+            width: 24px;
+            height: 24px;
             border-radius: 50%;
             background: #00897b;
             color: #ffffff;
             font-weight: 800;
-            font-size: 0.78rem;
+            font-size: 0.74rem;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -695,29 +805,29 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
         }
 
         .guide-content h6 {
-            font-size: 0.85rem;
+            font-size: 0.8rem;
             font-weight: 700;
             color: #0f172a;
-            margin: 0 0 2px 0;
+            margin: 0 0 1px 0;
         }
 
         .guide-content p {
-            font-size: 0.76rem;
+            font-size: 0.72rem;
             color: #64748b;
             margin: 0;
-            line-height: 1.4;
+            line-height: 1.32;
         }
 
         .rules-badge-box {
             background: #fffbeb;
             border: 1px solid #fde68a;
             border-left: 4px solid #f59e0b;
-            padding: 10px 12px;
+            padding: 7px 10px;
             border-radius: 8px;
-            font-size: 0.78rem;
+            font-size: 0.73rem;
             color: #92400e;
-            line-height: 1.45;
-            margin-bottom: 1.1rem;
+            line-height: 1.35;
+            margin-bottom: 0.5rem;
         }
 
         /* BUTANG NAVIGASI ONBOARDING */
@@ -726,8 +836,8 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
             align-items: center;
             justify-content: space-between;
             gap: 10px;
-            margin-top: 1.3rem;
-            padding-top: 1rem;
+            margin-top: 0.6rem;
+            padding-top: 0.6rem;
             border-top: 1px solid #f1f5f9;
         }
 
@@ -737,12 +847,12 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
             justify-content: center;
             gap: 8px;
             flex: 1;
-            padding: 0.75rem 1.2rem;
+            padding: 0.65rem 1.1rem;
             background: #00897b;
             color: #ffffff;
             border: none;
             border-radius: 10px;
-            font-size: 0.9rem;
+            font-size: 0.88rem;
             font-weight: 700;
             cursor: pointer;
             transition: all 0.2s ease;
@@ -759,12 +869,12 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
             align-items: center;
             justify-content: center;
             gap: 6px;
-            padding: 0.75rem 1.1rem;
+            padding: 0.65rem 1rem;
             background: #ffffff;
             color: #475569;
             border: 1.5px solid #cbd5e1;
             border-radius: 10px;
-            font-size: 0.88rem;
+            font-size: 0.85rem;
             font-weight: 600;
             cursor: pointer;
             transition: all 0.2s;
@@ -794,33 +904,6 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
         }
 
         /* FORM LOG MASUK (LANGKAH 3) */
-        .google-btn-primary {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 12px;
-            width: 100%;
-            padding: 0.85rem 1.25rem;
-            background: #ffffff;
-            border: 2px solid #e2e8f0;
-            border-radius: 12px;
-            font-size: 0.92rem;
-            font-weight: 700;
-            color: #1e293b;
-            text-decoration: none;
-            transition: all 0.25s ease;
-            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.04);
-            box-sizing: border-box;
-        }
-
-        .google-btn-primary:hover {
-            background: #f8fafc;
-            border-color: #00897b;
-            color: #00897b;
-            transform: translateY(-2px);
-            box-shadow: 0 6px 18px rgba(0, 137, 123, 0.15);
-        }
-
         .auth-form-group {
             margin-bottom: 0.9rem;
         }
@@ -1067,18 +1150,74 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
                     </div>
                     <div class="visual-feature-item">
                         <i class="bi bi-shield-check"></i>
-                        <span>Log Masuk Google Selamat</span>
+                        <span>Log Masuk Akaun Selamat</span>
                     </div>
                 </div>
             </div>
 
-            <div class="visual-footer-info">
-                <span>
-                    <a href="https://maps.app.goo.gl/LKwyMUFgF84gsLAr7" target="_blank" style="color: inherit; text-decoration: none;" title="Buka Google Maps">
-                        <i class="bi bi-geo-alt-fill me-1"></i> Majlis Perbandaran Muar, Jalan Pintasan Muar, 84000 Muar, Johor Darul Ta'zim
-                    </a>
-                </span>
-                <span>&copy; <?= date('Y') ?> Majlis Perbandaran Muar</span>
+            <?php
+            $manualPdfRelPath = 'assets/docs/manual_pengguna.pdf';
+            $hasManualPdf = file_exists(__DIR__ . '/' . $manualPdfRelPath);
+            ?>
+            <div class="visual-bottom-section">
+                <div class="visual-info-panel">
+                    <!-- Syarat Ringkas & Dokumen -->
+                    <div class="visual-glass-box">
+                        <div class="visual-glass-title">
+                            <i class="bi bi-clipboard2-check-fill"></i> Syarat Ringkas &amp; Dokumen
+                        </div>
+                        <ul class="visual-syarat-list">
+                            <li>
+                                <i class="bi bi-check-circle-fill"></i>
+                                <span>Pemegang No. IC kod <strong>01</strong> (<code>XXXXXX-01-XXXX</code>) &amp; beralamat <strong>Poskod Daerah Muar</strong> sahaja.</span>
+                            </li>
+                            <li>
+                                <i class="bi bi-check-circle-fill"></i>
+                                <span>Setiap <strong>1 No. IC</strong> hanya dibenarkan membuat <strong>1 permohonan sahaja</strong> setahun.</span>
+                            </li>
+                            <li>
+                                <i class="bi bi-file-earmark-pdf-fill" style="color:#fca5a5;"></i>
+                                <span><strong>Dokumen PDF:</strong> Kad Pengenalan, Sijil SSM, Buku/Kad Suntikan Anti-Tifoid &amp; Sijil Pengendali Makanan.</span>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <!-- Kadar Bayaran & Manual Pengguna -->
+                    <div class="visual-glass-box" style="display:flex; flex-direction:column; justify-content:space-between;">
+                        <div>
+                            <div class="visual-glass-title">
+                                <i class="bi bi-cash-coin"></i> Kadar Bayaran Petak
+                            </div>
+                            <div class="visual-rate-row">
+                                <span>1 Petak / Petak Berbakar</span>
+                                <span class="visual-rate-price">RM230</span>
+                            </div>
+                            <div class="visual-rate-row">
+                                <span>2 Petak</span>
+                                <span class="visual-rate-price">RM460</span>
+                            </div>
+                        </div>
+
+                        <?php if ($hasManualPdf): ?>
+                            <a href="<?= htmlspecialchars($manualPdfRelPath) ?>" target="_blank" class="btn-user-manual">
+                                <i class="bi bi-file-earmark-pdf-fill"></i> Manual Pengguna (PDF)
+                            </a>
+                        <?php else: ?>
+                            <button type="button" class="btn-user-manual" onclick="alert('Fail Manual Pengguna (PDF) akan dimuat naik tidak lama lagi.');">
+                                <i class="bi bi-file-earmark-pdf-fill"></i> Manual Pengguna (PDF)
+                            </button>
+                        <?php endif; ?>
+                    </div>
+                </div>
+
+                <div class="visual-footer-info">
+                    <span>
+                        <a href="https://maps.app.goo.gl/LKwyMUFgF84gsLAr7" target="_blank" style="color: inherit; text-decoration: none;" title="Buka Google Maps">
+                            <i class="bi bi-geo-alt-fill me-1"></i> Majlis Perbandaran Muar, Jalan Pintasan Muar, 84000 Muar, Johor Darul Ta'zim
+                        </a>
+                    </span>
+                    <span>&copy; <?= date('Y') ?> Majlis Perbandaran Muar</span>
+                </div>
             </div>
         </div>
 
@@ -1161,8 +1300,8 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
                     <?php endif; ?>
 
                     <!-- Senarai Hebahan Terkini -->
-                    <div style="margin-bottom: 1rem;">
-                        <div style="font-size: 0.78rem; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;">
+                    <div style="margin-bottom: 0.25rem;">
+                        <div style="font-size: 0.76rem; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 5px;">
                             <i class="bi bi-megaphone me-1 text-teal"></i> Hebahan Rasmi Peniaga:
                         </div>
 
@@ -1185,10 +1324,7 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
                     </div>
 
                     <!-- Navigation Action Buttons (Step 1) -->
-                    <div class="step-actions">
-                        <a href="login_administrator.php" class="btn-skip-direct" style="text-decoration:none; display:inline-flex; align-items:center; gap:6px; color:#00897b; font-weight:700; font-size:0.8rem;">
-                            <i class="bi bi-person-badge-fill"></i> Log Masuk Staf
-                        </a>
+                    <div class="step-actions" style="justify-content: flex-end;">
                         <button type="button" class="btn-step-next" onclick="proceedFromStep1()">
                             <span>Seterusnya: Panduan &amp; Syarat</span>
                             <i class="bi bi-arrow-right"></i>
@@ -1209,36 +1345,36 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
                     </p>
 
                     <!-- 4 Langkah Mudah -->
-                    <div style="margin-bottom: 1rem;">
+                    <div class="guide-steps-grid">
                         <div class="guide-step-row">
                             <div class="guide-num">1</div>
                             <div class="guide-content">
-                                <h6>Log Masuk &amp; Lengkapkan Profil</h6>
-                                <p>Log masuk menggunakan akaun Google atau akaun peniaga anda. Lengkapkan No. Kad Pengenalan 12 digit, no telefon dan alamat kediaman.</p>
+                                <h6>Lengkapkan Profil</h6>
+                                <p>Log masuk &amp; lengkapkan No. KP 12 digit, no telefon serta alamat.</p>
                             </div>
                         </div>
 
                         <div class="guide-step-row">
                             <div class="guide-num">2</div>
                             <div class="guide-content">
-                                <h6>Sediakan Dokumen PDF Sokongan</h6>
-                                <p>Sediakan salinan fail PDF: Kad Pengenalan, Sijil SSM (jika ada), Buku/Kad Suntikan Anti-Tifoid dan Sijil Pengendali Makanan.</p>
+                                <h6>Sediakan Dokumen PDF</h6>
+                                <p>Sediakan PDF: Kad Pengenalan, SSM, Anti-Tifoid &amp; Pengendali Makanan.</p>
                             </div>
                         </div>
 
                         <div class="guide-step-row">
                             <div class="guide-num">3</div>
                             <div class="guide-content">
-                                <h6>Pilih Lokasi Bazar &amp; Hantar</h6>
-                                <p>Pilih tapak lokasi bazar pilihan anda sekitar Muar dan kategori jualan sebelum menghantar permohonan.</p>
+                                <h6>Pilih Lokasi &amp; Hantar</h6>
+                                <p>Pilih lokasi bazar sekitar Muar &amp; kategori jualan, lalu hantar.</p>
                             </div>
                         </div>
 
                         <div class="guide-step-row">
                             <div class="guide-num">4</div>
                             <div class="guide-content">
-                                <h6>Semakan &amp; Notifikasi E-mel</h6>
-                                <p>Status semakan dan notis jemputan sesi cabutan undi petak akan dihantar terus ke alamat e-mel berdaftar anda.</p>
+                                <h6>Semakan &amp; E-mel</h6>
+                                <p>Status semakan &amp; notis cabutan undi dihantar ke e-mel berdaftar.</p>
                             </div>
                         </div>
                     </div>
@@ -1250,10 +1386,10 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
                     </div>
 
                     <!-- Kotak Persetujuan Syarat (Tick Box) -->
-                    <div id="agreementContainer" style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 12px 14px; margin-bottom: 1.2rem; transition: all 0.2s ease;">
-                        <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; margin: 0; user-select: none;">
-                            <input type="checkbox" id="agreeSyaratCheck" onchange="toggleAgreeSyarat(this)" style="width: 18px; height: 18px; margin-top: 2px; accent-color: #00897b; cursor: pointer; flex-shrink: 0;">
-                            <span style="font-size: 0.82rem; color: #1e293b; line-height: 1.45; font-weight: 500;">
+                    <div id="agreementContainer" style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 8px 11px; margin-bottom: 0.25rem; transition: all 0.2s ease;">
+                        <label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer; margin: 0; user-select: none;">
+                            <input type="checkbox" id="agreeSyaratCheck" onchange="toggleAgreeSyarat(this)" style="width: 16px; height: 16px; margin-top: 2px; accent-color: #00897b; cursor: pointer; flex-shrink: 0;">
+                            <span style="font-size: 0.76rem; color: #1e293b; line-height: 1.35; font-weight: 500;">
                                 Saya telah membaca, memahami dan <strong>bersetuju dengan segala syarat kelayakan &amp; peraturan permohonan</strong> yang ditetapkan oleh Majlis Perbandaran Muar.
                             </span>
                         </label>
@@ -1332,16 +1468,6 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
                             <i class="bi bi-box-arrow-in-right"></i> Log Masuk ke Portal
                         </button>
                     </form>
-
-                    <div class="divider-text">
-                        <span>ATAU LOG MASUK PANTAS</span>
-                    </div>
-
-                    <!-- Google OAuth Button -->
-                    <a href="api/google_login.php" class="google-btn-primary">
-                        <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" width="20" height="20" alt="Google">
-                        <span>Log Masuk dengan Google</span>
-                    </a>
 
                     <!-- Pautan Footer -->
                     <div class="footer-links">

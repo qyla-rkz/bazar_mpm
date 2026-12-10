@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['id'])) {
     $edit_id = (int)$_POST['id'];
 }
 
-// Jika tiada ID permohonan yang spesifik dipilih, alihkan terus ke Sejarah Laporan
+// Jika tiada ID permohonan yang spesifik dipilih, alihkan terus ke Sejarah Permohonan
 if ($edit_id <= 0 && $_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: sejarah.php');
     exit;
@@ -42,11 +42,11 @@ requirePeniagaAuth('../login_peniaga.php');
 
 
 /* =========================================================
-   GOOGLE ACCOUNT / LOGGED IN PENIAGA
+   LOGGED IN PENIAGA
 ========================================================= */
 
-$userEmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? ($_SESSION['peniaga_emel'] ?? ''));
-$userName  = $_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? ($_SESSION['peniaga_nama'] ?? 'Pemohon'));
+$userEmail = $_SESSION['user_emel'] ?? ($_SESSION['peniaga_emel'] ?? '');
+$userName  = $_SESSION['user_nama'] ?? ($_SESSION['peniaga_nama'] ?? 'Pemohon');
 $peniagaUsername = $_SESSION['peniaga_username'] ?? '';
 $userNoKp  = $_SESSION['peniaga_no_kp'] ?? ($_SESSION['user_no_kp'] ?? '');
 $peniagaId = (int)($_SESSION['peniaga_id'] ?? 0);
@@ -194,7 +194,7 @@ if (!$application) {
             </p>
             <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
                 <a href="sejarah.php" style="display: inline-flex; align-items: center; gap: 8px; padding: 10px 22px; background: #00897b; color: #ffffff; font-weight: 600; font-size: 0.88rem; border-radius: 10px; text-decoration: none; transition: 0.2s;">
-                    <i class="bi bi-arrow-left"></i> Sejarah Laporan
+                    <i class="bi bi-arrow-left"></i> Sejarah Permohonan
                 </a>
                 <a href="dashboard.php" style="display: inline-flex; align-items: center; gap: 8px; padding: 10px 22px; background: #f1f5f9; color: #334155; font-weight: 600; font-size: 0.88rem; border-radius: 10px; text-decoration: none; transition: 0.2s;">
                     <i class="bi bi-house-door"></i> Papan Pemuka
@@ -339,7 +339,7 @@ if ($peniagaId > 0 || !empty($gmail)) {
     }
 }
 
-$profileNama = trim($peniagaData['nama'] ?? ($application['nama_penuh'] ?? ($_SESSION['peniaga_nama'] ?? ($_SESSION['google_name'] ?? ''))));
+$profileNama = trim($peniagaData['nama'] ?? ($application['nama_penuh'] ?? ($_SESSION['peniaga_nama'] ?? '')));
 $profileNoKp = trim($peniagaData['no_kp'] ?? ($application['no_kp'] ?? ($_SESSION['peniaga_no_kp'] ?? '')));
 $profileNoTel = trim($peniagaData['no_tel'] ?? ($application['no_telefon'] ?? ($_SESSION['peniaga_tel'] ?? '')));
 $profileGambar = trim($peniagaData['gambar_pemohon'] ?? ($_SESSION['peniaga_gambar_pemohon'] ?? ''));
@@ -350,7 +350,7 @@ $profileGambar = trim($peniagaData['gambar_pemohon'] ?? ($_SESSION['peniaga_gamb
 ========================================================= */
 
 $nama_penuh = $profileNama;
-$no_kp = $profileNoKp;
+$no_kp = formatNoKp($profileNoKp);
 $no_telefon = $profileNoTel;
 
 $alamat =
@@ -549,7 +549,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
        REQUIRED FIELD
     ===================================================== */
 
-    $senaraiKategoriSah = ['Makanan Berbakar', 'Makanan Tidak Berbakar', 'Minuman'];
+    $isPetakBerbakar = (stripos($pilihan_petak, 'Berbakar') !== false);
+    $senaraiKategoriSah = $isPetakBerbakar ? ['Makanan Berbakar'] : ['Makanan Tidak Berbakar', 'Minuman'];
 
     if (!verifyCsrfToken()) {
         $errorMessage = 'Sesi borang tidak sah atau telah tamat tempoh. Sila muat semula halaman dan cuba lagi.';
@@ -565,8 +566,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errorMessage =
             'Sila lengkapkan semua maklumat yang diperlukan.';
     } elseif (!in_array($kategori_jualan, $senaraiKategoriSah, true)) {
-        $errorMessage =
-            'Kategori jualan yang dipilih tidak sah. Sila pilih antara Makanan Berbakar, Makanan Tidak Berbakar atau Minuman.';
+        $errorMessage = $isPetakBerbakar
+            ? 'Bagi petak Berbakar (1 Petak), kategori jualan mestilah Makanan Berbakar sahaja.'
+            : 'Bagi pilihan 1 Petak atau 2 Petak, kategori jualan hanya dibenarkan Makanan Tidak Berbakar atau Minuman sahaja.';
     } elseif (!$pengakuan) {
 
         $errorMessage =
@@ -1251,56 +1253,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             color: #263746;
 
             font-size: 20px;
-        }
-
-
-        .google-account {
-
-            display: flex;
-
-            align-items: center;
-
-            gap: 12px;
-
-            padding: 14px 16px;
-
-            margin-bottom: 25px;
-
-            background: #f5f8f7;
-
-            border: 1px solid #e3ebe9;
-
-            border-radius: 10px;
-        }
-
-
-        .google-account i {
-
-            font-size: 20px;
-
-            color: #168c83;
-        }
-
-
-        .google-account-text strong {
-
-            display: block;
-
-            color: #263746;
-
-            font-size: 14px;
-        }
-
-
-        .google-account-text span {
-
-            display: block;
-
-            color: #687477;
-
-            font-size: 13px;
-
-            margin-top: 3px;
         }
 
 
@@ -2676,24 +2628,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             selPetak.appendChild(opt2);
         }
 
-        // Berbakar
+        // Berbakar (1 Petak)
         const optBakar = document.createElement('option');
-        optBakar.value = 'Berbakar';
-        optBakar.textContent = 'Berbakar';
+        optBakar.value = 'Berbakar (1 Petak)';
+        optBakar.textContent = 'Berbakar (1 Petak)';
         selPetak.appendChild(optBakar);
 
         // Kekalkan pilihan jika sah, atau semak initial value
+        const initPetak = (window.__INITIAL_PILIHAN_PETAK__ === 'Berbakar' || window.__INITIAL_PILIHAN_PETAK__ === 'Petak Berbakar')
+            ? 'Berbakar (1 Petak)'
+            : window.__INITIAL_PILIHAN_PETAK__;
         if (currentPetakVal === '2 Petak' && has2Petak) {
             selPetak.value = '2 Petak';
-        } else if (currentPetakVal === 'Berbakar') {
-            selPetak.value = 'Berbakar';
+        } else if (currentPetakVal === 'Berbakar (1 Petak)' || currentPetakVal === 'Berbakar') {
+            selPetak.value = 'Berbakar (1 Petak)';
         } else if (currentPetakVal === '1 Petak') {
             selPetak.value = '1 Petak';
-        } else if (window.__INITIAL_PILIHAN_PETAK__) {
-            if (window.__INITIAL_PILIHAN_PETAK__ === '2 Petak' && !has2Petak) {
+        } else if (initPetak) {
+            if (initPetak === '2 Petak' && !has2Petak) {
                 selPetak.value = '1 Petak';
             } else {
-                selPetak.value = window.__INITIAL_PILIHAN_PETAK__;
+                selPetak.value = initPetak;
             }
         } else {
             selPetak.value = '1 Petak';
@@ -2715,8 +2670,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 badge.textContent = '2 Petak';
                 badge.className = 'badge bg-info-subtle text-info border border-info ms-1';
                 badge.style.display = 'inline-block';
-            } else if (val === 'Berbakar') {
-                badge.textContent = 'Berbakar';
+            } else if (val === 'Berbakar (1 Petak)' || val === 'Berbakar') {
+                badge.textContent = 'Berbakar (1 Petak)';
                 badge.className = 'badge bg-warning-subtle text-warning border border-warning ms-1';
                 badge.style.display = 'inline-block';
             } else if (val === '1 Petak') {
@@ -2728,9 +2683,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        // Jika pilih Berbakar, autoselect Kategori Jualan kepada 'Makanan Berbakar'
-        if (val === 'Berbakar' && selKategori) {
-            selKategori.value = 'Makanan Berbakar';
+        // Hadkan pilihan Kategori Jualan mengikut Jenis Petak
+        if (selKategori) {
+            const prevKat = selKategori.value;
+            const isBakar = (val.toLowerCase().indexOf('berbakar') !== -1);
+            selKategori.innerHTML = '';
+            if (isBakar) {
+                const opt = document.createElement('option');
+                opt.value = 'Makanan Berbakar';
+                opt.textContent = 'Makanan Berbakar';
+                selKategori.appendChild(opt);
+                selKategori.value = 'Makanan Berbakar';
+            } else {
+                const opt0 = document.createElement('option');
+                opt0.value = '';
+                opt0.textContent = '-- Pilih Kategori --';
+                selKategori.appendChild(opt0);
+
+                ['Makanan Tidak Berbakar', 'Minuman'].forEach(function(k) {
+                    const opt = document.createElement('option');
+                    opt.value = k;
+                    opt.textContent = k;
+                    selKategori.appendChild(opt);
+                });
+
+                if (prevKat === 'Makanan Tidak Berbakar' || prevKat === 'Minuman') {
+                    selKategori.value = prevKat;
+                } else {
+                    selKategori.value = '';
+                }
+            }
         }
     }
 
@@ -2788,8 +2770,8 @@ requirePeniagaAuth('../login_peniaga.php');
    ACCOUNT DATA
 ========================================================= */
 
-$userEmail = $_SESSION['google_email'] ?? ($_SESSION['user_emel'] ?? ($_SESSION['peniaga_emel'] ?? ''));
-$userName  = $_SESSION['google_name'] ?? ($_SESSION['user_nama'] ?? ($_SESSION['peniaga_nama'] ?? ''));
+$userEmail = $_SESSION['user_emel'] ?? ($_SESSION['peniaga_emel'] ?? '');
+$userName  = $_SESSION['user_nama'] ?? ($_SESSION['peniaga_nama'] ?? '');
 $peniagaUsername = $_SESSION['peniaga_username'] ?? '';
 $userNoKp  = $_SESSION['peniaga_no_kp'] ?? ($_SESSION['user_no_kp'] ?? '');
 $peniagaId = (int)($_SESSION['peniaga_id'] ?? 0);
