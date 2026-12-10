@@ -638,6 +638,11 @@ function resolveDocUrl($docPath, $username = '') {
             border-radius: 18px;
             box-shadow: 0 8px 24px -4px rgba(0, 137, 123, 0.28);
             margin-bottom: 1.2rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 1.25rem;
         }
 
         .welcome-card h1 {
@@ -651,6 +656,31 @@ function resolveDocUrl($docPath, $username = '') {
             font-size: 0.95rem;
             opacity: 0.95;
             margin: 0;
+        }
+
+        .btn-welcome-manual {
+            background: rgba(255, 255, 255, 0.95);
+            color: #004d40;
+            border: 1.5px solid rgba(255, 255, 255, 0.9);
+            border-radius: 12px;
+            padding: 0.6rem 1.15rem;
+            font-size: 0.86rem;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            text-decoration: none;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+            transition: all 0.2s ease;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        .btn-welcome-manual:hover {
+            background: #ffffff;
+            color: #00695c;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
         }
 
         /* Countdown Card */
@@ -961,10 +991,27 @@ function resolveDocUrl($docPath, $username = '') {
              TAB 1: RINGKASAN
         =========================================== -->
         <div id="tab-ringkasan" class="tab-pane-custom active">
-            <!-- 1. Welcome Banner (Without Mohon Petak Baharu button) -->
+            <!-- 1. Welcome Banner -->
+            <?php
+            $manualPdfHref = '../assets/docs/manual_pengguna.pdf';
+            $hasManualPdf = file_exists(__DIR__ . '/../assets/docs/manual_pengguna.pdf');
+            ?>
             <div class="welcome-card">
-                <h1>Selamat Datang, <?= htmlspecialchars($userName) ?>!</h1>
-                <p>Urus dan semak status permohonan petak Bazar Ramadan anda dengan mudah secara atas talian.</p>
+                <div>
+                    <h1>Selamat Datang, <?= htmlspecialchars($userName) ?>!</h1>
+                    <p>Urus dan semak status permohonan petak Bazar Ramadan anda dengan mudah secara atas talian.</p>
+                </div>
+                <div class="flex-shrink-0">
+                    <?php if ($hasManualPdf): ?>
+                        <a href="<?= htmlspecialchars($manualPdfHref, ENT_QUOTES, 'UTF-8') ?>" target="_blank" class="btn-welcome-manual">
+                            <i class="bi bi-file-earmark-pdf-fill text-danger"></i> Manual Pengguna (PDF)
+                        </a>
+                    <?php else: ?>
+                        <button type="button" class="btn-welcome-manual" onclick="alert('Fail Manual Pengguna (PDF) akan dimuat naik tidak lama lagi.');">
+                            <i class="bi bi-file-earmark-pdf-fill text-danger"></i> Manual Pengguna (PDF)
+                        </button>
+                    <?php endif; ?>
+                </div>
             </div>
 
             <!-- Peringatan Lengkapkan Profil jika IC, No Tel, Alamat atau Gambar Pemohon tiada -->
@@ -1255,20 +1302,7 @@ function resolveDocUrl($docPath, $username = '') {
                             Ikuti langkah mudah di bawah untuk memastikan permohonan petak Bazar Ramadan anda lengkap dan diproses dengan lancar.
                         </p>
                     </div>
-                    <?php
-                    $manualPdfHref = '../assets/docs/manual_pengguna.pdf';
-                    $hasManualPdf = file_exists(__DIR__ . '/../assets/docs/manual_pengguna.pdf');
-                    ?>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <?php if ($hasManualPdf): ?>
-                            <a href="<?= htmlspecialchars($manualPdfHref, ENT_QUOTES, 'UTF-8') ?>" target="_blank" class="btn btn-sm fw-bold d-inline-flex align-items-center gap-1 shadow-sm px-3 py-2" style="background: #00897b; color: #ffffff; border-radius: 20px; font-size: 0.78rem; text-decoration: none;">
-                                <i class="bi bi-file-earmark-pdf-fill"></i> Manual Pengguna (PDF)
-                            </a>
-                        <?php else: ?>
-                            <button type="button" class="btn btn-sm fw-bold d-inline-flex align-items-center gap-1 shadow-sm px-3 py-2" style="background: #00897b; color: #ffffff; border-radius: 20px; font-size: 0.78rem;" onclick="alert('Fail Manual Pengguna (PDF) akan dimuat naik tidak lama lagi.');">
-                                <i class="bi bi-file-earmark-pdf-fill"></i> Manual Pengguna (PDF)
-                            </button>
-                        <?php endif; ?>
                         <span class="badge px-3 py-2" style="background: #e6f4f2; color: #00897b; font-weight: 700; border-radius: 20px; font-size: 0.78rem;">
                             <i class="bi bi-info-circle me-1"></i> Panduan Peniaga
                         </span>

@@ -46,6 +46,28 @@ if (!function_exists('isAppDebug')) {
     }
 }
 
+if (!function_exists('isLocalHostName')) {
+    function isLocalHostName(string $host): bool {
+        $h = strtolower(trim($host));
+        if ($h === '') {
+            return true;
+        }
+        // Buang nombor port (cth: localhost:8080)
+        $h = preg_replace('/:\d+$/', '', $h);
+        return in_array($h, ['localhost', '127.0.0.1', '::1', '[::1]'], true);
+    }
+}
+
+if (!function_exists('getRequestHost')) {
+    function getRequestHost(): string {
+        $rawHost = trim((string)($_SERVER['HTTP_X_FORWARDED_HOST'] ?? ($_SERVER['HTTP_HOST'] ?? '')));
+        if (strpos($rawHost, ',') !== false) {
+            $rawHost = trim(explode(',', $rawHost)[0]);
+        }
+        return $rawHost;
+    }
+}
+
 if (!function_exists('getAppBasePath')) {
     /**
      * Kesan laluan asas aplikasi secara automatik ('' jika di root DocumentRoot, atau '/bazar_mpm' jika dalam subfolder).
@@ -65,9 +87,13 @@ if (!function_exists('getAppBasePath')) {
         }
         $envUrl = trim((string)($_ENV['APP_URL'] ?? (getenv('APP_URL') ?: '')));
         if ($envUrl !== '') {
-            $path = parse_url($envUrl, PHP_URL_PATH);
-            if (is_string($path) && $path !== '' && $path !== '/') {
-                return '/' . trim($path, '/');
+            $envHost = (string)(parse_url($envUrl, PHP_URL_HOST) ?? '');
+            $reqHost = getRequestHost();
+            if (!(isLocalHostName($envHost) && $reqHost !== '' && !isLocalHostName($reqHost))) {
+                $path = parse_url($envUrl, PHP_URL_PATH);
+                if (is_string($path) && $path !== '' && $path !== '/') {
+                    return '/' . trim($path, '/');
+                }
             }
             return '';
         }
@@ -78,17 +104,24 @@ if (!function_exists('getAppBasePath')) {
 if (!function_exists('getAppUrl')) {
     /**
      * Dapatkan URL penuh aplikasi daripada .env (APP_URL) atau kesan automatik daripada host & laluan asas.
+     * Jika APP_URL masih menunjuk kepada localhost tetapi aplikasi diakses melalui domain pelayan sebenar,
+     * host pelayan sebenar akan digunakan secara automatik.
      */
     function getAppUrl(): string {
         $envUrl = trim((string)($_ENV['APP_URL'] ?? (getenv('APP_URL') ?: '')));
+        $reqHost = getRequestHost();
         if ($envUrl !== '') {
-            return rtrim($envUrl, '/');
+            $envHost = (string)(parse_url($envUrl, PHP_URL_HOST) ?? '');
+            if (!(isLocalHostName($envHost) && $reqHost !== '' && !isLocalHostName($reqHost))) {
+                return rtrim($envUrl, '/');
+            }
         }
         $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
             || ((string)($_SERVER['SERVER_PORT'] ?? '') === '443')
-            || (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
+            || (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https')
+            || (strtolower((string)($_SERVER['HTTP_X_FORWARDED_SSL'] ?? '')) === 'on');
         $protocol = $isHttps ? 'https://' : 'http://';
-        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+        $host = $reqHost !== '' ? $reqHost : 'localhost';
         return rtrim($protocol . $host . getAppBasePath(), '/');
     }
 }

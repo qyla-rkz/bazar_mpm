@@ -300,6 +300,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             font-size: 1.1rem;
         }
 
+        .visual-bottom-section {
+            position: relative;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .visual-manual-wrap {
+            display: flex;
+            justify-content: flex-end;
+        }
+
+        .btn-user-manual {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            padding: 9px 16px;
+            border-radius: 9px;
+            background: rgba(16, 185, 129, 0.2);
+            border: 1px solid rgba(52, 211, 153, 0.45);
+            color: #ecfdf5;
+            font-size: 0.82rem;
+            font-weight: 700;
+            text-decoration: none;
+            cursor: pointer;
+            backdrop-filter: blur(8px);
+            transition: all 0.2s ease;
+        }
+
+        .btn-user-manual:hover {
+            background: rgba(16, 185, 129, 0.35);
+            color: #ffffff;
+            transform: translateY(-1px);
+        }
+
         .visual-footer-info {
             position: relative;
             z-index: 2;
@@ -496,6 +533,126 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             text-decoration: underline;
         }
 
+        /* Modal Lupa Kata Laluan */
+        .forgot-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            box-sizing: border-box;
+        }
+
+        .forgot-modal-backdrop {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(4px);
+        }
+
+        .forgot-modal-dialog {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            max-width: 440px;
+            background: #ffffff;
+            border-radius: 18px;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.18);
+            padding: 1.8rem;
+            box-sizing: border-box;
+            border: 1px solid #e2e8f0;
+            animation: modalFadeIn 0.22s ease-out;
+        }
+
+        @keyframes modalFadeIn {
+            from { opacity: 0; transform: scale(0.96); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .forgot-modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1.2rem;
+            padding-bottom: 0.85rem;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .btn-step-next {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            flex: 1;
+            padding: 0.75rem 1.1rem;
+            background: #00897b;
+            color: #ffffff;
+            border: none;
+            border-radius: 10px;
+            font-size: 0.88rem;
+            font-weight: 700;
+            font-family: inherit;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 12px rgba(0, 137, 123, 0.22);
+        }
+
+        .btn-step-next:hover:not(:disabled) {
+            background: #00796b;
+            transform: translateY(-1px);
+        }
+
+        .btn-step-next:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-step-prev {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 0.75rem 1rem;
+            background: #ffffff;
+            color: #475569;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 10px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .btn-step-prev:hover {
+            background: #f8fafc;
+            border-color: #94a3b8;
+            color: #1e293b;
+        }
+
+        .modal-spinner {
+            width: 14px;
+            height: 14px;
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            border-top-color: #ffffff;
+            border-radius: 50%;
+            display: inline-block;
+            animation: modalSpin 0.7s linear infinite;
+        }
+
+        @keyframes modalSpin {
+            to { transform: rotate(360deg); }
+        }
+
         @media (max-width: 992px) {
             body.login-body {
                 overflow: auto;
@@ -566,13 +723,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
             </div>
 
-            <div class="visual-footer-info">
-                <span>
-                    <a href="https://maps.app.goo.gl/LKwyMUFgF84gsLAr7" target="_blank" style="color: inherit; text-decoration: none;" title="Buka Google Maps">
-                        <i class="bi bi-geo-alt-fill me-1"></i> Majlis Perbandaran Muar, Jalan Pintasan Muar, 84000 Muar, Johor Darul Ta'zim
-                    </a>
-                </span>
-                <span>&copy; <?= date('Y') ?> Majlis Perbandaran Muar</span>
+            <?php
+            $stafManualPdf = '';
+            if (file_exists(__DIR__ . '/assets/docs/manual_staf.pdf')) {
+                $stafManualPdf = 'assets/docs/manual_staf.pdf';
+            } elseif (file_exists(__DIR__ . '/assets/docs/manual_pengguna.pdf')) {
+                $stafManualPdf = 'assets/docs/manual_pengguna.pdf';
+            }
+            ?>
+            <div class="visual-bottom-section">
+                <div class="visual-manual-wrap">
+                    <?php if ($stafManualPdf !== ''): ?>
+                        <a href="<?= htmlspecialchars($stafManualPdf, ENT_QUOTES, 'UTF-8') ?>" target="_blank" class="btn-user-manual">
+                            <i class="bi bi-file-earmark-pdf-fill"></i> Manual Pengguna (PDF)
+                        </a>
+                    <?php else: ?>
+                        <button type="button" class="btn-user-manual" onclick="alert('Fail Manual Pengguna Staf (PDF) akan dimuat naik tidak lama lagi.');">
+                            <i class="bi bi-file-earmark-pdf-fill"></i> Manual Pengguna (PDF)
+                        </button>
+                    <?php endif; ?>
+                </div>
+
+                <div class="visual-footer-info">
+                    <span>
+                        <a href="https://maps.app.goo.gl/LKwyMUFgF84gsLAr7" target="_blank" style="color: inherit; text-decoration: none;" title="Buka Google Maps">
+                            <i class="bi bi-geo-alt-fill me-1"></i> Majlis Perbandaran Muar, Jalan Pintasan Muar, 84000 Muar, Johor Darul Ta'zim
+                        </a>
+                    </span>
+                    <span>&copy; <?= date('Y') ?> Majlis Perbandaran Muar</span>
+                </div>
             </div>
         </div>
 
@@ -606,7 +785,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <div class="auth-form-group">
                         <label class="auth-label" id="usernameLabel">ID Staf / E-mel Staf</label>
                         <div class="auth-input-wrap">
-                            <input type="text" name="id_staf" class="auth-input" placeholder="cth: 10000" required autocomplete="username" value="<?= htmlspecialchars($_POST['id_staf'] ?? '') ?>">
+                            <input type="text" id="id_staf" name="id_staf" class="auth-input" placeholder="cth: 10000" required autocomplete="username" value="<?= htmlspecialchars($_POST['id_staf'] ?? '') ?>">
                         </div>
                     </div>
 
@@ -621,7 +800,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     </div>
 
                     <div style="display:flex; justify-content:flex-end; margin-bottom:1.25rem;">
-                        <a href="reset_password.php" style="font-size:0.8rem; color:#00897b; text-decoration:none; font-weight:600;">Lupa kata laluan?</a>
+                        <a href="reset_password.php" onclick="openForgotModal(event)" style="font-size:0.8rem; color:#00897b; text-decoration:none; font-weight:600;">Lupa Kata Laluan?</a>
                     </div>
 
                     <button type="submit" class="login-btn">
@@ -649,7 +828,117 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 icon.className = 'bi bi-eye';
             }
         }
+
+        // ─── Modal Lupa Kata Laluan Staf ───
+        function openForgotModal(e) {
+            if (e) e.preventDefault();
+            document.getElementById('forgotPasswordModal').style.display = 'flex';
+            document.getElementById('modalForgotAlert').style.display = 'none';
+            const input = document.getElementById('modalForgotInput');
+            const staffInput = document.getElementById('id_staf');
+            input.value = staffInput ? staffInput.value.trim() : '';
+            setTimeout(() => input.focus(), 150);
+        }
+
+        function closeForgotModal() {
+            document.getElementById('forgotPasswordModal').style.display = 'none';
+        }
+
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                const modal = document.getElementById('forgotPasswordModal');
+                if (modal && modal.style.display === 'flex') {
+                    closeForgotModal();
+                }
+            }
+        });
+
+        async function submitForgotPassword() {
+            const input = document.getElementById('modalForgotInput');
+            const val = input.value.trim();
+            const alertBox = document.getElementById('modalForgotAlert');
+            const btn = document.getElementById('modalForgotSubmitBtn');
+
+            if (!val) {
+                alertBox.style.cssText = 'display:block; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #ef4444; color:#dc2626; padding:10px 12px; border-radius:8px; font-size:0.82rem; margin-bottom:12px;';
+                alertBox.innerHTML = '<i class="bi bi-exclamation-circle-fill"></i> Sila masukkan ID Staf atau alamat e-mel rasmi anda.';
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = '<span class="modal-spinner"></span> Menghantar pautan...';
+            alertBox.style.display = 'none';
+
+            const fd = new FormData();
+            fd.append('email', val);
+
+            try {
+                const res = await fetch('api/forgot_password.php', { method: 'POST', body: fd });
+                const data = await res.json();
+
+                if (data.status === 'success') {
+                    alertBox.style.cssText = 'display:block; background:#f0fdf4; border:1px solid #bbf7d0; border-left:4px solid #16a34a; color:#15803d; padding:12px 14px; border-radius:10px; font-size:0.82rem; margin-bottom:14px; line-height:1.45;';
+                    let htmlMsg = '<i class="bi bi-check-circle-fill"></i> ' + data.message;
+                    if (data.reset_link) {
+                        htmlMsg += '<div style="margin-top:10px;"><a href="' + data.reset_link + '" class="btn-step-next" style="text-decoration:none; display:inline-flex; width:100%; justify-content:center; padding:9px 12px; font-size:0.84rem;"><i class="bi bi-key-fill"></i> Klik Di Sini Untuk Terus Tukar Kata Laluan &raquo;</a></div>';
+                    }
+                    alertBox.innerHTML = htmlMsg;
+                    input.value = '';
+                    btn.innerHTML = '<i class="bi bi-check2"></i> Pautan Dijana';
+                    setTimeout(() => { btn.disabled = false; btn.innerHTML = '<i class="bi bi-send-fill"></i> Hantar Semula'; }, 4000);
+                } else {
+                    alertBox.style.cssText = 'display:block; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #ef4444; color:#dc2626; padding:10px 12px; border-radius:8px; font-size:0.82rem; margin-bottom:12px;';
+                    alertBox.innerHTML = '<i class="bi bi-exclamation-circle-fill"></i> ' + (data.message || 'Gagal memproses permohonan.');
+                    btn.disabled = false;
+                    btn.innerHTML = '<i class="bi bi-send-fill"></i> Hantar Pautan';
+                }
+            } catch (err) {
+                alertBox.style.cssText = 'display:block; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #ef4444; color:#dc2626; padding:10px 12px; border-radius:8px; font-size:0.82rem; margin-bottom:12px;';
+                alertBox.innerHTML = '<i class="bi bi-exclamation-circle-fill"></i> Ralat sambungan ke pelayan. Sila cuba lagi.';
+                btn.disabled = false;
+                btn.innerHTML = '<i class="bi bi-send-fill"></i> Hantar Pautan';
+            }
+        }
     </script>
+
+    <!-- Modal Lupa Kata Laluan -->
+    <div id="forgotPasswordModal" class="forgot-modal" style="display:none;">
+        <div class="forgot-modal-backdrop" onclick="closeForgotModal()"></div>
+        <div class="forgot-modal-dialog">
+            <div class="forgot-modal-header">
+                <div style="display:flex; align-items:center; gap:12px;">
+                    <div style="width:40px; height:40px; border-radius:50%; background:#e6f4f2; color:#00897b; display:flex; align-items:center; justify-content:center; font-size:1.2rem;">
+                        <i class="bi bi-shield-lock-fill"></i>
+                    </div>
+                    <div>
+                        <h5 style="margin:0; font-size:1.15rem; font-weight:800; color:#0f172a;">Lupa Kata Laluan?</h5>
+                        <p style="margin:0; font-size:0.75rem; color:#64748b; font-weight:600;">SMART BAZAR@MUAR</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeForgotModal()" style="background:none; border:none; font-size:1.35rem; color:#94a3b8; cursor:pointer; line-height:1;">&times;</button>
+            </div>
+            <div class="forgot-modal-body">
+                <div id="modalForgotAlert" style="display:none;"></div>
+                <p style="font-size:0.85rem; color:#475569; margin:0 0 14px 0; line-height:1.5;">
+                    Masukkan ID Staf atau alamat e-mel akaun anda. Kami akan menghantar pautan tetapan semula ke peti masuk e-mel anda.
+                </p>
+                <div class="auth-form-group" style="margin-bottom:16px;">
+                    <label class="auth-label" for="modalForgotInput">ID Staf atau E-mel Staf</label>
+                    <div class="auth-input-wrap">
+                        <input type="text" id="modalForgotInput" class="auth-input" placeholder="cth: 10000 atau staf@mpm.gov.my" onkeydown="if(event.key==='Enter'){event.preventDefault();submitForgotPassword();}">
+                    </div>
+                </div>
+                <div style="display:flex; gap:10px;">
+                    <button type="button" onclick="closeForgotModal()" class="btn-step-prev">
+                        Batal
+                    </button>
+                    <button type="button" id="modalForgotSubmitBtn" onclick="submitForgotPassword()" class="btn-step-next" style="margin:0;">
+                        <i class="bi bi-send-fill"></i> Hantar Pautan
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 </body>
 
 </html>
