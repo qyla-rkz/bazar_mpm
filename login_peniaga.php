@@ -1156,7 +1156,7 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
             </div>
 
             <?php
-            $manualPdfRelPath = 'assets/docs/manual_pengguna.pdf';
+            $manualPdfRelPath = 'assets/docs/manual_login.pdf';
             $hasManualPdf = file_exists(__DIR__ . '/' . $manualPdfRelPath);
             ?>
             <div class="visual-bottom-section">
