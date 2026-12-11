@@ -178,14 +178,14 @@ $diluluskan = kiraStatusPermohonan(
 ===================================================== */
 $grafSql = "
     SELECT 
-        COALESCE(NULLIF(tahun_bazar, ''), YEAR(created_at)) AS tahun_rekod,
+        COALESCE(NULLIF(CAST(tahun_bazar AS UNSIGNED), 0), YEAR(created_at)) AS tahun_rekod,
         COUNT(*) AS total_diterima,
         SUM(CASE WHEN status = 'Diluluskan' THEN 1 ELSE 0 END) AS total_lulus,
         SUM(CASE WHEN status = 'Menunggu Semakan' THEN 1 ELSE 0 END) AS total_menunggu,
         SUM(CASE WHEN status IN ('Perlu Kemaskini', 'Kemaskini') THEN 1 ELSE 0 END) AS total_kemaskini,
         SUM(CASE WHEN status = 'Ditolak' THEN 1 ELSE 0 END) AS total_tolak
     FROM permohonan_bazar
-    WHERE (tahun_bazar IS NOT NULL AND tahun_bazar != '') OR (created_at IS NOT NULL AND created_at != '0000-00-00 00:00:00')
+    WHERE (tahun_bazar IS NOT NULL AND tahun_bazar > 0) OR (created_at IS NOT NULL AND YEAR(created_at) > 0)
     GROUP BY tahun_rekod
     ORDER BY tahun_rekod ASC
 ";

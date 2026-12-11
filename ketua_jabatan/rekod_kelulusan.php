@@ -18,7 +18,7 @@ $filterJenis   = trim($_GET['jenis'] ?? ''); // '' | 'biasa' | 'jual_semula'
 
 // Senarai tahun & lokasi untuk dropdown tapisan
 $senaraiTahun = [];
-$tRes = $conn->query("SELECT DISTINCT tahun_bazar AS thn FROM permohonan_bazar WHERE status = 'Diluluskan' AND tahun_bazar IS NOT NULL AND tahun_bazar != '' ORDER BY thn DESC");
+$tRes = $conn->query("SELECT DISTINCT tahun_bazar AS thn FROM permohonan_bazar WHERE status = 'Diluluskan' AND tahun_bazar IS NOT NULL AND tahun_bazar > 0 ORDER BY thn DESC");
 if ($tRes) {
     while ($tr = $tRes->fetch_assoc()) {
         $senaraiTahun[] = $tr['thn'];

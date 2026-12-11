@@ -394,7 +394,7 @@ if ($carian_lokasi_id > 0) {
 // Dapatkan senarai tahun bazar untuk tapisan
 $senaraiTahunSemak = [];
 $tResSemak = $conn->query("
-    SELECT DISTINCT tahun_bazar AS thn FROM permohonan_bazar WHERE tahun_bazar IS NOT NULL AND tahun_bazar != ''
+    SELECT DISTINCT tahun_bazar AS thn FROM permohonan_bazar WHERE tahun_bazar IS NOT NULL AND tahun_bazar > 0
     UNION
     SELECT DISTINCT tahun AS thn FROM tetapan_permohonan WHERE tahun IS NOT NULL AND tahun != ''
     ORDER BY thn DESC

@@ -34,7 +34,7 @@ if ($tab === 'overall') {
     // Senarai Tahun
     $yearsOverall = [];
     $yRes = $conn->query("
-        SELECT tahun_bazar AS tahun FROM permohonan_bazar WHERE tahun_bazar IS NOT NULL AND tahun_bazar != ''
+        SELECT tahun_bazar AS tahun FROM permohonan_bazar WHERE tahun_bazar IS NOT NULL AND tahun_bazar > 0
         UNION
         SELECT tahun FROM tetapan_permohonan WHERE tahun IS NOT NULL AND tahun != ''
         ORDER BY tahun DESC
@@ -328,7 +328,7 @@ try {
         SELECT tahun_bazar AS tahun
         FROM permohonan_bazar
         WHERE tahun_bazar IS NOT NULL
-          AND tahun_bazar <> ''
+          AND tahun_bazar > 0
 
         UNION
 

@@ -337,7 +337,7 @@ try {
         $conn->query("ALTER TABLE permohonan_bazar ADD COLUMN tarikh_jual_semula DATETIME NULL");
     }
     // Backfill rekod lama yang belum mempunyai no_rujukan (mula 00001 bagi setiap tahun)
-    $chkEmptyRef = $conn->query("SELECT id, COALESCE(NULLIF(tahun_bazar, ''), YEAR(created_at), YEAR(CURDATE())) AS thn FROM permohonan_bazar WHERE no_rujukan IS NULL OR no_rujukan = '' ORDER BY thn ASC, created_at ASC, id ASC");
+    $chkEmptyRef = $conn->query("SELECT id, COALESCE(NULLIF(CAST(tahun_bazar AS UNSIGNED), 0), YEAR(created_at), YEAR(CURDATE())) AS thn FROM permohonan_bazar WHERE no_rujukan IS NULL OR no_rujukan = '' ORDER BY thn ASC, created_at ASC, id ASC");
     if ($chkEmptyRef && $chkEmptyRef->num_rows > 0) {
         $maxByYear = [];
         $exRes = $conn->query("SELECT no_rujukan FROM permohonan_bazar WHERE no_rujukan IS NOT NULL AND no_rujukan != ''");

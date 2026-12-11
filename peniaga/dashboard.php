@@ -201,13 +201,13 @@ $locSql = "
     LEFT JOIN (
         SELECT lokasi_id, COALESCE(SUM(CASE WHEN pilihan_petak LIKE '%2%' THEN 2 ELSE 1 END), 0) AS jumlah_diluluskan
         FROM permohonan_bazar
-        WHERE status = 'Diluluskan' AND (tahun_bazar = ? OR tahun_bazar IS NULL OR tahun_bazar = '')
+        WHERE status = 'Diluluskan' AND (tahun_bazar = ? OR tahun_bazar IS NULL OR tahun_bazar = 0)
         GROUP BY lokasi_id
     ) p ON p.lokasi_id = l.id
     LEFT JOIN (
         SELECT lokasi_id, COUNT(id) AS jumlah_pemohon
         FROM permohonan_bazar
-        WHERE (tahun_bazar = ? OR tahun_bazar IS NULL OR tahun_bazar = '')
+        WHERE (tahun_bazar = ? OR tahun_bazar IS NULL OR tahun_bazar = 0)
         GROUP BY lokasi_id
     ) pm ON pm.lokasi_id = l.id
     WHERE l.aktif = 1
