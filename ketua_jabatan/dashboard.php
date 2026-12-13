@@ -24,7 +24,7 @@ if (!isset($_SESSION['user_id']) || !in_array($_SESSION['user_peranan'] ?? ($_SE
     exit;
 }
 
-enforceSessionTimeout(150, '../login_administrator.php?timeout=1');
+enforceSessionTimeout(330, '../login_administrator.php?timeout=1');
 
 /* =========================================================
    USER INFORMATION

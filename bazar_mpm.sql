@@ -116,7 +116,7 @@ INSERT INTO `lokasi_bazar` (`id`, `nama_lokasi`, `bil_petak_mpm`, `aktif`, `crea
 (9, 'Taman Tun Sulaiman Ninam Shah', 24, 1, '2026-09-30 08:35:49'),
 (10, 'Kampung Kenangan Tun Dr Ismail (II)', 20, 1, '2026-09-30 08:35:49'),
 (11, 'Taman Bakri Mulia', 22, 1, '2026-09-30 08:35:49'),
-(12, 'Dataran Bukit Pasir', 24, 1, '2026-09-30 08:35:49'),
+(12, 'Dataran Bukit Pasir', 23, 1, '2026-09-30 08:35:49'),
 (13, 'Taman Gemilang', 38, 1, '2026-09-30 08:35:49');
 
 -- --------------------------------------------------------
@@ -194,7 +194,7 @@ CREATE TABLE `pengguna` (
 --
 
 INSERT INTO `pengguna` (`id_pengguna`, `id_staf`, `nama`, `jawatan`, `emel`, `kata_laluan`, `gambar`, `id_jabatan`, `peranan`, `status`, `tarikh_dicipta`) VALUES
-(1, 'superadmin', 'Super Admin ICT', 'Pegawai Teknologi Maklumat', 'ict@mpm.gov.my', '$2y$10$ndI0mU4EIWEf1IWgmG42QuEL6xNBpYAvmeAD8Fb5UnvXkafSPjcQe', NULL, 10, 'Super Admin', 'Aktif', '2026-11-16 02:22:00');
+(1, 'superadmin', 'Super Admin ICT', 'Kerani Unit Teknologi Maklumat', 'ict@mpm.gov.my', '$2y$10$ndI0mU4EIWEf1IWgmG42QuEL6xNBpYAvmeAD8Fb5UnvXkafSPjcQe', NULL, 10, 'Super Admin', 'Aktif', '2026-11-16 02:22:00');
 
 -- --------------------------------------------------------
 
@@ -319,7 +319,7 @@ INSERT INTO `petak_tahunan` (`id`, `lokasi_id`, `tahun`, `jumlah_petak`, `kuota_
 (46, 11, '2026', 22, 18, 0, 4, '2026-10-05 01:34:56', '2026-10-05 01:34:56'),
 (47, 13, '2026', 38, 31, 0, 7, '2026-10-05 01:35:05', '2026-10-05 01:35:05'),
 (48, 9, '2026', 24, 20, 0, 4, '2026-10-05 01:35:14', '2026-10-05 01:35:14'),
-(51, 12, '2027', 24, 20, 0, 4, '2026-10-05 02:34:20', '2026-12-04 03:50:05'),
+(51, 12, '2027', 23, 20, 0, 3, '2026-10-05 02:34:20', '2026-12-12 07:39:08'),
 (53, 1, '2027', 168, 65, 45, 13, '2026-10-05 02:34:20', '2026-12-04 03:50:39'),
 (54, 10, '2027', 20, 16, 0, 4, '2026-10-05 02:34:20', '2026-12-04 03:51:02'),
 (56, 6, '2027', 112, 48, 25, 14, '2026-10-05 02:34:20', '2026-12-04 03:53:52'),

@@ -65,7 +65,7 @@ if (!function_exists('configureSecureSession')) {
 }
 
 if (!function_exists('enforceSessionTimeout')) {
-    function enforceSessionTimeout($timeoutSeconds = 150, $redirectUrl = '../login_administrator.php?timeout=1') {
+    function enforceSessionTimeout($timeoutSeconds = 330, $redirectUrl = '../login_administrator.php?timeout=1') {
         if (session_status() === PHP_SESSION_NONE) {
             configureSecureSession();
             session_start();
@@ -451,10 +451,10 @@ if (!function_exists('initTabSessionToken')) {
 
 if (!function_exists('renderTabSessionGuard')) {
     /**
-     * Auto-logout selepas tempoh tanpa aktiviti (default: 120 saat / 2 minit).
+     * Auto-logout selepas tempoh tanpa aktiviti (default: 300 saat / 5 minit).
      * Pengguna yang aktif tidak akan terkeluar secara tiba-tiba kerana sesi diping setiap 30 saat.
      */
-    function renderTabSessionGuard(string $logoutUrl = 'logout.php', int $idleTimeoutSeconds = 120) {
+    function renderTabSessionGuard(string $logoutUrl = 'logout.php', int $idleTimeoutSeconds = 300) {
         $timeoutUrl = $logoutUrl . (strpos($logoutUrl, '?') === false ? '?timeout=1' : '&timeout=1');
         $jsTimeoutLogout = json_encode($timeoutUrl);
         $idleMs = max(30, $idleTimeoutSeconds) * 1000;

@@ -4,7 +4,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 if (isset($_SESSION['peniaga_id'])) {
-    enforceSessionTimeout(150, '../login_peniaga.php?timeout=1');
+    enforceSessionTimeout(330, '../login_peniaga.php?timeout=1');
 }
 
 $userName = $_SESSION['peniaga_nama'] ?? ($_SESSION['user_nama'] ?? 'Peniaga MPM');

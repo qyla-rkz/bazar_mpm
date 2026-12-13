@@ -1156,7 +1156,7 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
             </div>
 
             <?php
-            $manualPdfRelPath = 'assets/docs/manual_login.pdf';
+            $manualPdfRelPath = 'assets/docs/manual_peniaga.pdf';
             $hasManualPdf = file_exists(__DIR__ . '/' . $manualPdfRelPath);
             ?>
             <div class="visual-bottom-section">
@@ -1169,7 +1169,7 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
                         <ul class="visual-syarat-list">
                             <li>
                                 <i class="bi bi-check-circle-fill"></i>
-                                <span>Pemegang No. IC kod <strong>01</strong> (<code>XXXXXX-01-XXXX</code>) &amp; beralamat <strong>Poskod Daerah Muar</strong> sahaja.</span>
+                                <span>Pemegang No. IC kod negeri Johor <strong>01, 21, 22, 23, 24</strong> &amp; beralamat <strong>Poskod Daerah Muar</strong> sahaja.</span>
                             </li>
                             <li>
                                 <i class="bi bi-check-circle-fill"></i>

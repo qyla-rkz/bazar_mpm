@@ -1282,7 +1282,7 @@ if (!function_exists('formatNoKp')) {
 if (!function_exists('isJohorIc')) {
     function isJohorIc($raw) {
         $formatted = formatNoKp($raw);
-        return (bool)preg_match('/^\d{6}-01-\d{4}$/', $formatted);
+        return (bool)preg_match('/^\d{6}-(01|21|22|23|24)-\d{4}$/', $formatted);
     }
 }
 

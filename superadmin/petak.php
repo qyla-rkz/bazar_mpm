@@ -40,14 +40,6 @@ $errorMessage = '';
 
 $currentYear = (int) date('Y');
 
-$selectedYear = isset($_GET['tahun'])
-    ? (int) $_GET['tahun']
-    : $currentYear;
-
-if ($selectedYear < 2000 || $selectedYear > 2155) {
-    $selectedYear = $currentYear;
-}
-
 /* =========================================================
    CHECK DATABASE CONNECTION
 ========================================================= */
@@ -55,6 +47,34 @@ if ($selectedYear < 2000 || $selectedYear > 2155) {
 if (!isset($conn) || !($conn instanceof mysqli)) {
     exit('Sambungan database tidak ditemui. ' .
         'Sila semak config.php dan nama pemboleh ubah sambungan.');
+}
+
+/* Dapatkan tahun sesi aktif sebagai nilai lalai */
+$defaultActiveYear = $currentYear;
+$chkActiveYear = $conn->query("
+    SELECT tahun
+    FROM tetapan_permohonan
+    ORDER BY
+        CASE WHEN status = 'Aktif' AND NOW() BETWEEN CONCAT(tarikh_mula, ' ', masa_mula) AND CONCAT(tarikh_tutup, ' ', masa_tutup) THEN 1
+             WHEN status = 'Aktif' AND NOW() < CONCAT(tarikh_mula, ' ', masa_mula) THEN 2
+             WHEN status = 'Aktif' THEN 3
+             ELSE 4 END ASC,
+        tahun DESC
+    LIMIT 1
+");
+if ($chkActiveYear && $chkActiveYear->num_rows > 0) {
+    $activeYearRow = $chkActiveYear->fetch_assoc();
+    if (!empty($activeYearRow['tahun'])) {
+        $defaultActiveYear = (int) $activeYearRow['tahun'];
+    }
+}
+
+$selectedYear = isset($_GET['tahun'])
+    ? (int) $_GET['tahun']
+    : $defaultActiveYear;
+
+if ($selectedYear < 2000 || $selectedYear > 2155) {
+    $selectedYear = $defaultActiveYear;
 }
 
 /* =========================================================
@@ -1384,12 +1404,40 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
          C. SENARAI LOKASI & KUOTA
     ====================================================== -->
 
+    <?php
+    $sumK1 = 0;
+    $sumK2 = 0;
+    $sumKb = 0;
+    $sumPetakTahun = 0;
+    foreach ($lokasiList as $lokRow) {
+        $sumK1 += (int) ($lokRow['kuota_1petak'] ?? 0);
+        $sumK2 += (int) ($lokRow['kuota_2petak'] ?? 0);
+        $sumKb += (int) ($lokRow['kuota_berbakar'] ?? 0);
+        if ($lokRow['jumlah_petak'] !== null) {
+            $sumPetakTahun += (int) $lokRow['jumlah_petak'];
+        }
+    }
+    $sumPeniagaTahun = $sumK1 + $sumK2 + $sumKb;
+    ?>
+
     <div class="petak-card">
 
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-            <div class="petak-card-title mb-0">
-                <i class="bi bi-table"></i>
-                Senarai Petak Tahun <?= petak_h($selectedYear) ?>
+            <div class="d-flex align-items-center flex-wrap gap-2">
+                <div class="petak-card-title mb-0">
+                    <i class="bi bi-table"></i>
+                    Senarai Petak Tahun <?= petak_h($selectedYear) ?>
+                </div>
+                <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill fw-bold" style="font-size:0.84rem;">
+                    <i class="bi bi-grid-3x3-gap-fill me-1"></i>
+                    Jumlah Petak: <?= number_format($sumPetakTahun) ?>
+                </span>
+                <?php if ($sumPeniagaTahun > 0): ?>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2 rounded-pill fw-semibold" style="font-size:0.82rem;">
+                        <i class="bi bi-people-fill me-1"></i>
+                        Kuota Peniaga: <?= number_format($sumPeniagaTahun) ?>
+                    </span>
+                <?php endif; ?>
             </div>
             <form method="GET" action="dashboard.php" class="d-inline-flex align-items-center gap-2">
                 <input type="hidden" name="page" value="petak">
@@ -1593,6 +1641,29 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
                     <?php endif; ?>
 
                 </tbody>
+
+                <?php if (!empty($lokasiList)): ?>
+                    <tfoot>
+                        <tr style="background:#f0fdfa; font-weight:700; border-top:2px solid #99f6e4;">
+                            <td colspan="3" style="text-align:right; color:#115e59; padding:12px 14px;">
+                                Jumlah Keseluruhan Tahun <?= petak_h($selectedYear) ?>:
+                            </td>
+                            <td style="text-align:center; color:#1d4ed8; padding:12px 8px;">
+                                <?= number_format($sumK1) ?>
+                            </td>
+                            <td style="text-align:center; color:#0284c7; padding:12px 8px;">
+                                <?= number_format($sumK2) ?>
+                            </td>
+                            <td style="text-align:center; color:#b45309; padding:12px 8px;">
+                                <?= number_format($sumKb) ?>
+                            </td>
+                            <td style="text-align:center; color:#15803d; font-size:1.08rem; padding:12px 8px;">
+                                <?= number_format($sumPetakTahun) ?>
+                            </td>
+                            <td colspan="2"></td>
+                        </tr>
+                    </tfoot>
+                <?php endif; ?>
 
             </table>
 

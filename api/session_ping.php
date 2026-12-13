@@ -17,7 +17,7 @@ if (!$hasSession) {
     exit;
 }
 
-$timeoutSeconds = 150;
+$timeoutSeconds = 330;
 if (isset($_SESSION['last_activity']) && (time() - (int)$_SESSION['last_activity']) >= $timeoutSeconds) {
     $_SESSION = [];
     @session_destroy();

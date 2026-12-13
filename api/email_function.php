@@ -57,6 +57,10 @@ function sendPermohonanEmail(
     $email_content = '',
     $extraDetails = []
 ) {
+    if ($status === 'Tidak Layak') {
+        return false;
+    }
+
     $mail = new PHPMailer(true);
 
     try {
@@ -287,51 +291,6 @@ function sendPermohonanEmail(
                     "Assalamualaikum dan Salam Sejahtera " . $nama_penuh . ",\n\n"
                     . "Dukacita dimaklumkan bahawa Permohonan tapak Bazar Ramadan anda bagi Tahun " . $tahun . " tidak diluluskan oleh pihak Majlis Perbandaran Muar.\n\n"
                     . ($catatan !== '' ? ("Sebab tidak diluluskan:\n" . $catatan . "\n\n") : "")
-                    . "Sekian, terima kasih.\n\n"
-                    . "\"CEKAP, AMANAH, DINAMIK, MAKMUR\"\n"
-                    . "Majlis Perbandaran Muar";
-
-                break;
-
-
-            /* ================================================
-               TIDAK LAYAK (KUOTA PENUH / SEBAB STAF)
-            ================================================ */
-
-            case 'Tidak Layak':
-
-                $subject = 'STATUS PERMOHONAN: TIDAK LAYAK - Bazar Ramadan MPM ' . $tahun . ' (' . $refNo . ')';
-
-                $message = '
-                    <div style="background-color: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 18px 20px; margin-bottom: 20px;">
-                        <h3 style="margin: 0 0 8px; color: #991b1b; font-size: 16px;">
-                            Permohonan Tidak Layak
-                        </h3>
-                        <p style="margin: 0; color: #b91c1c; font-size: 14px; line-height: 1.5;">
-                            Dukacita dimaklumkan bahawa permohonan tapak Bazar Ramadan Majlis Perbandaran Muar anda bagi sesi <strong>Tahun ' . htmlspecialchars($tahun, ENT_QUOTES, 'UTF-8') . '</strong> di lokasi <strong>' . htmlspecialchars($lokasi, ENT_QUOTES, 'UTF-8') . '</strong> berstatus <strong>TIDAK LAYAK</strong>.
-                        </p>
-                    </div>
-                ';
-
-                if ($catatan !== '') {
-                    $message .= '
-                        <div style="margin: 15px 0; padding: 12px 15px; border-left: 4px solid #ef4444; background-color: #fef2f2; border-radius: 0 6px 6px 0;">
-                            <p style="margin: 0 0 4px; font-weight: bold; color: #991b1b; font-size: 13px;">Sebab Tidak Layak:</p>
-                            <p style="margin: 0; color: #7f1d1d; font-size: 13px; line-height: 1.5;">' . nl2br(htmlspecialchars($catatan, ENT_QUOTES, 'UTF-8')) . '</p>
-                        </div>
-                    ';
-                }
-
-                $message .= '
-                    <p style="font-size: 13px; color: #64748b; line-height: 1.5;">
-                        Pihak Majlis Perbandaran Muar merakamkan penghargaan dan terima kasih atas minat serta permohonan anda.
-                    </p>
-                ';
-
-                $altMessage =
-                    "Assalamualaikum dan Salam Sejahtera " . $nama_penuh . ",\n\n"
-                    . "Dukacita dimaklumkan bahawa permohonan tapak Bazar Ramadan anda bagi Tahun " . $tahun . " di lokasi " . $lokasi . " berstatus TIDAK LAYAK.\n\n"
-                    . ($catatan !== '' ? ("Sebab tidak layak:\n" . $catatan . "\n\n") : "")
                     . "Sekian, terima kasih.\n\n"
                     . "\"CEKAP, AMANAH, DINAMIK, MAKMUR\"\n"
                     . "Majlis Perbandaran Muar";
@@ -606,7 +565,7 @@ function sendPermohonanEmail(
 
                 $disemakNote = $catatan !== ''
                     ? nl2br(htmlspecialchars($catatan, ENT_QUOTES, 'UTF-8'))
-                    : 'Permohonan anda telah selesai disemak oleh staf Majlis Perbandaran Muar dan kini sedang menunggu kelulusan rasmi daripada Ketua Jabatan.';
+                    : 'Permohonan anda telah selesai disemak oleh staf Majlis Perbandaran Muar dan kini sedang menunggu kelulusan rasmi daripada Pegawai Atasan.';
 
                 $message = '
                     <div style="background-color: #eef2ff; border: 1px solid #c7d2fe; border-radius: 10px; padding: 16px; margin-bottom: 18px;">

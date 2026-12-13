@@ -121,9 +121,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     } elseif (empty($digits_no_kp)) {
         $errorMsg = 'Sila masukkan No. Kad Pengenalan anda.';
     } elseif (strlen($digits_no_kp) !== 12 || !preg_match('/^\d{6}-\d{2}-\d{4}$/', $no_kp)) {
-        $errorMsg = 'No. Kad Pengenalan mestilah mengikut format XXXXXX-01-XXXX (12 digit nombor).';
+        $errorMsg = 'No. Kad Pengenalan mestilah mengikut format XXXXXX-XX-XXXX (12 digit nombor).';
     } elseif (!isJohorIc($no_kp)) {
-        $errorMsg = 'No. Kad Pengenalan mestilah kod negeri 01 (Johor) mengikut format XXXXXX-01-XXXX sahaja.';
+        $errorMsg = 'No. Kad Pengenalan mestilah kod negeri Johor (01, 21, 22, 23, 24) sahaja.';
     } elseif (empty($no_tel)) {
         $errorMsg = 'Sila masukkan nombor telefon anda.';
     } elseif (empty($alamat)) {
@@ -799,12 +799,12 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
                                     <span style="font-size: 11px; font-weight: 600; color: #64748b; background: #e2e8f0; padding: 2px 8px; border-radius: 4px;"><i class="bi bi-lock-fill me-1"></i>Terkunci</span>
                                 <?php endif; ?>
                             </label>
-                            <input type="text" name="no_kp" id="profile_no_kp" class="form-control" value="<?= htmlspecialchars(formatNoKp($peniaga['no_kp'] ?? '')) ?>" placeholder="Cth: 950101-01-5555" maxlength="14" minlength="14" pattern="[0-9]{6}-01-[0-9]{4}" inputmode="numeric" <?= $isIcLocked ? 'readonly style="background-color:#f1f5f9; cursor:not-allowed; border-color:#cbd5e1; color:#334155; font-weight:500;" title="No. Kad Pengenalan dikunci selepas pendaftaran."' : '' ?> required>
+                            <input type="text" name="no_kp" id="profile_no_kp" class="form-control" value="<?= htmlspecialchars(formatNoKp($peniaga['no_kp'] ?? '')) ?>" placeholder="Cth: 950101-01-5555" maxlength="14" minlength="14" pattern="[0-9]{6}-(01|21|22|23|24)-[0-9]{4}" inputmode="numeric" <?= $isIcLocked ? 'readonly style="background-color:#f1f5f9; cursor:not-allowed; border-color:#cbd5e1; color:#334155; font-weight:500;" title="No. Kad Pengenalan dikunci selepas pendaftaran."' : '' ?> required>
                             <div class="form-text" style="font-size:0.78rem;">
                                 <?php if ($isIcLocked): ?>
                                     <i class="bi bi-lock-fill text-secondary me-1"></i> No. Kad Pengenalan telah dikunci berdasarkan maklumat pendaftaran dan tidak boleh diubah.
                                 <?php else: ?>
-                                    Format: <strong>XXXXXX-01-XXXX</strong> (tanda sempang ditambah automatik, kod negeri <strong>01</strong> sahaja). Akan dikunci selepas disimpan.
+                                    Format: <strong>XXXXXX-XX-XXXX</strong> (tanda sempang ditambah automatik, kod negeri Johor: <strong>01, 21, 22, 23, 24</strong> sahaja). Akan dikunci selepas disimpan.
                                 <?php endif; ?>
                             </div>
                         </div>

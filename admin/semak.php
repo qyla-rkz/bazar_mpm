@@ -314,8 +314,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['status'])) {
             $post_id
         );
 
-        // Hantar e-mel pengesahan kelulusan/semakan/status permohonan automatik kepada peniaga
-        if (!empty($targetEmail)) {
+        // Hantar e-mel pengesahan kelulusan/semakan/status permohonan automatik kepada peniaga (kecuali Tidak Layak)
+        if (!empty($targetEmail) && $status !== 'Tidak Layak') {
             sendPermohonanEmail(
                 $targetEmail,
                 $permohonanRow['nama_penuh'],
@@ -2701,7 +2701,7 @@ if ($permohonan) {
                                 <?php if ($isQuotaSimpananFullView): ?>
                                     <!-- AUTO TIDAK LAYAK (KUOTA & HAD 10% SIMPANAN PENUH) -->
                                     <button type="button" class="review-btn reject" onclick="openTidakLayakKuotaModal()" style="background:#dc2626; color:#ffffff; border:none; padding:10px 18px; border-radius:8px; font-weight:700; display:inline-flex; align-items:center; gap:6px; cursor:pointer; box-shadow:0 2px 6px rgba(220,38,38,0.28);">
-                                        <i class="bi bi-envelope-exclamation-fill"></i> Sahkan Tidak Layak &amp; Hantar E-mel
+                                        <i class="bi bi-x-circle-fill"></i> Sahkan Tidak Layak
                                     </button>
                                 <?php else: ?>
                                     <!-- DILULUSKAN (KETUA JABATAN / SUPER ADMIN SAHAJA) -->
@@ -2719,7 +2719,7 @@ if ($permohonan) {
                                 <?php if ($isQuotaSimpananFullView && $isTarikhTutupView): ?>
                                     <!-- AUTO TIDAK LAYAK UNTUK STAF BILA TARIKH TUTUP & KUOTA+SIMPANAN PENUH -->
                                     <button type="button" class="review-btn reject" onclick="openTidakLayakKuotaModal()" style="background:#dc2626; color:#ffffff; border:none; padding:10px 18px; border-radius:8px; font-weight:700; display:inline-flex; align-items:center; gap:6px; cursor:pointer; box-shadow:0 2px 6px rgba(220,38,38,0.28);">
-                                        <i class="bi bi-envelope-exclamation-fill"></i> Sahkan Tidak Layak &amp; Hantar E-mel
+                                        <i class="bi bi-x-circle-fill"></i> Sahkan Tidak Layak
                                     </button>
                                 <?php else: ?>
                                     <!-- TANDAKAN DISEMAK (STAF BIASA) -->
@@ -2795,12 +2795,12 @@ if ($permohonan) {
             <div style="background:#ffffff; border-radius:16px; max-width:520px; width:92%; padding:26px; box-shadow:0 25px 50px rgba(0,0,0,0.25); font-family:'Outfit', sans-serif;">
                 <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
                     <h4 style="margin:0; color:#991b1b; font-size:1.12rem; font-weight:700; display:flex; align-items:center; gap:8px;">
-                        <i class="bi bi-envelope-exclamation-fill text-danger"></i> Sahkan Tidak Layak &amp; Hantar E-mel
+                        <i class="bi bi-x-circle-fill text-danger"></i> Sahkan Tidak Layak
                     </h4>
                     <button type="button" onclick="closeTidakLayakKuotaModal()" style="border:none; background:transparent; font-size:1.25rem; color:#94a3b8; cursor:pointer;">&times;</button>
                 </div>
                 <p style="font-size:0.86rem; color:#64748b; line-height:1.5; margin-bottom:14px;">
-                    Kuota petak dan had 10% senarai simpanan bagi <strong><?= htmlspecialchars($permohonan['pilihan_petak'] ?? '1 Petak') ?></strong> di <strong><?= htmlspecialchars($permohonan['lokasi_bazar'] ?? '-') ?></strong> telah penuh. Sila masukkan <strong>sebab tidak layak</strong> untuk dimaklumkan kepada <strong><?= htmlspecialchars($nama_penuh) ?></strong> melalui e-mel.
+                    Kuota petak dan had 10% senarai simpanan bagi <strong><?= htmlspecialchars($permohonan['pilihan_petak'] ?? '1 Petak') ?></strong> di <strong><?= htmlspecialchars($permohonan['lokasi_bazar'] ?? '-') ?></strong> telah penuh. Sila masukkan <strong>sebab tidak layak</strong> bagi permohonan <strong><?= htmlspecialchars($nama_penuh) ?></strong> untuk rekod semakan.
                 </p>
                 <form method="POST" action="dashboard.php?page=semak&id=<?= (int)$id ?><?= !empty($carian_ic) ? '&no_kp=' . urlencode($carian_ic) : '' ?>">
                     <?= csrfField() ?>
@@ -2808,14 +2808,14 @@ if ($permohonan) {
                     <input type="hidden" name="status" value="Tidak Layak">
                     <div style="margin-bottom:18px;">
                         <label style="display:block; font-size:0.82rem; font-weight:700; color:#334155; margin-bottom:6px;">
-                            Sebab Tidak Layak (Akan Dipaparkan Dalam E-mel Peniaga): <span style="color:#ef4444;">*</span>
+                            Sebab Tidak Layak: <span style="color:#ef4444;">*</span>
                         </label>
                         <textarea name="catatan" rows="4" style="width:100%; padding:10px 12px; border:1.5px solid #cbd5e1; border-radius:9px; font-size:0.88rem; box-sizing:border-box; outline:none; font-family:inherit;" placeholder="Contoh: Kuota petak bagi lokasi dan jenis petak yang dipohon telah penuh." required></textarea>
                     </div>
                     <div style="display:flex; justify-content:flex-end; gap:10px;">
                         <button type="button" onclick="closeTidakLayakKuotaModal()" style="padding:9px 18px; border:1px solid #cbd5e1; background:#f1f5f9; color:#475569; border-radius:9px; font-size:0.86rem; font-weight:600; cursor:pointer;">Batal</button>
                         <button type="submit" style="padding:9px 20px; border:none; background:#dc2626; color:#ffffff; border-radius:9px; font-size:0.86rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
-                            <i class="bi bi-send-fill"></i> Sahkan &amp; Hantar E-mel
+                            <i class="bi bi-check-circle-fill"></i> Sahkan Tidak Layak
                         </button>
                     </div>
                 </form>

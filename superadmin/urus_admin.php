@@ -272,19 +272,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // =========================================================
-// DAPATKAN SENARAI JABATAN & ADMIN
+// DAPATKAN SENARAI ADMIN
 // =========================================================
 
-$jabatanList = [];
-$resJab = $conn->query("SELECT id_jabatan, nama_jabatan FROM jabatan ORDER BY nama_jabatan ASC");
-if ($resJab) {
-    while ($j = $resJab->fetch_assoc()) {
-        $jabatanList[] = $j;
-    }
-}
-
 $search = trim($_GET['carian'] ?? '');
-$filterJabatan = (int)($_GET['jabatan'] ?? 0);
 $filterPeranan = trim($_GET['peranan'] ?? '');
 
 $query = "
@@ -315,12 +306,6 @@ if ($search !== '') {
     $params[] = $like;
     $params[] = $like;
     $types .= "sss";
-}
-
-if ($filterJabatan > 0) {
-    $query .= " AND p.id_jabatan = ?";
-    $params[] = $filterJabatan;
-    $types .= "i";
 }
 
 if (in_array($filterPeranan, ['Staf', 'Ketua Jabatan'], true)) {
@@ -939,21 +924,10 @@ $inactiveAdmins = $totalAdmins - $activeAdmins;
             </div>
 
             <div>
-                <select name="jabatan" onchange="this.form.submit()">
-                    <option value="0">-- Semua Jabatan --</option>
-                    <?php foreach ($jabatanList as $j): ?>
-                        <option value="<?= $j['id_jabatan'] ?>" <?= $filterJabatan === (int)$j['id_jabatan'] ? 'selected' : '' ?>>
-                            <?= htmlspecialchars($j['nama_jabatan']) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-
-            <div>
                 <button type="submit" class="btn btn-sm btn-outline-secondary px-3">
                     <i class="bi bi-search me-1"></i> Cari
                 </button>
-                <?php if ($search !== '' || $filterJabatan > 0 || $filterPeranan !== ''): ?>
+                <?php if ($search !== '' || $filterPeranan !== ''): ?>
                     <a href="dashboard.php?page=urus_admin" class="btn btn-sm btn-light px-2">Set Semula</a>
                 <?php endif; ?>
             </div>

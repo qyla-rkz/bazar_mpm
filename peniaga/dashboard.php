@@ -8,7 +8,7 @@ if (session_status() === PHP_SESSION_NONE) {
 
 // Semak log masuk peniaga (RBAC)
 requirePeniagaAuth('../login_peniaga.php');
-enforceSessionTimeout(150, '../login_peniaga.php?timeout=1');
+enforceSessionTimeout(330, '../login_peniaga.php?timeout=1');
 
 $userEmail = $_SESSION['user_emel'] ?? '';
 $userName  = $_SESSION['peniaga_nama'] ?? ($_SESSION['user_nama'] ?? 'Pemohon');
@@ -185,14 +185,15 @@ if (!empty($cleanNoKp) && strlen($cleanNoKp) === 12) {
     }
 }
 
-// Ambil senarai lokasi bazar & kuota terkini
+// Ambil senarai lokasi bazar & kuota terkini (mengikut tahun sesi aktif)
 $senaraiLokasi = [];
-$tahunSemasa = (int)date('Y');
+$tahunSemasa = !empty($tahunAktifBazar) ? (int)$tahunAktifBazar : (int)date('Y');
 $locSql = "
     SELECT
         l.id,
         l.nama_lokasi,
         COALESCE(NULLIF(pt.jumlah_petak, 0), l.bil_petak_mpm, 0) AS jumlah_petak,
+        COALESCE(NULLIF(COALESCE(pt.kuota_1petak, 0) + COALESCE(pt.kuota_2petak, 0) + COALESCE(pt.kuota_berbakar, 0), 0), NULLIF(pt.jumlah_petak, 0), l.bil_petak_mpm, 0) AS jumlah_peniaga_diperlukan,
         COALESCE(p.jumlah_diluluskan, 0) AS jumlah_diluluskan,
         COALESCE(pm.jumlah_pemohon, 0) AS jumlah_pemohon
     FROM lokasi_bazar l
@@ -993,8 +994,8 @@ function resolveDocUrl($docPath, $username = '') {
         <div id="tab-ringkasan" class="tab-pane-custom active">
             <!-- 1. Welcome Banner -->
             <?php
-            $manualPdfHref = '../assets/docs/manual_pengguna.pdf';
-            $hasManualPdf = file_exists(__DIR__ . '/../assets/docs/manual_pengguna.pdf');
+            $manualPdfHref = '../assets/docs/manual_peniaga.pdf';
+            $hasManualPdf = file_exists(__DIR__ . '/../assets/docs/manual_peniaga.pdf');
             ?>
             <div class="welcome-card">
                 <div>
@@ -1662,6 +1663,7 @@ function resolveDocUrl($docPath, $username = '') {
                     <?php foreach ($senaraiLokasi as $loc): ?>
                         <?php
                         $jmlhPetak = (int)$loc['jumlah_petak'];
+                        $jmlhPeniagaDiperlukan = (int)($loc['jumlah_peniaga_diperlukan'] ?? $jmlhPetak);
                         $diluluskan = (int)$loc['jumlah_diluluskan'];
                         $jmlhPemohon = (int)($loc['jumlah_pemohon'] ?? 0);
                         $baki = max(0, $jmlhPetak - $diluluskan);
@@ -1690,7 +1692,7 @@ function resolveDocUrl($docPath, $username = '') {
                                     <div class="d-flex align-items-center justify-content-between p-2 rounded-3 mb-3 text-center" style="background:#f8fafc; border:1px solid #e2e8f0;">
                                         <div class="text-center py-1" style="flex:1;">
                                             <span class="text-muted d-block" style="font-size:0.75rem; font-weight:500;">Petak Ditawarkan</span>
-                                            <strong class="text-dark fs-5 fw-bold"><?= $jmlhPetak ?></strong>
+                                            <strong class="text-dark fs-5 fw-bold"><?= $jmlhPeniagaDiperlukan ?></strong>
                                         </div>
                                         <div style="width:1px; height:32px; background:#e2e8f0;"></div>
                                         <div class="text-center py-1" style="flex:1;">

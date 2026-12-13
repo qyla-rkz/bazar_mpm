@@ -25,7 +25,7 @@ if (($_SESSION['user_peranan'] ?? ($_SESSION['peranan'] ?? '')) === 'Ketua Jabat
     exit;
 }
 
-enforceSessionTimeout(150, '../login_administrator.php?timeout=1');
+enforceSessionTimeout(330, '../login_administrator.php?timeout=1');
 
 /* =========================================================
    USER INFORMATION

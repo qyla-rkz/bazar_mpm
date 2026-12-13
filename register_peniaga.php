@@ -60,9 +60,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $error = 'Format alamat e-mel tidak sah.';
     } elseif (strlen($digits_no_kp) !== 12 || !preg_match('/^\d{6}-\d{2}-\d{4}$/', $no_kp)) {
-        $error = 'Format No. Kad Pengenalan tidak sah. Sila gunakan format XXXXXX-01-XXXX (12 digit nombor).';
+        $error = 'Format No. Kad Pengenalan tidak sah. Sila gunakan format XXXXXX-XX-XXXX (12 digit nombor).';
     } elseif (!isJohorIc($no_kp)) {
-        $error = 'Maaf, pendaftaran peniaga Bazar Ramadan MPM hanya terbuka kepada pemegang No. Kad Pengenalan kod negeri 01 (XXXXXX-01-XXXX) sahaja.';
+        $error = 'Maaf, pendaftaran peniaga Bazar Ramadan MPM hanya terbuka kepada pemegang No. Kad Pengenalan kod negeri Johor (01, 21, 22, 23, 24) sahaja.';
     } elseif (!isPoskodMuar($poskod)) {
         $error = 'Maaf, pendaftaran peniaga Bazar Ramadan MPM hanya terbuka kepada pemohon berposkod Daerah Muar sahaja.';
     } elseif (strlen($username) < 4) {
@@ -667,9 +667,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <div class="auth-form-group" style="flex:1;">
                             <label class="auth-label" for="no_kp">No. Kad Pengenalan <span style="color:#ef4444;">*</span></label>
                             <div class="auth-input-wrap">
-                                <input type="text" id="no_kp" name="no_kp" class="auth-input" placeholder="cth: 950101-01-5555" maxlength="14" minlength="14" pattern="[0-9]{6}-01-[0-9]{4}" inputmode="numeric" required value="<?= htmlspecialchars($no_kp) ?>" title="Format XXXXXX-01-XXXX (hanya kod negeri 01 / Johor)">
+                                <input type="text" id="no_kp" name="no_kp" class="auth-input" placeholder="cth: 950101-01-5555" maxlength="14" minlength="14" pattern="[0-9]{6}-(01|21|22|23|24)-[0-9]{4}" inputmode="numeric" required value="<?= htmlspecialchars($no_kp) ?>" title="Format XXXXXX-XX-XXXX (hanya kod negeri Johor: 01, 21, 22, 23, 24)">
                             </div>
-                            <small style="display:block; margin-top:4px; font-size:0.74rem; color:#64748b;">Format: <strong>XXXXXX-01-XXXX</strong> (Kod 01 sahaja)</small>
+                            <small style="display:block; margin-top:4px; font-size:0.74rem; color:#64748b;">Format: <strong>XXXXXX-XX-XXXX</strong> (Kod Johor: 01, 21, 22, 23, 24)</small>
                         </div>
 
                         <div class="auth-form-group" style="flex:1;">
@@ -789,9 +789,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (regForm && regNoKp) {
             regForm.addEventListener('submit', function(e) {
                 const icVal = regNoKp.value.trim();
-                if (!/^\d{6}-01-\d{4}$/.test(icVal)) {
+                if (!/^\d{6}-(01|21|22|23|24)-\d{4}$/.test(icVal)) {
                     e.preventDefault();
-                    alert('Pendaftaran hanya dibenarkan untuk pemegang No. Kad Pengenalan kod negeri 01 mengikut format XXXXXX-01-XXXX sahaja.');
+                    alert('Pendaftaran hanya dibenarkan untuk pemegang No. Kad Pengenalan kod negeri Johor (01, 21, 22, 23, 24) sahaja.');
                     regNoKp.focus();
                     return false;
                 }

@@ -193,15 +193,9 @@ $alamat = $profileAlamat;
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     $tarikh_suntikan = '';
-    $opt_ssm = '';
-    $opt_tifoid = '';
-    $opt_makanan = '';
 } else {
     $alamat = !empty($profileAlamat) ? $profileAlamat : trim($_POST['alamat'] ?? '');
     $tarikh_suntikan = trim($_POST['tarikh_suntikan'] ?? '');
-    $opt_ssm = trim($_POST['opt_ssm'] ?? '');
-    $opt_tifoid = trim($_POST['opt_tifoid'] ?? '');
-    $opt_makanan = trim($_POST['opt_makanan'] ?? '');
 }
 
 
@@ -314,10 +308,6 @@ if (
     $alamat = trim($_POST['alamat'] ?? '');
     $tarikh_suntikan = trim($_POST['tarikh_suntikan'] ?? '');
 
-    $opt_ssm = trim($_POST['opt_ssm'] ?? '');
-    $opt_tifoid = trim($_POST['opt_tifoid'] ?? '');
-    $opt_makanan = trim($_POST['opt_makanan'] ?? '');
-
     $lokasi_id = (int)($_POST['lokasi_id'] ?? 0);
     $pilihan_petak = trim($_POST['pilihan_petak'] ?? '1 Petak');
 
@@ -376,30 +366,27 @@ if (
         $no_telefon === '' ||
         $lokasi_id <= 0 ||
         $kategori_jualan === '' ||
-        $jenis_kategori_jualan === '' ||
-        $opt_ssm === '' ||
-        $opt_tifoid === '' ||
-        $opt_makanan === ''
+        $jenis_kategori_jualan === ''
     ) {
         $errorMessage =
-            'Sila lengkapkan semua maklumat yang diperlukan (termasuk pilihan dokumen sokongan Ya/Tidak).';
+            'Sila lengkapkan semua maklumat yang diperlukan.';
     } elseif (!in_array($kategori_jualan, $senaraiKategoriSah, true)) {
         $errorMessage = $isPetakBerbakar
             ? 'Bagi petak Berbakar (1 Petak), kategori jualan mestilah Makanan Berbakar sahaja.'
             : 'Bagi pilihan 1 Petak atau 2 Petak, kategori jualan hanya dibenarkan Makanan Tidak Berbakar atau Minuman sahaja.';
     } elseif (strlen($clean_no_kp) !== 12 || !preg_match('/^\d{6}-\d{2}-\d{4}$/', $no_kp)) {
         $errorMessage =
-            'Format No. Kad Pengenalan profil anda tidak sah. Sila kemaskini di Profil Saya menggunakan format XXXXXX-01-XXXX.';
+            'Format No. Kad Pengenalan profil anda tidak sah. Sila kemaskini di Profil Saya menggunakan format XXXXXX-XX-XXXX.';
     } elseif (!isJohorIc($no_kp)) {
         $errorMessage =
-            'Maaf, permohonan Bazar Ramadan MPM hanya dibenarkan untuk pemegang No. Kad Pengenalan kod negeri 01 (XXXXXX-01-XXXX) sahaja.';
+            'Maaf, permohonan Bazar Ramadan MPM hanya dibenarkan untuk pemegang No. Kad Pengenalan kod negeri Johor (01, 21, 22, 23, 24) sahaja.';
     } elseif (!isPoskodMuar($profilePoskod)) {
         $errorMessage =
             'Maaf, permohonan Bazar Ramadan MPM hanya dibenarkan untuk pemohon berposkod Daerah Muar sahaja (84000, 84010, 84030, 84040, 84050, 84060, 84100, 84150, 84160, 84200, 84300, 84500, 84600, 84610, 83600). Sila kemaskini poskod anda di Profil Saya.';
-    } elseif ($opt_tifoid === 'Ya' && $tarikh_suntikan === '') {
+    } elseif ($tarikh_suntikan === '') {
 
         $errorMessage =
-            'Sila nyatakan Tarikh Suntikan Anti-Tifoid jika anda mempunyai suntikan anti-tifoid.';
+            'Sila nyatakan Tarikh Suntikan Anti-Tifoid.';
     } elseif (!$pengakuan) {
 
         $errorMessage =
@@ -407,32 +394,22 @@ if (
     } else {
 
         /* =================================================
-           REQUIRED FILES (DINAMIK MENGIKUT PILIHAN YA/TIDAK)
+           REQUIRED FILES
         ================================================= */
 
         $requiredFiles = [
-            'no_kp_pdf' => 'Salinan MyKad'
+            'no_kp_pdf'                    => 'Salinan MyKad',
+            'ssm_pdf'                      => 'Salinan SSM Lengkap (Hanya didaftarkan di Muar)',
+            'buku_suntikan_tifoid_pdf'     => 'Buku Suntikan Anti-Tifoid',
+            'sijil_pengendali_makanan_pdf' => 'Sijil Pengendali Makanan',
         ];
+
+        $fileError = '';
 
         // Gambar pemohon diambil terus daripada profil akaun peniaga
         if (empty($profileGambar)) {
             $fileError = 'Gambar Pemohon belum dimuat naik di profil anda. Sila muat naik gambar di <a href="profil.php" style="text-decoration: underline; font-weight: bold; color: inherit;">Profil Saya</a> terlebih dahulu.';
         }
-
-        if ($opt_ssm === 'Ya') {
-            $requiredFiles['ssm_pdf'] = 'Salinan SSM Lengkap (Hanya didaftarkan di Muar)';
-        }
-
-        if ($opt_tifoid === 'Ya') {
-            $requiredFiles['buku_suntikan_tifoid_pdf'] = 'Buku Suntikan Anti-Tifoid';
-        }
-
-        if ($opt_makanan === 'Ya') {
-            $requiredFiles['sijil_pengendali_makanan_pdf'] = 'Sijil Pengendali Makanan';
-        }
-
-
-        $fileError = '';
 
 
         /* =================================================
@@ -705,10 +682,10 @@ if (
                     $foodCertificatePdf =
                         $uploadedFiles['sijil_pengendali_makanan_pdf'] ?? null;
 
-                    $ssmMuarStatus = ($opt_ssm === 'Ya') ? 'Ada' : 'Tiada';
-                    $tifoidStatus = ($opt_tifoid === 'Ya') ? 'Ada' : 'Tiada';
-                    $sijilMakananStatus = ($opt_makanan === 'Ya') ? 'Ada' : 'Tiada';
-                    $tarikhSuntikanVal = ($opt_tifoid === 'Ya' && !empty($tarikh_suntikan)) ? $tarikh_suntikan : null;
+                    $ssmMuarStatus = !empty($ssmPdf) ? 'Ada' : 'Tiada';
+                    $tifoidStatus = !empty($tifoidPdf) ? 'Ada' : 'Tiada';
+                    $sijilMakananStatus = !empty($foodCertificatePdf) ? 'Ada' : 'Tiada';
+                    $tarikhSuntikanVal = !empty($tarikh_suntikan) ? $tarikh_suntikan : null;
 
                     $pengakuanValue = 1;
 
@@ -1525,19 +1502,19 @@ if (
             max-width: 640px;
             margin: 0 auto 20px auto;
         ">
-                        Maaf, permohonan Bazar Ramadan MPM hanya terbuka kepada pemohon yang memenuhi <strong>kedua-dua syarat</strong> berikut: No. Kad Pengenalan kod negeri <strong>01 (XXXXXX-01-XXXX)</strong> dan beralamat poskod <strong>Daerah Muar</strong> sahaja.
+                        Maaf, permohonan Bazar Ramadan MPM hanya terbuka kepada pemohon yang memenuhi <strong>kedua-dua syarat</strong> berikut: No. Kad Pengenalan kod negeri Johor <strong>(01, 21, 22, 23, 24)</strong> dan beralamat poskod <strong>Daerah Muar</strong> sahaja.
                     </p>
 
                     <div style="max-width: 560px; margin: 0 auto 24px auto; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 18px 22px; text-align: left; font-size: 14px;">
                         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0;">
                             <div>
-                                <div style="font-weight: 700; color: #0f172a;">1. No. Kad Pengenalan (Kod 01)</div>
+                                <div style="font-weight: 700; color: #0f172a;">1. No. Kad Pengenalan (Kod Johor: 01, 21, 22, 23, 24)</div>
                                 <div style="color: #64748b; font-size: 13px;">Profil anda: <strong style="font-family: monospace; color: <?= $isIcJohor ? '#047857' : '#b91c1c' ?>;"><?= htmlspecialchars($profileNoKp) ?></strong></div>
                             </div>
                             <?php if ($isIcJohor): ?>
                                 <span style="background: #dcfce7; color: #166534; font-weight: 700; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; white-space: nowrap;"><i class="bi bi-check-circle-fill"></i> Layak</span>
                             <?php else: ?>
-                                <span style="background: #fee2e2; color: #991b1b; font-weight: 700; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; white-space: nowrap;"><i class="bi bi-x-circle-fill"></i> Bukan Kod 01</span>
+                                <span style="background: #fee2e2; color: #991b1b; font-weight: 700; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; white-space: nowrap;"><i class="bi bi-x-circle-fill"></i> Bukan Kod Johor</span>
                             <?php endif; ?>
                         </div>
                         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
@@ -1726,14 +1703,14 @@ if (
                                     placeholder="XXXXXX-01-XXXX"
                                     maxlength="14"
                                     minlength="14"
-                                    pattern="[0-9]{6}-01-[0-9]{4}"
+                                    pattern="[0-9]{6}-(01|21|22|23|24)-[0-9]{4}"
                                     inputmode="numeric"
                                     readonly
                                     style="background-color: #f1f5f9; cursor: not-allowed; border-color: #cbd5e1; color: #334155; font-weight: 500;"
                                     title="Maklumat ini dikunci. Sila kemaskini di Profil Saya jika ingin mengubahnya."
                                     required>
                                 <span style="font-size: 11px; color: #64748b; margin-top: 4px; display: block;">
-                                    <i class="bi bi-info-circle"></i> Diambil dari profil akaun (format XXXXXX-01-XXXX). <a href="profil.php" style="color: #0d9488; text-decoration: underline;">Ubah di Profil</a>
+                                    <i class="bi bi-info-circle"></i> Diambil dari profil akaun (kod negeri Johor: 01, 21, 22, 23, 24). <a href="profil.php" style="color: #0d9488; text-decoration: underline;">Ubah di Profil</a>
                                 </span>
 
                             </div>
@@ -1841,30 +1818,16 @@ if (
                                     <span class="required">*</span>
                                 </label>
 
-                                <div style="margin-bottom: 12px; display: flex; gap: 16px; align-items: center; background: #ffffff; padding: 10px 14px; border-radius: 8px; border: 1px solid #dce6e4;">
-                                    <span style="font-size: 13px; font-weight: 700; color: #263746;">Ada Dokumen SSM? <span class="required">*</span></span>
-                                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin: 0; cursor: pointer; color: #0f172a; font-weight: 600;">
-                                        <input type="radio" name="opt_ssm" value="Ya" <?= $opt_ssm === 'Ya' ? 'checked' : '' ?> required onchange="toggleDocUpload('ssm', this.value)">
-                                        Ya
-                                    </label>
-                                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin: 0; cursor: pointer; color: #0f172a; font-weight: 600;">
-                                        <input type="radio" name="opt_ssm" value="Tidak" <?= $opt_ssm === 'Tidak' ? 'checked' : '' ?> required onchange="toggleDocUpload('ssm', this.value)">
-                                        Tidak
-                                    </label>
-                                </div>
+                                <input
+                                    type="file"
+                                    name="ssm_pdf"
+                                    id="ssm_pdf"
+                                    accept=".pdf,application/pdf"
+                                    required>
 
-                                <div id="container_ssm" style="display: <?= $opt_ssm === 'Ya' ? 'block' : 'none' ?>;">
-                                    <input
-                                        type="file"
-                                        name="ssm_pdf"
-                                        id="ssm_pdf"
-                                        accept=".pdf,application/pdf"
-                                        <?= $opt_ssm === 'Ya' ? 'required' : '' ?>>
-
-                                    <div class="file-note">
-                                        Sila muat naik salinan lengkap SSM dalam satu fail PDF, termasuk semua muka surat.
-                                        PDF sahaja, maksimum 10MB.
-                                    </div>
+                                <div class="file-note">
+                                    Sila muat naik salinan lengkap SSM dalam satu fail PDF, termasuk semua muka surat.
+                                    PDF sahaja, maksimum 10MB.
                                 </div>
 
                             </div>
@@ -1877,45 +1840,31 @@ if (
                                     <span class="required">*</span>
                                 </label>
 
-                                <div style="margin-bottom: 12px; display: flex; gap: 16px; align-items: center; background: #ffffff; padding: 10px 14px; border-radius: 8px; border: 1px solid #dce6e4;">
-                                    <span style="font-size: 13px; font-weight: 700; color: #263746;">Ada Suntikan Anti-Tifoid? <span class="required">*</span></span>
-                                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin: 0; cursor: pointer; color: #0f172a; font-weight: 600;">
-                                        <input type="radio" name="opt_tifoid" value="Ya" <?= $opt_tifoid === 'Ya' ? 'checked' : '' ?> required onchange="toggleDocUpload('tifoid', this.value)">
-                                        Ya
-                                    </label>
-                                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin: 0; cursor: pointer; color: #0f172a; font-weight: 600;">
-                                        <input type="radio" name="opt_tifoid" value="Tidak" <?= $opt_tifoid === 'Tidak' ? 'checked' : '' ?> required onchange="toggleDocUpload('tifoid', this.value)">
-                                        Tidak
-                                    </label>
+                                <input
+                                    type="file"
+                                    name="buku_suntikan_tifoid_pdf"
+                                    id="buku_suntikan_tifoid_pdf"
+                                    accept=".pdf,application/pdf"
+                                    required>
+
+                                <div class="file-note">
+                                    PDF sahaja, maksimum 10MB.
                                 </div>
 
-                                <div id="container_tifoid" style="display: <?= $opt_tifoid === 'Ya' ? 'block' : 'none' ?>;">
+                                <div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed #cbd5e1;">
+                                    <label for="tarikh_suntikan" style="display: block; font-size: 13px; font-weight: 700; color: #263746; margin-bottom: 6px;">
+                                        Tarikh Suntikan Anti-Tifoid
+                                        <span class="required">*</span>
+                                    </label>
                                     <input
-                                        type="file"
-                                        name="buku_suntikan_tifoid_pdf"
-                                        id="buku_suntikan_tifoid_pdf"
-                                        accept=".pdf,application/pdf"
-                                        <?= $opt_tifoid === 'Ya' ? 'required' : '' ?>>
-
-                                    <div class="file-note">
-                                        PDF sahaja, maksimum 10MB.
-                                    </div>
-
-                                    <div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed #cbd5e1;">
-                                        <label for="tarikh_suntikan" style="display: block; font-size: 13px; font-weight: 700; color: #263746; margin-bottom: 6px;">
-                                            Tarikh Suntikan Anti-Tifoid
-                                            <span class="required">*</span>
-                                        </label>
-                                        <input
-                                            type="date"
-                                            name="tarikh_suntikan"
-                                            id="tarikh_suntikan"
-                                            value="<?php echo htmlspecialchars($tarikh_suntikan); ?>"
-                                            <?= $opt_tifoid === 'Ya' ? 'required' : '' ?>
-                                            style="width: 100%; padding: 8px 12px; border: 1px solid #dce6e4; border-radius: 8px; font-size: 13px; box-sizing: border-box; background: #fff;">
-                                        <div style="font-size: 11px; color: #64748b; margin-top: 4px;">
-                                            Sila nyatakan tarikh suntikan anti-tifoid yang tercatat dalam buku suntikan anti-tifoid.
-                                        </div>
+                                        type="date"
+                                        name="tarikh_suntikan"
+                                        id="tarikh_suntikan"
+                                        value="<?php echo htmlspecialchars($tarikh_suntikan); ?>"
+                                        required
+                                        style="width: 100%; padding: 8px 12px; border: 1px solid #dce6e4; border-radius: 8px; font-size: 13px; box-sizing: border-box; background: #fff;">
+                                    <div style="font-size: 11px; color: #64748b; margin-top: 4px;">
+                                        Sila nyatakan tarikh suntikan anti-tifoid yang tercatat dalam buku suntikan anti-tifoid.
                                     </div>
                                 </div>
 
@@ -1929,29 +1878,15 @@ if (
                                     <span class="required">*</span>
                                 </label>
 
-                                <div style="margin-bottom: 12px; display: flex; gap: 16px; align-items: center; background: #ffffff; padding: 10px 14px; border-radius: 8px; border: 1px solid #dce6e4;">
-                                    <span style="font-size: 13px; font-weight: 700; color: #263746;">Ada Sijil Pengendali Makanan? <span class="required">*</span></span>
-                                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin: 0; cursor: pointer; color: #0f172a; font-weight: 600;">
-                                        <input type="radio" name="opt_makanan" value="Ya" <?= $opt_makanan === 'Ya' ? 'checked' : '' ?> required onchange="toggleDocUpload('makanan', this.value)">
-                                        Ya
-                                    </label>
-                                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin: 0; cursor: pointer; color: #0f172a; font-weight: 600;">
-                                        <input type="radio" name="opt_makanan" value="Tidak" <?= $opt_makanan === 'Tidak' ? 'checked' : '' ?> required onchange="toggleDocUpload('makanan', this.value)">
-                                        Tidak
-                                    </label>
-                                </div>
+                                <input
+                                    type="file"
+                                    name="sijil_pengendali_makanan_pdf"
+                                    id="sijil_pengendali_makanan_pdf"
+                                    accept=".pdf,application/pdf"
+                                    required>
 
-                                <div id="container_makanan" style="display: <?= $opt_makanan === 'Ya' ? 'block' : 'none' ?>;">
-                                    <input
-                                        type="file"
-                                        name="sijil_pengendali_makanan_pdf"
-                                        id="sijil_pengendali_makanan_pdf"
-                                        accept=".pdf,application/pdf"
-                                        <?= $opt_makanan === 'Ya' ? 'required' : '' ?>>
-
-                                    <div class="file-note">
-                                        PDF sahaja, maksimum 10MB.
-                                    </div>
+                                <div class="file-note">
+                                    PDF sahaja, maksimum 10MB.
                                 </div>
 
                             </div>
@@ -2182,34 +2117,6 @@ if (
 
 
     <script>
-    function toggleDocUpload(type, val) {
-        const container = document.getElementById('container_' + type);
-        if (!container) return;
-        if (val === 'Ya') {
-            container.style.display = 'block';
-            const fileInput = container.querySelector('input[type="file"]');
-            if (fileInput) fileInput.required = true;
-            if (type === 'tifoid') {
-                const dateInput = document.getElementById('tarikh_suntikan');
-                if (dateInput) dateInput.required = true;
-            }
-        } else {
-            container.style.display = 'none';
-            const fileInput = container.querySelector('input[type="file"]');
-            if (fileInput) {
-                fileInput.required = false;
-                fileInput.value = '';
-            }
-            if (type === 'tifoid') {
-                const dateInput = document.getElementById('tarikh_suntikan');
-                if (dateInput) {
-                    dateInput.required = false;
-                    dateInput.value = '';
-                }
-            }
-        }
-    }
-
     window.__INITIAL_PILIHAN_PETAK__ = '<?php echo htmlspecialchars($pilihan_petak); ?>';
 
     function updatePilihanPetak() {
@@ -2396,9 +2303,9 @@ if (
         if (form && icInput) {
             form.addEventListener('submit', function(e) {
                 const icVal = icInput.value.trim();
-                if (!/^\d{6}-01-\d{4}$/.test(icVal)) {
+                if (!/^\d{6}-(01|21|22|23|24)-\d{4}$/.test(icVal)) {
                     e.preventDefault();
-                    alert('Permohonan hanya dibenarkan untuk pemegang No. Kad Pengenalan kod negeri 01 mengikut format XXXXXX-01-XXXX. Sila kemaskini di Profil Saya.');
+                    alert('Permohonan hanya dibenarkan untuk pemegang No. Kad Pengenalan kod negeri Johor (01, 21, 22, 23, 24). Sila kemaskini di Profil Saya.');
                     icInput.focus();
                     return false;
                 }
