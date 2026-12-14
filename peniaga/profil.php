@@ -1,10 +1,35 @@
 <?php
 // peniaga/profil.php - Pengurusan Profil & Keselamatan Peniaga MPM
 require_once __DIR__ . '/../api/config.php';
+require_once __DIR__ . '/../vendor/autoload.php';
+
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\Exception as MailerException;
+
+date_default_timezone_set("Asia/Kuala_Lumpur");
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
+
+// Pastikan jadual email_otp_codes wujud
+try {
+    $conn->query("
+        CREATE TABLE IF NOT EXISTS `email_otp_codes` (
+            `id` INT AUTO_INCREMENT PRIMARY KEY,
+            `email` VARCHAR(255) NOT NULL,
+            `role` VARCHAR(30) NOT NULL DEFAULT 'peniaga',
+            `purpose` VARCHAR(30) NOT NULL DEFAULT 'change_password',
+            `otp_hash` VARCHAR(64) NOT NULL,
+            `verified` TINYINT(1) NOT NULL DEFAULT 0,
+            `used` TINYINT(1) NOT NULL DEFAULT 0,
+            `attempts` INT NOT NULL DEFAULT 0,
+            `expires_at` DATETIME NOT NULL,
+            `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+            KEY `idx_lookup` (`email`, `role`, `purpose`, `used`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    ");
+} catch (Throwable $e) {}
 
 // Semak log masuk peniaga (RBAC)
 requirePeniagaAuth('../login_peniaga.php');
@@ -21,6 +46,21 @@ $peniaga = ($res && $res->num_rows > 0) ? $res->fetch_assoc() : null;
 
 $successMsg = '';
 $errorMsg = '';
+$pwOtpError = '';
+$pwModalError = '';
+
+if (!empty($_SESSION['peniaga_pw_success'])) {
+    $successMsg = $_SESSION['peniaga_pw_success'];
+    unset($_SESSION['peniaga_pw_success']);
+}
+if (!empty($_SESSION['peniaga_pw_error'])) {
+    $errorMsg = $_SESSION['peniaga_pw_error'];
+    unset($_SESSION['peniaga_pw_error']);
+}
+if (!empty($_SESSION['peniaga_pw_otp_error'])) {
+    $pwOtpError = $_SESSION['peniaga_pw_otp_error'];
+    unset($_SESSION['peniaga_pw_otp_error']);
+}
 
 // Senarai Poskod Rasmi Daerah Muar (15 poskod sah)
 $senaraiPoskodMuar = getPoskodDaerahMuar();
@@ -173,40 +213,225 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 }
 
-// 2. KEMASKINI KATA LALUAN
+// 2A. HANTAR OTP E-MEL UNTUK TUKAR KATA LALUAN PENIAGA
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'send_pw_otp') {
+    $targetEmail = trim((string)($peniaga['email'] ?? ''));
+    if (empty($targetEmail) || !filter_var($targetEmail, FILTER_VALIDATE_EMAIL)) {
+        $_SESSION['peniaga_pw_error'] = 'Alamat e-mel berdaftar tidak sah. Sila kemaskini e-mel anda terlebih dahulu.';
+        header('Location: profil.php');
+        exit;
+    }
+
+    $otp       = (string)random_int(100000, 999999);
+    $otpHash   = hash('sha256', $otp);
+    $expiredAt = date('Y-m-d H:i:s', strtotime('+5 minutes'));
+    $role      = 'peniaga';
+    $purpose   = 'change_password';
+
+    $delOld = $conn->prepare("DELETE FROM email_otp_codes WHERE email = ? AND role = ? AND purpose = ? AND used = 0");
+    if ($delOld) {
+        $delOld->bind_param("sss", $targetEmail, $role, $purpose);
+        $delOld->execute();
+        $delOld->close();
+    }
+
+    $insOtp = $conn->prepare("INSERT INTO email_otp_codes (email, role, purpose, otp_hash, expires_at) VALUES (?, ?, ?, ?, ?)");
+    if ($insOtp) {
+        $insOtp->bind_param("sssss", $targetEmail, $role, $purpose, $otpHash, $expiredAt);
+        if ($insOtp->execute()) {
+            try {
+                $mail = new PHPMailer(true);
+                $mail->isSMTP();
+                $smtpHost = $_ENV['SMTP_HOST'] ?? (getenv('SMTP_HOST') ?: 'smtp.gmail.com');
+                $smtpUser = $_ENV['SMTP_USER'] ?? (getenv('SMTP_USER') ?: 'smartbazar.mpmuar@gmail.com');
+                $smtpPass = $_ENV['SMTP_PASS'] ?? (getenv('SMTP_PASS') ?: '');
+                $smtpPort = (int)($_ENV['SMTP_PORT'] ?? (getenv('SMTP_PORT') ?: 465));
+                $smtpSecureSetting = strtolower(trim($_ENV['SMTP_SECURE'] ?? (getenv('SMTP_SECURE') ?: 'ssl')));
+                if ($smtpSecureSetting === 'none' || $smtpSecureSetting === 'false' || $smtpSecureSetting === '') {
+                    $smtpSecure = '';
+                    $mail->SMTPAutoTLS = false;
+                } elseif ($smtpSecureSetting === 'ssl' || $smtpPort === 465) {
+                    $smtpSecure = PHPMailer::ENCRYPTION_SMTPS;
+                } else {
+                    $smtpSecure = PHPMailer::ENCRYPTION_STARTTLS;
+                }
+
+                $mail->Host       = $smtpHost;
+                $mail->SMTPAuth   = true;
+                $mail->Username   = $smtpUser;
+                $mail->Password   = $smtpPass;
+                $mail->SMTPSecure = $smtpSecure;
+                $mail->Port       = $smtpPort;
+                $mail->CharSet    = 'UTF-8';
+                $mail->SMTPOptions = [
+                    'ssl' => [
+                        'verify_peer'       => false,
+                        'verify_peer_name'  => false,
+                        'allow_self_signed' => true
+                    ]
+                ];
+
+                $mail->setFrom($smtpUser, 'SMART BAZAR@MUAR - Majlis Perbandaran Muar');
+                $mail->addAddress($targetEmail, $peniaga['nama'] ?? 'Peniaga');
+                $mail->isHTML(true);
+                $mail->Subject = 'Bazar Ramadan - Tukar Kata Laluan OTP';
+                $mail->Body = '
+                    <h2>Tukar Kata Laluan</h2>
+                    <p>Salam sejahtera <strong>' . htmlspecialchars($peniaga['nama'] ?? 'Peniaga', ENT_QUOTES, 'UTF-8') . '</strong>,</p>
+                    <p>Kod OTP anda untuk menukar kata laluan akaun peniaga SMART BAZAR@MUAR ialah:</p>
+                    <div style="margin: 20px 0; padding: 15px; background: #eef8f4; border-radius: 10px; text-align: center; font-size: 28px; font-weight: bold; letter-spacing: 6px; color: #176b5b;">
+                        ' . $otp . '
+                    </div>
+                    <p>Kod OTP ini sah selama <strong>5 minit</strong>.</p>
+                    <p>Jangan kongsikan kod OTP ini kepada mana-mana pihak.</p>
+                    <p>Terima kasih.</p>
+                    <p style="font-weight: bold; font-style: italic;">CEKAP, AMANAH, DINAMIK, MAKMUR</p>
+                    <p style="font-weight: bold; font-style: italic;"><strong>Unit Teknologi Maklumat</strong><br>Majlis Perbandaran Muar</p>
+                ';
+                $mail->send();
+
+                $_SESSION['peniaga_pw_otp_sent']     = true;
+                $_SESSION['peniaga_pw_otp_verified'] = false;
+                $_SESSION['peniaga_pw_success']      = 'Kod OTP 6 digit telah dihantar ke emel berdaftar anda.';
+            } catch (MailerException $e) {
+                error_log('Peniaga OTP mail error: ' . $e->getMessage());
+                $_SESSION['peniaga_pw_error'] = 'OTP gagal dihantar ke emel buat masa ini. Sila cuba lagi.';
+            }
+        } else {
+            $_SESSION['peniaga_pw_error'] = 'OTP gagal dijana. Sila cuba lagi.';
+        }
+        $insOtp->close();
+    } else {
+        $_SESSION['peniaga_pw_error'] = 'Ralat sistem semasa menjana OTP.';
+    }
+
+    header('Location: profil.php');
+    exit;
+}
+
+// 2B. SAHKAN KOD OTP E-MEL PENIAGA
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'verify_pw_otp') {
+    $inputOtp    = trim($_POST['otp'] ?? '');
+    $targetEmail = trim((string)($peniaga['email'] ?? ''));
+    $role        = 'peniaga';
+    $purpose     = 'change_password';
+
+    if ($inputOtp === '' || !preg_match('/^[0-9]{6}$/', $inputOtp)) {
+        $_SESSION['peniaga_pw_otp_error'] = 'Kod OTP mestilah 6 digit nombor.';
+        $_SESSION['peniaga_pw_otp_sent']  = true;
+    } else {
+        $stmtOtp = $conn->prepare("SELECT id, otp_hash, expires_at, attempts FROM email_otp_codes WHERE email = ? AND role = ? AND purpose = ? AND used = 0 ORDER BY id DESC LIMIT 1");
+        if ($stmtOtp) {
+            $stmtOtp->bind_param("sss", $targetEmail, $role, $purpose);
+            $stmtOtp->execute();
+            $otpRow = $stmtOtp->get_result()->fetch_assoc();
+            $stmtOtp->close();
+
+            if (!$otpRow) {
+                $_SESSION['peniaga_pw_otp_error'] = 'Kod OTP tidak sah atau telah digunakan. Sila minta OTP baharu.';
+                $_SESSION['peniaga_pw_otp_sent']  = true;
+            } elseif ((int)$otpRow['attempts'] >= 5) {
+                $conn->query("UPDATE email_otp_codes SET used = 1 WHERE id = " . (int)$otpRow['id']);
+                $_SESSION['peniaga_pw_otp_error'] = 'Terlalu banyak percubaan OTP salah. Sila minta kod OTP baharu.';
+                $_SESSION['peniaga_pw_otp_sent']  = true;
+            } elseif (strtotime($otpRow['expires_at']) < time()) {
+                $conn->query("UPDATE email_otp_codes SET used = 1 WHERE id = " . (int)$otpRow['id']);
+                $_SESSION['peniaga_pw_otp_error'] = 'Kod OTP telah tamat tempoh (5 minit). Sila minta OTP baharu.';
+                $_SESSION['peniaga_pw_otp_sent']  = true;
+            } elseif (!hash_equals((string)$otpRow['otp_hash'], hash('sha256', $inputOtp))) {
+                $conn->query("UPDATE email_otp_codes SET attempts = attempts + 1 WHERE id = " . (int)$otpRow['id']);
+                $_SESSION['peniaga_pw_otp_error'] = 'Kod OTP yang dimasukkan tidak betul.';
+                $_SESSION['peniaga_pw_otp_sent']  = true;
+            } else {
+                $conn->query("UPDATE email_otp_codes SET verified = 1 WHERE id = " . (int)$otpRow['id']);
+                $_SESSION['peniaga_pw_otp_verified'] = true;
+                $_SESSION['peniaga_pw_otp_id']       = (int)$otpRow['id'];
+                $_SESSION['peniaga_pw_otp_sent']     = false;
+                $_SESSION['peniaga_pw_success']      = 'OTP disahkan. Sila masukkan kata laluan baharu anda.';
+            }
+        }
+    }
+
+    header('Location: profil.php');
+    exit;
+}
+
+// 2C. BATALKAN SESI OTP TUKAR KATA LALUAN
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'cancel_pw_otp') {
+    unset(
+        $_SESSION['peniaga_pw_otp_sent'],
+        $_SESSION['peniaga_pw_otp_verified'],
+        $_SESSION['peniaga_pw_otp_id'],
+        $_SESSION['peniaga_pw_otp_error']
+    );
+    header('Location: profil.php');
+    exit;
+}
+
+// 2. KEMASKINI KATA LALUAN (SELEPAS OTP DISAHKAN)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'change_password') {
+    if (empty($_SESSION['peniaga_pw_otp_verified']) || empty($_SESSION['peniaga_pw_otp_id'])) {
+        $_SESSION['peniaga_pw_error'] = 'Sila sahkan kod OTP e-mel terlebih dahulu sebelum menukar kata laluan.';
+        header('Location: profil.php');
+        exit;
+    }
+
     $currentPw = $_POST['current_password'] ?? '';
-    $newPw = $_POST['new_password'] ?? '';
+    $newPw     = $_POST['new_password'] ?? '';
     $confirmPw = $_POST['confirm_password'] ?? '';
-    $curId = $peniaga ? (int)$peniaga['id_peniaga'] : 0;
+    $curId     = $peniaga ? (int)$peniaga['id_peniaga'] : 0;
+    $otpId     = (int)$_SESSION['peniaga_pw_otp_id'];
+    $targetEmail = trim((string)($peniaga['email'] ?? ''));
 
     if (empty($newPw) || empty($confirmPw)) {
-        $errorMsg = 'Sila masukkan kata laluan baharu dan sahkan kata laluan.';
+        $pwModalError = 'Sila masukkan kata laluan baharu dan sahkan kata laluan.';
     } elseif (strlen($newPw) < 8) {
-        $errorMsg = 'Kata laluan baharu mestilah sekurang-kurangnya 8 aksara.';
+        $pwModalError = 'Kata laluan baharu mestilah sekurang-kurangnya 8 aksara.';
     } elseif (!preg_match('/[A-Z]/', $newPw) || !preg_match('/[a-z]/', $newPw)) {
-        $errorMsg = 'Kata laluan baharu mestilah mengandungi kedua-dua huruf besar dan huruf kecil.';
+        $pwModalError = 'Kata laluan baharu mestilah mengandungi kedua-dua huruf besar dan huruf kecil.';
     } elseif (!preg_match('/[0-9]/', $newPw)) {
-        $errorMsg = 'Kata laluan baharu mestilah mengandungi sekurang-kurangnya 1 nombor.';
+        $pwModalError = 'Kata laluan baharu mestilah mengandungi sekurang-kurangnya 1 nombor.';
     } elseif (!preg_match('/[^A-Za-z0-9]/', $newPw)) {
-        $errorMsg = 'Kata laluan baharu mestilah mengandungi sekurang-kurangnya 1 simbol khas (contoh: @, #, $, !).';
+        $pwModalError = 'Kata laluan baharu mestilah mengandungi sekurang-kurangnya 1 simbol khas (contoh: @, #, $, !).';
     } elseif ($newPw !== $confirmPw) {
-        $errorMsg = 'Kata laluan baharu dan pengesahan kata laluan tidak sepadan.';
+        $pwModalError = 'Kata laluan baharu dan pengesahan kata laluan tidak sepadan.';
     } else {
         $hasExistingPw = !empty($peniaga['password']);
         if ($hasExistingPw && !empty($currentPw) && !password_verify($currentPw, $peniaga['password'])) {
-            $errorMsg = 'Kata laluan semasa yang anda masukkan tidak tepat.';
+            $pwModalError = 'Kata laluan semasa yang anda masukkan tidak tepat.';
         } elseif ($hasExistingPw && empty($currentPw)) {
-            $errorMsg = 'Sila masukkan kata laluan semasa anda untuk keselamatan.';
+            $pwModalError = 'Sila masukkan kata laluan semasa anda untuk keselamatan.';
         } else {
-            $hashed = password_hash($newPw, PASSWORD_BCRYPT);
-            $upPw = $conn->prepare("UPDATE peniaga SET password = ? WHERE id_peniaga = ?");
-            $upPw->bind_param("si", $hashed, $curId);
-            if ($upPw->execute()) {
-                $successMsg = 'Kata laluan anda berjaya dikemaskini!';
-                $peniaga['password'] = $hashed;
+            $chkOtp = $conn->prepare("SELECT id FROM email_otp_codes WHERE id = ? AND email = ? AND role = 'peniaga' AND purpose = 'change_password' AND verified = 1 AND used = 0 LIMIT 1");
+            $otpStillValid = false;
+            if ($chkOtp) {
+                $chkOtp->bind_param("is", $otpId, $targetEmail);
+                $chkOtp->execute();
+                $otpStillValid = ($chkOtp->get_result()->num_rows > 0);
+                $chkOtp->close();
+            }
+
+            if (!$otpStillValid) {
+                unset($_SESSION['peniaga_pw_otp_verified'], $_SESSION['peniaga_pw_otp_id'], $_SESSION['peniaga_pw_otp_sent']);
+                $errorMsg = 'Sesi OTP telah tamat atau digunakan. Sila mohon OTP semula.';
             } else {
-                $errorMsg = safeErrorMessage('Gagal mengemaskini kata laluan. Sila cuba semula.', $conn->error);
+                $hashed = password_hash($newPw, PASSWORD_BCRYPT);
+                $upPw = $conn->prepare("UPDATE peniaga SET password = ? WHERE id_peniaga = ?");
+                $upPw->bind_param("si", $hashed, $curId);
+                if ($upPw->execute()) {
+                    $conn->query("UPDATE email_otp_codes SET used = 1 WHERE id = " . $otpId);
+                    unset(
+                        $_SESSION['peniaga_pw_otp_verified'],
+                        $_SESSION['peniaga_pw_otp_id'],
+                        $_SESSION['peniaga_pw_otp_sent'],
+                        $_SESSION['peniaga_pw_otp_error']
+                    );
+                    $successMsg = 'Kata laluan anda berjaya dikemaskini!';
+                    $peniaga['password'] = $hashed;
+                } else {
+                    $pwModalError = safeErrorMessage('Gagal mengemaskini kata laluan. Sila cuba semula.', $conn->error);
+                }
+                $upPw->close();
             }
         }
     }
@@ -665,6 +890,106 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
             color: #64748b;
             font-weight: 500;
         }
+
+        /* =====================================================
+           MODAL OTP & TUKAR KATA LALUAN (RESPONSIF TABLET/PHONE)
+        ===================================================== */
+        .peniaga-otp-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 99999;
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            padding: 20px;
+            box-sizing: border-box;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
+            background: rgba(15, 23, 42, 0.55);
+            backdrop-filter: blur(4px);
+        }
+
+        .peniaga-otp-card {
+            width: 100%;
+            max-width: 450px;
+            max-height: calc(100vh - 40px);
+            max-height: calc(100dvh - 40px);
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
+            margin: auto;
+            box-sizing: border-box;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 20px;
+            padding: 28px;
+            box-shadow: 0 20px 60px rgba(15, 23, 42, 0.25);
+        }
+
+        .peniaga-otp-icon {
+            width: 56px;
+            height: 56px;
+            margin: 0 auto 14px;
+            border-radius: 16px;
+            background: #eef8f4;
+            color: #0f766e;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+        }
+
+        .peniaga-otp-input {
+            width: 100%;
+            padding: 13px 16px;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 12px;
+            text-align: center;
+            font-size: 24px;
+            font-weight: 800;
+            letter-spacing: 10px;
+            color: #0f766e;
+            background: #f8fafc;
+            box-sizing: border-box;
+            outline: none;
+        }
+
+        .peniaga-otp-input:focus {
+            border-color: #0f766e;
+            background: #ffffff;
+            box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14);
+        }
+
+        @media (max-width: 1024px), (max-height: 760px) {
+            .peniaga-otp-overlay {
+                padding: 16px;
+            }
+            .peniaga-otp-card {
+                max-height: calc(100vh - 32px);
+                max-height: calc(100dvh - 32px);
+                padding: 22px 20px;
+            }
+        }
+
+        @media (max-width: 576px) {
+            .peniaga-otp-overlay {
+                padding: 12px;
+            }
+            .peniaga-otp-card {
+                max-height: calc(100vh - 24px);
+                max-height: calc(100dvh - 24px);
+                padding: 20px 16px;
+                border-radius: 16px;
+            }
+            .peniaga-otp-card .pw-requirements-popover {
+                width: 100%;
+                max-width: 100%;
+                left: 0;
+                right: 0;
+                box-sizing: border-box;
+            }
+        }
     </style>
 </head>
 <body>
@@ -865,89 +1190,41 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
                 </div>
             </div>
 
-            <!-- 2. KESELAMATAN & UBAH KATA LALUAN -->
+            <!-- 2. KESELAMATAN & UBAH KATA LALUAN (OTP E-MEL) -->
             <div class="col-lg-6">
-                <div class="profile-card h-100">
-                    <h3 class="fw-bold mb-1" style="color:#0f172a; font-size:1.35rem;">Keselamatan</h3>
-                    <p class="text-muted small mb-4">Pastikan akaun anda dilindungi dengan kata laluan yang kukuh.</p>
+                <div class="profile-card h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <h3 class="fw-bold mb-1" style="color:#0f172a; font-size:1.35rem;">Keselamatan</h3>
+                        <p class="text-muted small mb-4">Pastikan akaun anda dilindungi dengan kata laluan yang kukuh dan pengesahan OTP e-mel.</p>
 
-                    <form method="POST" action="profil.php" id="changePasswordForm">
-                        <input type="hidden" name="action" value="change_password">
-
-                        <?php if (!empty($peniaga['password'])): ?>
-                            <div class="mb-3">
-                                <label class="form-label" for="currentPassword">Kata Laluan Semasa <span class="text-danger">*</span></label>
-                                <div class="pw-input-wrapper">
-                                    <input type="password" id="currentPassword" name="current_password" class="form-control" placeholder="Masukkan kata laluan semasa" required>
-                                    <button type="button" class="btn-toggle-eye" onclick="togglePasswordVisibility('currentPassword', this)" title="Papar/Sembunyi Kata Laluan">
-                                        <i class="bi bi-eye"></i>
-                                    </button>
+                        <div class="p-3 rounded-3 mb-3" style="background:#f0fdfa; border:1px solid #ccfbf1;">
+                            <div class="d-flex align-items-start gap-3">
+                                <div style="width:44px; height:44px; border-radius:12px; background:#0f766e; color:#ffffff; display:flex; align-items:center; justify-content:center; font-size:1.2rem; flex-shrink:0;">
+                                    <i class="bi bi-shield-lock-fill"></i>
                                 </div>
-                            </div>
-                        <?php endif; ?>
-
-                        <div class="mb-3">
-                            <div class="d-flex align-items-center mb-1 position-relative">
-                                <label class="form-label mb-0" for="newPassword">Kata Laluan Baru <span class="text-danger">*</span></label>
-                                <button type="button" class="info-badge-btn" id="pwInfoBtn" onclick="toggleRequirementsPopover(event)">
-                                    <i class="bi bi-info"></i>
-                                </button>
-
-                                <!-- Floating Requirements Popover -->
-                                <div class="pw-requirements-popover" id="pwRequirementsPopover">
-                                    <div class="pw-req-title">Syarat Kata Laluan:</div>
-                                    <ul class="pw-req-list">
-                                        <li class="pw-req-item" id="req-length">
-                                            <span class="req-icon"><i class="bi bi-check-lg"></i></span>
-                                            <span>Sekurang-kurangnya 8 aksara</span>
-                                        </li>
-                                        <li class="pw-req-item" id="req-case">
-                                            <span class="req-icon"><i class="bi bi-check-lg"></i></span>
-                                            <span>Mengandungi huruf besar &amp; kecil</span>
-                                        </li>
-                                        <li class="pw-req-item" id="req-number">
-                                            <span class="req-icon"><i class="bi bi-check-lg"></i></span>
-                                            <span>Mengandungi sekurang-kurangnya 1 nombor</span>
-                                        </li>
-                                        <li class="pw-req-item" id="req-symbol">
-                                            <span class="req-icon"><i class="bi bi-check-lg"></i></span>
-                                            <span>Mengandungi 1 simbol khas (e.g. @, #, $, !)</span>
-                                        </li>
-                                    </ul>
+                                <div>
+                                    <div class="fw-bold" style="color:#0f172a; font-size:0.95rem;">Pengesahan OTP E-mel Aktif</div>
+                                    <p class="text-muted small mb-0 mt-1" style="line-height:1.55;">
+                                        Bagi menjamin keselamatan akaun anda, kod OTP 6 digit akan dihantar ke e-mel berdaftar anda sebelum kata laluan baharu ditetapkan.
+                                    </p>
                                 </div>
-                            </div>
-
-                            <div class="pw-input-wrapper">
-                                <input type="password" id="newPassword" name="new_password" class="form-control" placeholder="Min 8 aksara" required minlength="8" autocomplete="new-password">
-                                <button type="button" class="btn-toggle-eye" onclick="togglePasswordVisibility('newPassword', this)" title="Papar/Sembunyi Kata Laluan">
-                                    <i class="bi bi-eye"></i>
-                                </button>
-                            </div>
-
-                            <!-- Password Strength Meter -->
-                            <div class="pw-strength-track">
-                                <div class="pw-strength-bar" id="strengthBar"></div>
-                            </div>
-                            <div class="pw-strength-label" id="strengthText">
-                                Kekuatan Kata Laluan: <span class="text-muted">Belum diisi</span>
                             </div>
                         </div>
 
-                        <div class="mb-4">
-                            <label class="form-label" for="confirmPassword">Sahkan Kata Laluan Baru <span class="text-danger">*</span></label>
-                            <div class="pw-input-wrapper">
-                                <input type="password" id="confirmPassword" name="confirm_password" class="form-control" placeholder="Ulang kata laluan baru" required minlength="8" autocomplete="new-password">
-                                <button type="button" class="btn-toggle-eye" onclick="togglePasswordVisibility('confirmPassword', this)" title="Papar/Sembunyi Kata Laluan">
-                                    <i class="bi bi-eye"></i>
-                                </button>
+                        <div class="p-3 rounded-3 mb-4" style="background:#f8fafc; border:1px solid #e2e8f0;">
+                            <div class="small text-muted fw-semibold mb-1">E-mel Berdaftar untuk OTP</div>
+                            <div class="fw-bold text-dark d-flex align-items-center gap-2" style="word-break:break-all;">
+                                <i class="bi bi-envelope-check-fill text-success"></i>
+                                <span><?= htmlspecialchars($peniaga['email'] ?? '-') ?></span>
                             </div>
-                            <div id="matchFeedback" class="small mt-1" style="min-height: 18px;"></div>
                         </div>
+                    </div>
 
-                        <button type="submit" class="btn btn-mpm w-100 py-2">
-                            <i class="bi bi-key me-1"></i> Kemaskini Kata Laluan
+                    <div>
+                        <button type="button" class="btn btn-mpm w-100 py-2" onclick="document.getElementById('peniagaPwConfirmModal').style.display='flex';">
+                            <i class="bi bi-key-fill me-1"></i> Tukar Kata Laluan
                         </button>
-                    </form>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1002,6 +1279,194 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
         </div>
 
     </div>
+
+    <!-- MODAL 1: PENGESAHAN HANTAR OTP TUKAR KATA LALUAN -->
+    <div class="peniaga-otp-overlay" id="peniagaPwConfirmModal" style="display:none;">
+        <div class="peniaga-otp-card text-center">
+            <div class="peniaga-otp-icon">
+                <i class="bi bi-shield-lock-fill"></i>
+            </div>
+            <h4 class="fw-bold mb-2" style="color:#0f172a;">Tukar Kata Laluan</h4>
+            <p class="text-muted small mb-4" style="line-height:1.6;">
+                Adakah anda pasti mahu menukar kata laluan?<br>
+                Kod OTP 6 digit akan dihantar ke emel berdaftar anda (<strong><?= htmlspecialchars($peniaga['email'] ?? '') ?></strong>) untuk pengesahan.
+            </p>
+            <form method="POST" action="profil.php" class="mb-2">
+                <input type="hidden" name="action" value="send_pw_otp">
+                <button type="submit" class="btn btn-mpm w-100 py-2">
+                    <i class="bi bi-envelope-fill me-1"></i> Ya, Hantar OTP
+                </button>
+            </form>
+            <button type="button" class="btn btn-light w-100 py-2 fw-semibold text-secondary" onclick="document.getElementById('peniagaPwConfirmModal').style.display='none';">
+                Batal
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL 2: PENGESAHAN KOD OTP 6 DIGIT -->
+    <?php if (!empty($_SESSION['peniaga_pw_otp_sent']) && empty($_SESSION['peniaga_pw_otp_verified'])): ?>
+    <div class="peniaga-otp-overlay" id="peniagaOtpModal" style="display:flex;">
+        <div class="peniaga-otp-card text-center">
+            <div class="peniaga-otp-icon">
+                <i class="bi bi-shield-lock-fill"></i>
+            </div>
+            <h4 class="fw-bold mb-2" style="color:#0f172a;">Pengesahan OTP</h4>
+            <p class="text-muted small mb-3" style="line-height:1.6;">
+                Kod OTP telah dihantar ke emel berdaftar anda.<br>
+                Sila masukkan kod 6 digit dalam tempoh <strong>5 minit</strong>.
+            </p>
+
+            <?php if (!empty($pwOtpError)): ?>
+                <div class="alert alert-danger py-2 px-3 small text-start d-flex align-items-center gap-2 mb-3">
+                    <i class="bi bi-exclamation-circle-fill"></i>
+                    <span><?= htmlspecialchars($pwOtpError) ?></span>
+                </div>
+            <?php endif; ?>
+
+            <form method="POST" action="profil.php" class="mb-2">
+                <input type="hidden" name="action" value="verify_pw_otp">
+                <input
+                    type="text"
+                    name="otp"
+                    class="peniaga-otp-input mb-3"
+                    maxlength="6"
+                    inputmode="numeric"
+                    pattern="[0-9]{6}"
+                    autocomplete="one-time-code"
+                    placeholder="000000"
+                    oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,6)"
+                    required
+                    autofocus>
+                <button type="submit" class="btn btn-mpm w-100 py-2">
+                    <i class="bi bi-check-circle-fill me-1"></i> Sahkan OTP
+                </button>
+            </form>
+
+            <form method="POST" action="profil.php" class="mb-2">
+                <input type="hidden" name="action" value="send_pw_otp">
+                <button type="submit" class="btn btn-link btn-sm text-decoration-none fw-bold" style="color:#0f766e;">
+                    <i class="bi bi-arrow-clockwise me-1"></i> Hantar Semula OTP
+                </button>
+            </form>
+
+            <form method="POST" action="profil.php">
+                <input type="hidden" name="action" value="cancel_pw_otp">
+                <button type="submit" class="btn btn-light w-100 py-2 fw-semibold text-secondary">
+                    Batal
+                </button>
+            </form>
+        </div>
+    </div>
+    <?php endif; ?>
+
+    <!-- MODAL 3: TETAPKAN KATA LALUAN BAHARU (SELEPAS OTP DISAHKAN) -->
+    <?php if (!empty($_SESSION['peniaga_pw_otp_verified'])): ?>
+    <div class="peniaga-otp-overlay" id="peniagaNewPasswordModal" style="display:flex;">
+        <div class="peniaga-otp-card">
+            <div class="text-center mb-3">
+                <div class="peniaga-otp-icon">
+                    <i class="bi bi-shield-lock-fill"></i>
+                </div>
+                <h4 class="fw-bold mb-1" style="color:#0f172a;">Tukar Kata Laluan</h4>
+                <p class="text-muted small mb-0" style="line-height:1.55;">
+                    OTP berjaya disahkan. Sila tetapkan kata laluan baharu anda.
+                </p>
+            </div>
+
+            <?php if (!empty($pwModalError)): ?>
+                <div class="alert alert-danger py-2 px-3 small d-flex align-items-center gap-2 mb-3">
+                    <i class="bi bi-exclamation-circle-fill"></i>
+                    <span><?= htmlspecialchars($pwModalError) ?></span>
+                </div>
+            <?php endif; ?>
+
+            <form method="POST" action="profil.php" id="changePasswordForm">
+                <input type="hidden" name="action" value="change_password">
+
+                <?php if (!empty($peniaga['password'])): ?>
+                    <div class="mb-3">
+                        <label class="form-label" for="currentPassword">Kata Laluan Semasa <span class="text-danger">*</span></label>
+                        <div class="pw-input-wrapper">
+                            <input type="password" id="currentPassword" name="current_password" class="form-control" placeholder="Masukkan kata laluan semasa" autocomplete="current-password" required>
+                            <button type="button" class="btn-toggle-eye" onclick="togglePasswordVisibility('currentPassword', this)" title="Papar/Sembunyi Kata Laluan">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+                <?php endif; ?>
+
+                <div class="mb-3">
+                    <div class="d-flex align-items-center mb-1 position-relative">
+                        <label class="form-label mb-0" for="newPassword">Kata Laluan Baharu <span class="text-danger">*</span></label>
+                        <button type="button" class="info-badge-btn" id="pwInfoBtn" onclick="toggleRequirementsPopover(event)" title="Syarat Kata Laluan">
+                            <i class="bi bi-info"></i>
+                        </button>
+
+                        <!-- Floating Requirements Popover -->
+                        <div class="pw-requirements-popover" id="pwRequirementsPopover">
+                            <div class="pw-req-title">Syarat Kata Laluan:</div>
+                            <ul class="pw-req-list">
+                                <li class="pw-req-item" id="req-length">
+                                    <span class="req-icon"><i class="bi bi-check-lg"></i></span>
+                                    <span>Sekurang-kurangnya 8 aksara</span>
+                                </li>
+                                <li class="pw-req-item" id="req-case">
+                                    <span class="req-icon"><i class="bi bi-check-lg"></i></span>
+                                    <span>Mengandungi huruf besar &amp; kecil</span>
+                                </li>
+                                <li class="pw-req-item" id="req-number">
+                                    <span class="req-icon"><i class="bi bi-check-lg"></i></span>
+                                    <span>Mengandungi sekurang-kurangnya 1 nombor</span>
+                                </li>
+                                <li class="pw-req-item" id="req-symbol">
+                                    <span class="req-icon"><i class="bi bi-check-lg"></i></span>
+                                    <span>Mengandungi 1 simbol khas (e.g. @, #, $, !)</span>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div class="pw-input-wrapper">
+                        <input type="password" id="newPassword" name="new_password" class="form-control" placeholder="Min 8 aksara" required minlength="8" autocomplete="new-password">
+                        <button type="button" class="btn-toggle-eye" onclick="togglePasswordVisibility('newPassword', this)" title="Papar/Sembunyi Kata Laluan">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                    </div>
+
+                    <!-- Password Strength Meter -->
+                    <div class="pw-strength-track">
+                        <div class="pw-strength-bar" id="strengthBar"></div>
+                    </div>
+                    <div class="pw-strength-label" id="strengthText">
+                        Kekuatan Kata Laluan: <span class="text-muted">Belum diisi</span>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="confirmPassword">Sahkan Kata Laluan Baharu <span class="text-danger">*</span></label>
+                    <div class="pw-input-wrapper">
+                        <input type="password" id="confirmPassword" name="confirm_password" class="form-control" placeholder="Ulang kata laluan baharu" required minlength="8" autocomplete="new-password">
+                        <button type="button" class="btn-toggle-eye" onclick="togglePasswordVisibility('confirmPassword', this)" title="Papar/Sembunyi Kata Laluan">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                    </div>
+                    <div id="matchFeedback" class="small mt-1" style="min-height: 18px;"></div>
+                </div>
+
+                <button type="submit" class="btn btn-mpm w-100 py-2 mb-2">
+                    <i class="bi bi-check-circle me-1"></i> Simpan Kata Laluan
+                </button>
+            </form>
+
+            <form method="POST" action="profil.php">
+                <input type="hidden" name="action" value="cancel_pw_otp">
+                <button type="submit" class="btn btn-light w-100 py-2 fw-semibold text-secondary">
+                    Batal
+                </button>
+            </form>
+        </div>
+    </div>
+    <?php endif; ?>
 
     <!-- MODAL PERMOHONAN PADAM AKAUN (PENIAGA) -->
     <div class="modal fade" id="modalRequestDelete" tabindex="-1" aria-labelledby="modalRequestDeleteLabel" aria-hidden="true">

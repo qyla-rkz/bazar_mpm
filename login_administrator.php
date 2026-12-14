@@ -536,27 +536,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             text-decoration: underline;
         }
 
-        /* Modal Lupa Kata Laluan */
+        /* Modal Lupa Kata Laluan (OTP E-mel) */
         .forgot-modal {
             position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
+            inset: 0;
             z-index: 9999;
             display: flex;
-            align-items: center;
+            align-items: flex-start;
             justify-content: center;
             padding: 1rem;
             box-sizing: border-box;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
         }
 
         .forgot-modal-backdrop {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
+            position: fixed;
+            inset: 0;
             background: rgba(15, 23, 42, 0.65);
             backdrop-filter: blur(4px);
         }
@@ -565,14 +562,79 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             position: relative;
             z-index: 2;
             width: 100%;
-            max-width: 440px;
+            max-width: 450px;
+            max-height: calc(100vh - 32px);
+            max-height: calc(100dvh - 32px);
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
+            margin: auto;
             background: #ffffff;
             border-radius: 18px;
             box-shadow: 0 20px 45px rgba(0, 0, 0, 0.18);
-            padding: 1.8rem;
+            padding: 1.65rem;
             box-sizing: border-box;
             border: 1px solid #e2e8f0;
             animation: modalFadeIn 0.22s ease-out;
+        }
+
+        .forgot-otp-input {
+            width: 100%;
+            padding: 13px 16px;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 12px;
+            text-align: center;
+            font-size: 1.5rem;
+            font-weight: 800;
+            letter-spacing: 10px;
+            color: #0f766e;
+            background: #f8fafc;
+            box-sizing: border-box;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .forgot-otp-input:focus {
+            border-color: #00897b;
+            background: #ffffff;
+            box-shadow: 0 0 0 3px rgba(0, 137, 123, 0.14);
+        }
+
+        .forgot-pw-reqs {
+            list-style: none;
+            padding: 10px 12px;
+            margin: 8px 0 0;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 5px;
+            font-size: 0.76rem;
+            color: #64748b;
+        }
+
+        .forgot-pw-reqs li {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .forgot-pw-reqs li.met {
+            color: #15803d;
+            font-weight: 600;
+        }
+
+        @media (max-width: 576px) {
+            .forgot-modal {
+                padding: 0.75rem;
+            }
+            .forgot-modal-dialog {
+                max-height: calc(100vh - 24px);
+                max-height: calc(100dvh - 24px);
+                padding: 1.25rem 1.1rem;
+                border-radius: 15px;
+            }
         }
 
         @keyframes modalFadeIn {
@@ -812,27 +874,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
             </div>
 
-            <?php
-            $stafManualPdf = '';
-            if (file_exists(__DIR__ . '/assets/docs/manual_staf.pdf')) {
-                $stafManualPdf = 'assets/docs/manual_staf.pdf';
-            } elseif (file_exists(__DIR__ . '/assets/docs/manual_pengguna.pdf')) {
-                $stafManualPdf = 'assets/docs/manual_pengguna.pdf';
-            }
-            ?>
             <div class="visual-bottom-section">
-                <div class="visual-manual-wrap">
-                    <?php if ($stafManualPdf !== ''): ?>
-                        <a href="<?= htmlspecialchars($stafManualPdf, ENT_QUOTES, 'UTF-8') ?>" target="_blank" class="btn-user-manual">
-                            <i class="bi bi-file-earmark-pdf-fill"></i> Manual Pengguna (PDF)
-                        </a>
-                    <?php else: ?>
-                        <button type="button" class="btn-user-manual" onclick="alert('Fail Manual Pengguna Staf (PDF) akan dimuat naik tidak lama lagi.');">
-                            <i class="bi bi-file-earmark-pdf-fill"></i> Manual Pengguna (PDF)
-                        </button>
-                    <?php endif; ?>
-                </div>
-
                 <div class="visual-footer-info">
                     <span>
                         <a href="https://maps.app.goo.gl/LKwyMUFgF84gsLAr7" target="_blank" style="color: inherit; text-decoration: none;" title="Buka Google Maps">
@@ -918,14 +960,73 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        // ─── Modal Lupa Kata Laluan Staf ───
+        function toggleModalPwVisibility(inputId, btn) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            const icon = btn.querySelector('i');
+            if (input.type === 'password') {
+                input.type = 'text';
+                if (icon) icon.className = 'bi bi-eye-slash';
+            } else {
+                input.type = 'password';
+                if (icon) icon.className = 'bi bi-eye';
+            }
+        }
+
+        // ─── Modal Lupa Kata Laluan Staf (OTP E-mel 3 Langkah) ───
+        const forgotOtpState = {
+            email: '',
+            maskedEmail: '',
+            role: 'pengguna',
+            resetToken: '',
+            identifier: ''
+        };
+
+        function showForgotAlert(type, msg) {
+            const alertBox = document.getElementById('modalForgotAlert');
+            if (!alertBox) return;
+            if (!msg) {
+                alertBox.style.display = 'none';
+                return;
+            }
+            if (type === 'success') {
+                alertBox.style.cssText = 'display:block; background:#f0fdf4; border:1px solid #bbf7d0; border-left:4px solid #16a34a; color:#15803d; padding:11px 13px; border-radius:10px; font-size:0.82rem; margin-bottom:14px; line-height:1.45;';
+                alertBox.innerHTML = '<i class="bi bi-check-circle-fill"></i> ' + msg;
+            } else {
+                alertBox.style.cssText = 'display:block; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #ef4444; color:#dc2626; padding:10px 12px; border-radius:8px; font-size:0.82rem; margin-bottom:12px; line-height:1.45;';
+                alertBox.innerHTML = '<i class="bi bi-exclamation-circle-fill"></i> ' + msg;
+            }
+        }
+
+        function setForgotStep(step) {
+            document.getElementById('forgotStep1').style.display = (step === 1) ? 'block' : 'none';
+            document.getElementById('forgotStep2').style.display = (step === 2) ? 'block' : 'none';
+            document.getElementById('forgotStep3').style.display = (step === 3) ? 'block' : 'none';
+            const titleEl = document.getElementById('forgotModalTitle');
+            if (titleEl) {
+                if (step === 1) titleEl.textContent = 'Lupa Kata Laluan?';
+                if (step === 2) titleEl.textContent = 'Pengesahan OTP';
+                if (step === 3) titleEl.textContent = 'Tetapkan Kata Laluan Baharu';
+            }
+            const dlg = document.querySelector('#forgotPasswordModal .forgot-modal-dialog');
+            if (dlg) dlg.scrollTop = 0;
+        }
+
         function openForgotModal(e) {
             if (e) e.preventDefault();
             document.getElementById('forgotPasswordModal').style.display = 'flex';
-            document.getElementById('modalForgotAlert').style.display = 'none';
+            showForgotAlert('', '');
+            setForgotStep(1);
+            forgotOtpState.email = '';
+            forgotOtpState.maskedEmail = '';
+            forgotOtpState.resetToken = '';
             const input = document.getElementById('modalForgotInput');
             const staffInput = document.getElementById('id_staf');
             input.value = staffInput ? staffInput.value.trim() : '';
+            document.getElementById('modalForgotOtpInput').value = '';
+            document.getElementById('modalForgotNewPw').value = '';
+            document.getElementById('modalForgotConfirmPw').value = '';
+            updateForgotPwStrength();
             setTimeout(() => input.focus(), 150);
         }
 
@@ -942,23 +1043,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         });
 
-        async function submitForgotPassword() {
+        async function submitForgotSendOtp(isResend = false) {
             const input = document.getElementById('modalForgotInput');
-            const val = input.value.trim();
-            const alertBox = document.getElementById('modalForgotAlert');
-            const btn = document.getElementById('modalForgotSubmitBtn');
+            const val = isResend ? (forgotOtpState.identifier || input.value.trim()) : input.value.trim();
+            const btn = isResend ? document.getElementById('modalForgotResendBtn') : document.getElementById('modalForgotSubmitBtn');
 
             if (!val) {
-                alertBox.style.cssText = 'display:block; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #ef4444; color:#dc2626; padding:10px 12px; border-radius:8px; font-size:0.82rem; margin-bottom:12px;';
-                alertBox.innerHTML = '<i class="bi bi-exclamation-circle-fill"></i> Sila masukkan ID Staf atau alamat e-mel rasmi anda.';
+                showForgotAlert('error', 'Sila masukkan ID Staf atau alamat e-mel rasmi anda.');
                 return;
             }
 
+            const origHtml = btn.innerHTML;
             btn.disabled = true;
-            btn.innerHTML = '<span class="modal-spinner"></span> Menghantar pautan...';
-            alertBox.style.display = 'none';
+            btn.innerHTML = '<span class="modal-spinner"></span> Menghantar OTP...';
+            showForgotAlert('', '');
 
             const fd = new FormData();
+            fd.append('action', 'send_otp');
+            fd.append('portal', 'staf');
             fd.append('email', val);
 
             try {
@@ -966,41 +1068,193 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 const data = await res.json();
 
                 if (data.status === 'success') {
-                    alertBox.style.cssText = 'display:block; background:#f0fdf4; border:1px solid #bbf7d0; border-left:4px solid #16a34a; color:#15803d; padding:12px 14px; border-radius:10px; font-size:0.82rem; margin-bottom:14px; line-height:1.45;';
-                    let htmlMsg = '<i class="bi bi-check-circle-fill"></i> ' + data.message;
-                    if (data.reset_link) {
-                        htmlMsg += '<div style="margin-top:10px;"><a href="' + data.reset_link + '" class="btn-step-next" style="text-decoration:none; display:inline-flex; width:100%; justify-content:center; padding:9px 12px; font-size:0.84rem;"><i class="bi bi-key-fill"></i> Klik Di Sini Untuk Terus Tukar Kata Laluan &raquo;</a></div>';
-                    }
-                    alertBox.innerHTML = htmlMsg;
-                    input.value = '';
-                    btn.innerHTML = '<i class="bi bi-check2"></i> Pautan Dijana';
-                    setTimeout(() => { btn.disabled = false; btn.innerHTML = '<i class="bi bi-send-fill"></i> Hantar Semula'; }, 4000);
+                    forgotOtpState.identifier = val;
+                    forgotOtpState.email = data.email || '';
+                    forgotOtpState.maskedEmail = data.masked_email || '';
+                    forgotOtpState.role = data.role || 'pengguna';
+
+                    const emailLbl = document.getElementById('forgotOtpEmailLabel');
+                    if (emailLbl) emailLbl.textContent = forgotOtpState.maskedEmail || 'emel berdaftar anda';
+
+                    setForgotStep(2);
+                    showForgotAlert('success', data.message);
+                    const otpInput = document.getElementById('modalForgotOtpInput');
+                    otpInput.value = '';
+                    setTimeout(() => otpInput.focus(), 150);
                 } else {
-                    alertBox.style.cssText = 'display:block; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #ef4444; color:#dc2626; padding:10px 12px; border-radius:8px; font-size:0.82rem; margin-bottom:12px;';
-                    alertBox.innerHTML = '<i class="bi bi-exclamation-circle-fill"></i> ' + (data.message || 'Gagal memproses permohonan.');
-                    btn.disabled = false;
-                    btn.innerHTML = '<i class="bi bi-send-fill"></i> Hantar Pautan';
+                    showForgotAlert('error', data.message || 'Gagal menghantar kod OTP.');
                 }
             } catch (err) {
-                alertBox.style.cssText = 'display:block; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #ef4444; color:#dc2626; padding:10px 12px; border-radius:8px; font-size:0.82rem; margin-bottom:12px;';
-                alertBox.innerHTML = '<i class="bi bi-exclamation-circle-fill"></i> Ralat sambungan ke pelayan. Sila cuba lagi.';
+                showForgotAlert('error', 'Ralat sambungan ke pelayan. Sila cuba lagi.');
+            } finally {
                 btn.disabled = false;
-                btn.innerHTML = '<i class="bi bi-send-fill"></i> Hantar Pautan';
+                btn.innerHTML = origHtml;
+            }
+        }
+
+        async function submitForgotVerifyOtp() {
+            const otpInput = document.getElementById('modalForgotOtpInput');
+            const otp = otpInput.value.replace(/\D/g, '').trim();
+            const btn = document.getElementById('modalForgotVerifyBtn');
+
+            if (!/^[0-9]{6}$/.test(otp)) {
+                showForgotAlert('error', 'Sila masukkan kod OTP 6 digit yang dihantar ke e-mel anda.');
+                otpInput.focus();
+                return;
+            }
+
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<span class="modal-spinner"></span> Mengesahkan...';
+            showForgotAlert('', '');
+
+            const fd = new FormData();
+            fd.append('action', 'verify_otp');
+            fd.append('email', forgotOtpState.email);
+            fd.append('role', forgotOtpState.role);
+            fd.append('otp', otp);
+
+            try {
+                const res = await fetch('api/forgot_password.php', { method: 'POST', body: fd });
+                const data = await res.json();
+
+                if (data.status === 'success') {
+                    forgotOtpState.resetToken = data.reset_token || '';
+                    setForgotStep(3);
+                    showForgotAlert('success', data.message);
+                    setTimeout(() => document.getElementById('modalForgotNewPw').focus(), 150);
+                } else {
+                    showForgotAlert('error', data.message || 'Kod OTP tidak sah.');
+                }
+            } catch (err) {
+                showForgotAlert('error', 'Ralat sambungan ke pelayan. Sila cuba lagi.');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+        }
+
+        function updateForgotPwStrength() {
+            const pw = document.getElementById('modalForgotNewPw')?.value || '';
+            const cfm = document.getElementById('modalForgotConfirmPw')?.value || '';
+            const bar = document.getElementById('forgotStrengthBar');
+            const txt = document.getElementById('forgotStrengthText');
+            const fb = document.getElementById('forgotMatchFeedback');
+
+            const hasLen = pw.length >= 8;
+            const hasCase = /[A-Z]/.test(pw) && /[a-z]/.test(pw);
+            const hasNum = /[0-9]/.test(pw);
+            const hasSym = /[^A-Za-z0-9]/.test(pw);
+
+            const toggleReq = (id, met) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.classList.toggle('met', met);
+                const icon = el.querySelector('i');
+                if (icon) icon.className = met ? 'bi bi-check-circle-fill' : 'bi bi-circle';
+            };
+            toggleReq('fReqLen', hasLen);
+            toggleReq('fReqCase', hasCase);
+            toggleReq('fReqNum', hasNum);
+            toggleReq('fReqSym', hasSym);
+
+            const score = [hasLen, hasCase, hasNum, hasSym].filter(Boolean).length;
+            if (bar && txt) {
+                if (!pw) {
+                    bar.style.width = '0%';
+                    bar.style.background = '#e2e8f0';
+                    txt.innerHTML = 'Kekuatan Kata Laluan: <span style="color:#94a3b8;">Belum diisi</span>';
+                } else if (score <= 1) {
+                    bar.style.width = '25%';
+                    bar.style.background = '#ef4444';
+                    txt.innerHTML = 'Kekuatan Kata Laluan: <span style="color:#ef4444;">Lemah</span>';
+                } else if (score === 2) {
+                    bar.style.width = '50%';
+                    bar.style.background = '#f59e0b';
+                    txt.innerHTML = 'Kekuatan Kata Laluan: <span style="color:#f59e0b;">Sederhana</span>';
+                } else if (score === 3) {
+                    bar.style.width = '75%';
+                    bar.style.background = '#3b82f6';
+                    txt.innerHTML = 'Kekuatan Kata Laluan: <span style="color:#3b82f6;">Baik</span>';
+                } else {
+                    bar.style.width = '100%';
+                    bar.style.background = '#10b981';
+                    txt.innerHTML = 'Kekuatan Kata Laluan: <span style="color:#10b981;">Kukuh</span>';
+                }
+            }
+
+            if (fb) {
+                if (!cfm) {
+                    fb.innerHTML = '';
+                } else if (pw === cfm) {
+                    fb.innerHTML = '<span style="color:#10b981; font-weight:600;"><i class="bi bi-check-circle"></i> Kata laluan sepadan</span>';
+                } else {
+                    fb.innerHTML = '<span style="color:#ef4444; font-weight:600;"><i class="bi bi-x-circle"></i> Kata laluan tidak sepadan</span>';
+                }
+            }
+        }
+
+        async function submitForgotResetPassword() {
+            const pw = document.getElementById('modalForgotNewPw').value;
+            const cfm = document.getElementById('modalForgotConfirmPw').value;
+            const btn = document.getElementById('modalForgotSavePwBtn');
+
+            if (!pw || !cfm) {
+                showForgotAlert('error', 'Sila isi kata laluan baharu dan pengesahan kata laluan.');
+                return;
+            }
+            if (pw !== cfm) {
+                showForgotAlert('error', 'Kata laluan baharu dan pengesahan tidak sepadan.');
+                return;
+            }
+
+            const origHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<span class="modal-spinner"></span> Menyimpan...';
+            showForgotAlert('', '');
+
+            const fd = new FormData();
+            fd.append('action', 'reset_with_otp');
+            fd.append('reset_token', forgotOtpState.resetToken);
+            fd.append('password', pw);
+            fd.append('confirm_password', cfm);
+
+            try {
+                const res = await fetch('api/forgot_password.php', { method: 'POST', body: fd });
+                const data = await res.json();
+
+                if (data.status === 'success') {
+                    showForgotAlert('success', data.message);
+                    btn.innerHTML = '<i class="bi bi-check-circle-fill"></i> Berjaya Disimpan';
+                    setTimeout(() => {
+                        closeForgotModal();
+                        btn.disabled = false;
+                        btn.innerHTML = origHtml;
+                    }, 1800);
+                } else {
+                    showForgotAlert('error', data.message || 'Gagal menetapkan semula kata laluan.');
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                }
+            } catch (err) {
+                showForgotAlert('error', 'Ralat sambungan ke pelayan. Sila cuba lagi.');
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
             }
         }
     </script>
 
-    <!-- Modal Lupa Kata Laluan -->
+    <!-- Modal Lupa Kata Laluan (OTP E-mel) -->
     <div id="forgotPasswordModal" class="forgot-modal" style="display:none;">
         <div class="forgot-modal-backdrop" onclick="closeForgotModal()"></div>
         <div class="forgot-modal-dialog">
             <div class="forgot-modal-header">
                 <div style="display:flex; align-items:center; gap:12px;">
-                    <div style="width:40px; height:40px; border-radius:50%; background:#e6f4f2; color:#00897b; display:flex; align-items:center; justify-content:center; font-size:1.2rem;">
+                    <div style="width:40px; height:40px; border-radius:50%; background:#e6f4f2; color:#00897b; display:flex; align-items:center; justify-content:center; font-size:1.2rem; flex-shrink:0;">
                         <i class="bi bi-shield-lock-fill"></i>
                     </div>
                     <div>
-                        <h5 style="margin:0; font-size:1.15rem; font-weight:800; color:#0f172a;">Lupa Kata Laluan?</h5>
+                        <h5 id="forgotModalTitle" style="margin:0; font-size:1.1rem; font-weight:800; color:#0f172a;">Lupa Kata Laluan?</h5>
                         <p style="margin:0; font-size:0.75rem; color:#64748b; font-weight:600;">SMART BAZAR@MUAR</p>
                     </div>
                 </div>
@@ -1008,21 +1262,87 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
             <div class="forgot-modal-body">
                 <div id="modalForgotAlert" style="display:none;"></div>
-                <p style="font-size:0.85rem; color:#475569; margin:0 0 14px 0; line-height:1.5;">
-                    Masukkan ID Staf atau alamat e-mel akaun anda. Kami akan menghantar pautan tetapan semula ke peti masuk e-mel anda.
-                </p>
-                <div class="auth-form-group" style="margin-bottom:16px;">
-                    <label class="auth-label" for="modalForgotInput">ID Staf atau E-mel Staf</label>
-                    <div class="auth-input-wrap">
-                        <input type="text" id="modalForgotInput" class="auth-input" placeholder="cth: 10000 atau staf@mpm.gov.my" onkeydown="if(event.key==='Enter'){event.preventDefault();submitForgotPassword();}">
+
+                <!-- Langkah 1: Masukkan ID Staf / E-mel -->
+                <div id="forgotStep1">
+                    <p style="font-size:0.84rem; color:#475569; margin:0 0 14px 0; line-height:1.5;">
+                        Masukkan ID Staf atau alamat e-mel rasmi anda. Kod OTP 6 digit akan dihantar ke e-mel berdaftar anda untuk pengesahan.
+                    </p>
+                    <div class="auth-form-group" style="margin-bottom:16px;">
+                        <label class="auth-label" for="modalForgotInput">ID Staf atau E-mel Staf</label>
+                        <div class="auth-input-wrap">
+                            <input type="text" id="modalForgotInput" class="auth-input" placeholder="cth: 10000 atau staf@mpm.gov.my" onkeydown="if(event.key==='Enter'){event.preventDefault();submitForgotSendOtp(false);}">
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:10px;">
+                        <button type="button" onclick="closeForgotModal()" class="btn-step-prev">
+                            Batal
+                        </button>
+                        <button type="button" id="modalForgotSubmitBtn" onclick="submitForgotSendOtp(false)" class="btn-step-next" style="margin:0;">
+                            <i class="bi bi-envelope-fill"></i> Hantar Kod OTP
+                        </button>
                     </div>
                 </div>
-                <div style="display:flex; gap:10px;">
-                    <button type="button" onclick="closeForgotModal()" class="btn-step-prev">
-                        Batal
-                    </button>
-                    <button type="button" id="modalForgotSubmitBtn" onclick="submitForgotPassword()" class="btn-step-next" style="margin:0;">
-                        <i class="bi bi-send-fill"></i> Hantar Pautan
+
+                <!-- Langkah 2: Sahkan Kod OTP 6 Digit -->
+                <div id="forgotStep2" style="display:none;">
+                    <p style="font-size:0.84rem; color:#475569; margin:0 0 14px 0; line-height:1.55;">
+                        Kod OTP 6 digit telah dihantar ke <strong id="forgotOtpEmailLabel">emel berdaftar anda</strong>. Sila masukkan kod tersebut dalam tempoh <strong>5 minit</strong>.
+                    </p>
+                    <div class="auth-form-group" style="margin-bottom:14px;">
+                        <label class="auth-label" for="modalForgotOtpInput">Kod OTP (6 Digit)</label>
+                        <input type="text" id="modalForgotOtpInput" class="forgot-otp-input" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" oninput="this.value=this.value.replace(/[^0-9]/g,'').slice(0,6)" onkeydown="if(event.key==='Enter'){event.preventDefault();submitForgotVerifyOtp();}">
+                    </div>
+                    <div style="display:flex; gap:10px; margin-bottom:10px;">
+                        <button type="button" onclick="setForgotStep(1); showForgotAlert('','');" class="btn-step-prev">
+                            Kembali
+                        </button>
+                        <button type="button" id="modalForgotVerifyBtn" onclick="submitForgotVerifyOtp()" class="btn-step-next" style="margin:0;">
+                            <i class="bi bi-check-circle-fill"></i> Sahkan OTP
+                        </button>
+                    </div>
+                    <div style="text-align:center;">
+                        <button type="button" id="modalForgotResendBtn" onclick="submitForgotSendOtp(true)" style="background:none; border:none; color:#00897b; font-size:0.8rem; font-weight:700; cursor:pointer; padding:4px 8px;">
+                            <i class="bi bi-arrow-clockwise"></i> Hantar Semula Kod OTP
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Langkah 3: Tetapkan Kata Laluan Baharu -->
+                <div id="forgotStep3" style="display:none;">
+                    <div class="auth-form-group" style="margin-bottom:12px;">
+                        <label class="auth-label" for="modalForgotNewPw">Kata Laluan Baharu</label>
+                        <div class="auth-input-wrap">
+                            <input type="password" id="modalForgotNewPw" class="auth-input" placeholder="Min 8 aksara" autocomplete="new-password" oninput="updateForgotPwStrength()">
+                            <button type="button" class="toggle-pw" onclick="toggleModalPwVisibility('modalForgotNewPw', this)" aria-label="Tunjuk/Sembunyi Kata Laluan">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                        <div style="height:6px; border-radius:9999px; background:#e2e8f0; overflow:hidden; margin-top:8px; margin-bottom:4px;">
+                            <div id="forgotStrengthBar" style="height:100%; width:0%; transition:all 0.25s; border-radius:9999px;"></div>
+                        </div>
+                        <div id="forgotStrengthText" style="font-size:0.75rem; color:#64748b; font-weight:600;">
+                            Kekuatan Kata Laluan: <span style="color:#94a3b8;">Belum diisi</span>
+                        </div>
+                        <ul class="forgot-pw-reqs">
+                            <li id="fReqLen"><i class="bi bi-circle"></i> Sekurang-kurangnya 8 aksara</li>
+                            <li id="fReqCase"><i class="bi bi-circle"></i> Huruf besar &amp; huruf kecil</li>
+                            <li id="fReqNum"><i class="bi bi-circle"></i> Sekurang-kurangnya 1 nombor</li>
+                            <li id="fReqSym"><i class="bi bi-circle"></i> Sekurang-kurangnya 1 simbol khas (@, #, $, !)</li>
+                        </ul>
+                    </div>
+                    <div class="auth-form-group" style="margin-bottom:16px;">
+                        <label class="auth-label" for="modalForgotConfirmPw">Sahkan Kata Laluan Baharu</label>
+                        <div class="auth-input-wrap">
+                            <input type="password" id="modalForgotConfirmPw" class="auth-input" placeholder="Ulang kata laluan baharu" autocomplete="new-password" oninput="updateForgotPwStrength()" onkeydown="if(event.key==='Enter'){event.preventDefault();submitForgotResetPassword();}">
+                            <button type="button" class="toggle-pw" onclick="toggleModalPwVisibility('modalForgotConfirmPw', this)" aria-label="Tunjuk/Sembunyi Kata Laluan">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                        <div id="forgotMatchFeedback" style="font-size:0.75rem; margin-top:4px; min-height:16px;"></div>
+                    </div>
+                    <button type="button" id="modalForgotSavePwBtn" onclick="submitForgotResetPassword()" class="btn-step-next" style="width:100%; margin:0;">
+                        <i class="bi bi-check-circle-fill"></i> Simpan Kata Laluan Baharu
                     </button>
                 </div>
             </div>

@@ -812,10 +812,14 @@ unset($_SESSION['profil_error']);
         z-index: 9999;
 
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         justify-content: center;
 
         padding: 20px;
+        box-sizing: border-box;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
 
         background: rgba(20, 45, 39, .48);
         backdrop-filter: blur(4px);
@@ -824,6 +828,13 @@ unset($_SESSION['profil_error']);
     .otp-modal {
         width: 100%;
         max-width: 430px;
+        max-height: calc(100vh - 40px);
+        max-height: calc(100dvh - 40px);
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+        margin: auto;
+        box-sizing: border-box;
 
         background: #ffffff;
 
@@ -1431,11 +1442,14 @@ unset($_SESSION['profil_error']);
         z-index: 99999 !important;
 
         display: flex !important;
-        align-items: center !important;
+        align-items: flex-start !important;
         justify-content: center !important;
 
         padding: 20px !important;
         box-sizing: border-box !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        overscroll-behavior: contain !important;
 
         background: rgba(20, 45, 39, 0.55) !important;
         backdrop-filter: blur(4px);
@@ -1448,7 +1462,10 @@ unset($_SESSION['profil_error']);
         width: 100% !important;
         max-width: 460px !important;
         max-height: calc(100vh - 40px) !important;
+        max-height: calc(100dvh - 40px) !important;
         overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        overscroll-behavior: contain !important;
 
         margin: auto !important;
         padding: 30px !important;
@@ -1649,16 +1666,109 @@ unset($_SESSION['profil_error']);
         border-color: #176b4e !important;
     }
 
+    /* TABLET & SHORT VIEWPORT */
+
+    @media (max-width: 1024px), (max-height: 760px) {
+        .otp-modal-overlay,
+        #newPasswordModal {
+            padding: 16px !important;
+        }
+
+        .otp-modal,
+        #newPasswordModal .password-modal {
+            max-height: calc(100vh - 32px) !important;
+            max-height: calc(100dvh - 32px) !important;
+            padding: 24px 22px !important;
+        }
+
+        #newPasswordModal .password-modal-header {
+            margin-bottom: 18px !important;
+        }
+
+        #newPasswordModal .password-modal-icon {
+            width: 50px !important;
+            height: 50px !important;
+            margin-bottom: 12px !important;
+            font-size: 22px !important;
+        }
+
+        #newPasswordModal .password-field {
+            margin-bottom: 14px !important;
+        }
+
+        #newPasswordModal .password-hint {
+            margin: 2px 0 14px !important;
+        }
+    }
+
     /* MOBILE */
 
-    @media (max-width: 480px) {
+    @media (max-width: 576px) {
+        .otp-modal-overlay,
+        #newPasswordModal {
+            padding: 12px !important;
+        }
+
+        .otp-modal,
         #newPasswordModal .password-modal {
-            padding: 24px 20px !important;
-            border-radius: 15px !important;
+            max-height: calc(100vh - 24px) !important;
+            max-height: calc(100dvh - 24px) !important;
+            padding: 20px 16px !important;
+            border-radius: 16px !important;
+        }
+
+        #newPasswordModal .password-modal-icon {
+            width: 46px !important;
+            height: 46px !important;
+            margin-bottom: 10px !important;
+            border-radius: 13px !important;
+            font-size: 20px !important;
+        }
+
+        #newPasswordModal .password-modal-header {
+            margin-bottom: 16px !important;
         }
 
         #newPasswordModal .password-modal-header h3 {
-            font-size: 19px !important;
+            font-size: 18px !important;
+            margin-bottom: 6px !important;
+        }
+
+        #newPasswordModal .password-modal-header p {
+            font-size: 12px !important;
+            line-height: 1.5 !important;
+        }
+
+        #newPasswordModal .password-field {
+            margin-bottom: 13px !important;
+        }
+
+        #newPasswordModal .password-field label {
+            font-size: 12.5px !important;
+            margin-bottom: 6px !important;
+        }
+
+        #newPasswordModal .password-input-wrapper {
+            min-height: 44px !important;
+            padding: 0 11px !important;
+        }
+
+        #newPasswordModal .password-input-wrapper input {
+            height: 42px !important;
+            font-size: 14px !important;
+        }
+
+        #newPasswordModal .password-submit-btn {
+            min-height: 44px !important;
+            padding: 10px 14px !important;
+        }
+
+        #newPasswordModal .pw-requirements-popover {
+            width: 100% !important;
+            max-width: 100% !important;
+            left: 0 !important;
+            right: 0 !important;
+            box-sizing: border-box !important;
         }
     }
 </style>
