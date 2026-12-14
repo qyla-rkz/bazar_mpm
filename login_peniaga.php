@@ -1111,32 +1111,88 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
                 height: auto;
             }
             .login-split-container {
+                flex-direction: column;
                 height: auto;
                 min-height: 100vh;
                 overflow: visible;
             }
             .login-visual-side {
-                display: none;
+                display: flex;
+                flex: 0 0 auto;
+                width: 100%;
+                min-height: auto;
+                height: auto;
+                padding: 1.75rem 1.5rem 1.5rem 1.5rem;
+                gap: 1.15rem;
+            }
+            .visual-overlay-content {
+                max-width: 100%;
             }
             .login-form-side {
-                flex: 1 1 100%;
+                flex: 1 1 auto;
                 width: 100%;
                 min-width: 100%;
                 max-width: 100%;
                 height: auto;
-                min-height: 100vh;
+                min-height: auto;
                 overflow-y: visible;
-                padding: 1.75rem 1.5rem;
+                box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.08);
+                padding: 1.75rem 1.5rem 2.25rem 1.5rem;
             }
             .login-box {
                 max-width: 540px;
-                margin: auto;
+                margin: 0 auto;
             }
         }
 
         @media (max-width: 576px) {
+            .login-visual-side {
+                padding: 1.35rem 1rem 1.25rem 1rem;
+                gap: 1rem;
+            }
+            .visual-top-brand {
+                gap: 10px;
+            }
+            .visual-top-brand img {
+                height: 40px;
+            }
+            .visual-brand-text h3 {
+                font-size: 1.05rem;
+            }
+            .visual-brand-text p {
+                font-size: 0.72rem;
+            }
+            .visual-badge {
+                font-size: 0.75rem;
+                padding: 5px 12px;
+                margin-bottom: 0.75rem;
+            }
+            .visual-title {
+                font-size: 1.7rem;
+                margin-bottom: 0.65rem;
+            }
+            .visual-subtitle {
+                font-size: 0.88rem;
+                margin-bottom: 0.9rem;
+            }
+            .visual-features-list {
+                grid-template-columns: 1fr;
+                gap: 8px;
+                margin-bottom: 0.5rem;
+            }
+            .visual-feature-item {
+                padding: 8px 12px;
+                font-size: 0.82rem;
+            }
+            .visual-glass-box {
+                padding: 12px 14px;
+            }
+            .visual-footer-info {
+                font-size: 0.75rem;
+                padding-top: 0.75rem;
+            }
             .login-form-side {
-                padding: 1.25rem 1rem 1.75rem 1rem;
+                padding: 1.35rem 1rem 1.85rem 1rem;
             }
             .guide-steps-grid {
                 grid-template-columns: 1fr;

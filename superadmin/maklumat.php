@@ -15,11 +15,11 @@ requireStaffRole(['Super Admin']);
 
 $uploadDir = dirname(__DIR__) . '/uploads/maklumat/';
 if (!is_dir($uploadDir)) {
-    mkdir($uploadDir, 0755, true);
+    @mkdir($uploadDir, 0755, true);
 }
 $localUploadDir = __DIR__ . '/uploads/maklumat/';
 if (!is_dir($localUploadDir)) {
-    mkdir($localUploadDir, 0755, true);
+    @mkdir($localUploadDir, 0755, true);
 }
 
 
@@ -565,7 +565,8 @@ if (
             $masa_mula,
             $tarikh_tutup,
             $masa_tutup,
-            $keterangan
+            $keterangan,
+            $status
         );
 
 
