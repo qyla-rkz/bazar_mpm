@@ -209,27 +209,29 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
 
         body.login-body {
             min-height: 100vh;
-            height: 100vh;
+            height: auto;
             margin: 0;
             padding: 0;
             font-family: 'Outfit', sans-serif;
             background: #ffffff !important;
-            overflow: hidden;
+            overflow-x: hidden;
+            overflow-y: auto;
         }
 
         .login-split-container {
             display: flex;
+            align-items: stretch;
             min-height: 100vh;
-            height: 100vh;
+            height: auto;
             width: 100%;
-            overflow: hidden;
+            overflow-x: hidden;
         }
 
         /* BAHAGIAN KIRI (VISUAL GAMBAR & BRANDING) */
         .login-visual-side {
             flex: 1 1 auto;
             min-width: 0;
-            height: 100vh;
+            min-height: 100vh;
             position: relative;
             background: url('assets/images/login.jpg') no-repeat center center / cover;
             display: flex;
@@ -238,7 +240,7 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
             gap: 1.25rem;
             padding: 2.25rem 2.75rem 1.75rem 2.75rem;
             box-sizing: border-box;
-            overflow: hidden;
+            overflow-x: hidden;
         }
 
         .login-visual-side::after {
@@ -472,27 +474,21 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
 
         /* BAHAGIAN KANAN (SPLIT ONBOARDING & LOGIN FORM) */
         .login-form-side {
-            flex: 0 0 540px;
-            width: 540px;
-            min-width: 540px;
+            flex: 0 0 clamp(420px, 42vw, 540px);
+            width: clamp(420px, 42vw, 540px);
+            min-width: 0;
             max-width: 540px;
-            height: 100vh;
-            max-height: 100vh;
+            min-height: 100vh;
+            height: auto;
             background: #ffffff;
             display: flex;
             flex-direction: column;
-            padding: 1.1rem 2.2rem;
+            padding: 1.25rem 2rem;
             box-sizing: border-box;
             position: relative;
             z-index: 10;
             box-shadow: -10px 0 35px rgba(0, 0, 0, 0.05);
-            overflow-y: auto;
-            scrollbar-width: none;
-            -ms-overflow-style: none;
-        }
-
-        .login-form-side::-webkit-scrollbar {
-            display: none;
+            overflow-y: visible;
         }
 
         .login-box {
@@ -651,7 +647,7 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
             flex-direction: column;
             flex: 0 0 auto;
             min-height: 0;
-            overflow: hidden;
+            overflow: visible;
         }
 
         @keyframes fadeInSlide {
@@ -1089,9 +1085,29 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
             text-decoration: underline;
         }
 
+        @media (max-width: 1200px) {
+            .login-visual-side {
+                padding: 1.75rem 1.75rem 1.5rem 1.75rem;
+            }
+            .visual-title {
+                font-size: 2rem;
+            }
+            .visual-info-panel {
+                grid-template-columns: 1fr;
+            }
+            .visual-footer-info {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 6px;
+            }
+            .login-form-side {
+                padding: 1.25rem 1.5rem;
+            }
+        }
+
         @media (max-width: 992px) {
             body.login-body {
-                overflow: auto;
+                overflow-y: auto;
                 height: auto;
             }
             .login-split-container {
@@ -1110,7 +1126,27 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
                 height: auto;
                 min-height: 100vh;
                 overflow-y: visible;
-                padding: 2rem 1.5rem;
+                padding: 1.75rem 1.5rem;
+            }
+            .login-box {
+                max-width: 540px;
+                margin: auto;
+            }
+        }
+
+        @media (max-width: 576px) {
+            .login-form-side {
+                padding: 1.25rem 1rem 1.75rem 1rem;
+            }
+            .guide-steps-grid {
+                grid-template-columns: 1fr;
+            }
+            .onboarding-stepper::before {
+                left: 1.75rem;
+                right: 1.75rem;
+            }
+            .step-actions {
+                flex-wrap: wrap;
             }
         }
     </style>

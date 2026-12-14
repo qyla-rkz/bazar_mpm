@@ -296,10 +296,112 @@ body::-webkit-scrollbar {
     }
 }
 
-@media (max-width: 1024px) {
+.navbar-right-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.mobile-nav-toggle {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #0f172a;
+    font-size: 1.35rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    padding: 0;
+    flex-shrink: 0;
+}
+
+.mobile-nav-toggle:hover,
+.mobile-nav-toggle.active {
+    background: #e6f4f2;
+    border-color: #99f6e4;
+    color: #00897b;
+}
+
+@media (max-width: 1100px) {
+    .staff-navbar {
+        padding: 0.5rem 0.9rem;
+        flex-wrap: nowrap;
+    }
+    .mobile-nav-toggle {
+        display: inline-flex;
+    }
+    .dashboard-nav-links {
+        display: none;
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        background: #ffffff;
+        border-bottom: 1px solid #e2e8f0;
+        box-shadow: 0 14px 28px rgba(15, 23, 42, 0.12);
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+        padding: 0.75rem 1rem 1rem 1rem;
+        z-index: 999;
+        max-height: calc(100vh - 64px);
+        overflow-y: auto;
+    }
+    .dashboard-nav-links.mobile-open {
+        display: flex;
+        animation: fadeInMenu 0.16s ease-out;
+    }
+    .dashboard-nav-links li {
+        width: 100%;
+    }
     .dash-nav-link {
-        padding: 4px 5px;
-        font-size: 0.73rem;
+        width: 100%;
+        padding: 10px 14px;
+        font-size: 0.92rem;
+        gap: 10px;
+        border-radius: 10px;
+        justify-content: flex-start;
+        box-sizing: border-box;
+    }
+}
+
+@media (max-width: 640px) {
+    .staff-navbar {
+        padding: 0.45rem 0.7rem;
+        gap: 6px;
+    }
+    .staff-brand {
+        gap: 6px;
+        min-width: 0;
+    }
+    .staff-brand-logos {
+        gap: 4px !important;
+    }
+    .staff-brand-logos img {
+        height: 23px !important;
+    }
+    .staff-brand-logos img.logo-mpm {
+        height: 26px !important;
+    }
+    .staff-brand-text h2 {
+        font-size: 0.84rem !important;
+    }
+    .user-chip-btn {
+        padding: 3px;
+        gap: 0;
+    }
+    .user-chip-details,
+    .user-chip-btn .bi-chevron-down {
+        display: none !important;
+    }
+    .peniaga-dropdown-menu {
+        width: min(260px, calc(100vw - 1.4rem));
+        right: 0;
     }
 }
 
@@ -430,7 +532,7 @@ body::-webkit-scrollbar {
     </a>
 
     <!-- Menu Navigasi Lengkap -->
-    <ul class="dashboard-nav-links">
+    <ul class="dashboard-nav-links" id="dashboardNavLinks">
         <li>
             <a href="dashboard.php#ringkasan" class="dash-nav-link <?= ($currentPage === 'dashboard.php') ? 'active' : '' ?>">
                 <i class="bi bi-grid-fill"></i> Ringkasan
@@ -468,7 +570,8 @@ body::-webkit-scrollbar {
         </li>
     </ul>
 
-    <!-- Profile Chip with Box Dropdown -->
+    <!-- Profile Chip with Box Dropdown + Mobile Menu Toggle -->
+    <div class="navbar-right-controls">
     <div class="user-dropdown-wrapper">
         <button class="user-chip-btn" id="userMenuBtn" type="button" onclick="togglePeniagaDropdown(event)">
             <?php if (!empty($userPic)): ?>
@@ -506,11 +609,40 @@ body::-webkit-scrollbar {
             </a>
         </div>
     </div>
+    <button class="mobile-nav-toggle" id="mobileNavToggle" type="button" aria-label="Buka menu navigasi" aria-expanded="false" onclick="toggleMobileNav(event)">
+        <i class="bi bi-list"></i>
+    </button>
+    </div>
 </header>
 
 <script>
+function closeMobileNav() {
+    const nav = document.getElementById('dashboardNavLinks');
+    const toggleBtn = document.getElementById('mobileNavToggle');
+    if (nav) nav.classList.remove('mobile-open');
+    if (toggleBtn) {
+        toggleBtn.classList.remove('active');
+        toggleBtn.setAttribute('aria-expanded', 'false');
+        const icon = toggleBtn.querySelector('i');
+        if (icon) icon.className = 'bi bi-list';
+    }
+}
+function toggleMobileNav(event) {
+    if (event) event.stopPropagation();
+    const profileMenu = document.getElementById('peniagaDropdownMenu');
+    if (profileMenu) profileMenu.classList.remove('show');
+    const nav = document.getElementById('dashboardNavLinks');
+    const toggleBtn = document.getElementById('mobileNavToggle');
+    if (!nav || !toggleBtn) return;
+    const isOpen = nav.classList.toggle('mobile-open');
+    toggleBtn.classList.toggle('active', isOpen);
+    toggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    const icon = toggleBtn.querySelector('i');
+    if (icon) icon.className = isOpen ? 'bi bi-x-lg' : 'bi bi-list';
+}
 function togglePeniagaDropdown(event) {
     if (event) event.stopPropagation();
+    closeMobileNav();
     const menu = document.getElementById('peniagaDropdownMenu');
     if (menu) {
         menu.classList.toggle('show');
@@ -522,6 +654,13 @@ document.addEventListener('click', function(e) {
     if (menu && menu.classList.contains('show')) {
         if (!menu.contains(e.target) && (!btn || !btn.contains(e.target))) {
             menu.classList.remove('show');
+        }
+    }
+    const nav = document.getElementById('dashboardNavLinks');
+    const toggleBtn = document.getElementById('mobileNavToggle');
+    if (nav && nav.classList.contains('mobile-open')) {
+        if (!nav.contains(e.target) && (!toggleBtn || !toggleBtn.contains(e.target))) {
+            closeMobileNav();
         }
     }
 });
