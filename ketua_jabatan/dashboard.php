@@ -353,9 +353,104 @@ $chartTolak = array_values(array_column($yearlyStats, 'tolak'));
 
 
         .user-top {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .user-top-btn {
             display: flex;
             align-items: center;
             gap: 12px;
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 999px;
+            padding: 4px 6px 4px 12px;
+            cursor: pointer;
+            transition: background 0.2s ease, border-color 0.2s ease;
+        }
+
+        .user-top-btn:hover {
+            background: #F4F7F7;
+            border-color: #DCE6E4;
+        }
+
+        .user-top-dropdown {
+            position: absolute;
+            top: calc(100% + 10px);
+            right: 0;
+            width: 245px;
+            background: #FFFFFF;
+            border: 1px solid #DCE6E4;
+            border-radius: 14px;
+            box-shadow: 0 12px 28px rgba(38, 59, 58, 0.14);
+            padding: 8px 0;
+            display: none;
+            z-index: 1100;
+        }
+
+        .user-top-dropdown.show {
+            display: block;
+        }
+
+        .user-top-dropdown-header {
+            padding: 10px 16px;
+            border-bottom: 1px solid #EEF2F1;
+            margin-bottom: 4px;
+        }
+
+        .user-top-dropdown-header strong {
+            display: block;
+            font-size: 14px;
+            color: #263B3A;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .user-top-dropdown-header span {
+            display: block;
+            font-size: 11.5px;
+            color: #71807E;
+            margin-top: 2px;
+        }
+
+        .user-top-dropdown-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 16px;
+            font-size: 13.5px;
+            font-weight: 500;
+            color: #334155;
+            text-decoration: none;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+
+        .user-top-dropdown-item:hover {
+            background: #F4F7F7;
+            color: #2F8178;
+        }
+
+        .user-top-dropdown-item i {
+            font-size: 16px;
+            width: 20px;
+            text-align: center;
+        }
+
+        .user-top-dropdown-divider {
+            height: 1px;
+            background: #EEF2F1;
+            margin: 5px 0;
+        }
+
+        .user-top-dropdown-item.item-logout {
+            color: #dc2626;
+        }
+
+        .user-top-dropdown-item.item-logout:hover {
+            background: #fef2f2;
+            color: #b91c1c;
         }
 
         .user-info {
@@ -402,14 +497,18 @@ $chartTolak = array_values(array_column($yearlyStats, 'tolak'));
             background: #E8F0EF;
             border: none;
             border-right: 1px solid #DCE6E4;
-            padding: 25px 16px;
+            padding: 25px 16px 36px;
             flex-shrink: 0;
             margin: 0;
             border-radius: 0;
             position: sticky;
             top: 100px;
             height: calc(100vh - 100px);
+            height: calc(100dvh - 100px);
+            max-height: calc(100dvh - 100px);
             overflow-y: auto;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
             z-index: 100;
         }
 
@@ -1013,6 +1112,11 @@ $chartTolak = array_values(array_column($yearlyStats, 'tolak'));
                 display: none;
             }
 
+            .user-top-btn {
+                padding: 3px;
+                gap: 0;
+            }
+
 
             /* Mobile button */
 
@@ -1050,18 +1154,24 @@ $chartTolak = array_values(array_column($yearlyStats, 'tolak'));
                 position: fixed;
 
                 top: 85px;
+                bottom: 0;
                 left: -260px;
 
                 width: 245px;
-                height: calc(100vh - 85px);
+                height: auto;
+                max-height: calc(100dvh - 85px);
 
                 z-index: 999;
 
                 transition: left 0.25s ease;
 
                 overflow-y: auto;
+                overscroll-behavior: contain;
+                -webkit-overflow-scrolling: touch;
+                touch-action: pan-y;
 
                 margin: 0;
+                padding: 20px 14px 48px;
 
                 border-radius: 0 16px 16px 0;
 
@@ -1197,32 +1307,70 @@ $chartTolak = array_values(array_column($yearlyStats, 'tolak'));
 
 
         <!-- User -->
-
+        <?php
+        $kjTopManualPdf = '';
+        if (file_exists(__DIR__ . '/../assets/docs/manual_ketua_jabatan.pdf')) {
+            $kjTopManualPdf = '../assets/docs/manual_ketua_jabatan.pdf';
+        } elseif (file_exists(__DIR__ . '/../assets/docs/manual_pengguna.pdf')) {
+            $kjTopManualPdf = '../assets/docs/manual_pengguna.pdf';
+        }
+        ?>
         <div class="user-top">
 
-            <div class="user-info">
+            <button type="button" class="user-top-btn" id="userDropdownBtn" onclick="toggleTopUserDropdown(event)" aria-label="Menu Profil" aria-expanded="false">
 
-                <strong>
-                    <?php echo htmlspecialchars($nama); ?>
-                </strong>
+                <div class="user-info">
 
-                <span>
-                    ID Staf:
-                    <?php echo htmlspecialchars($id_staf); ?>
-                </span>
+                    <strong>
+                        <?php echo htmlspecialchars($nama); ?>
+                    </strong>
 
-            </div>
+                    <span>
+                        ID Staf:
+                        <?php echo htmlspecialchars($id_staf); ?>
+                    </span>
+
+                </div>
 
 
-            <div class="user-avatar" style="overflow: hidden; display: flex; align-items: center; justify-content: center;">
-                <?php
-                $userGambar = $_SESSION['user_gambar'] ?? '';
-                if (!empty($userGambar) && file_exists(__DIR__ . '/../' . ltrim($userGambar, '/'))):
-                ?>
-                    <img src="../<?= htmlspecialchars(ltrim($userGambar, '/')) ?>" alt="Avatar" style="width: 100%; height: 100%; object-fit: cover;">
+                <div class="user-avatar" style="overflow: hidden; display: flex; align-items: center; justify-content: center;">
+                    <?php
+                    $userGambar = $_SESSION['user_gambar'] ?? '';
+                    if (!empty($userGambar) && file_exists(__DIR__ . '/../' . ltrim($userGambar, '/'))):
+                    ?>
+                        <img src="../<?= htmlspecialchars(ltrim($userGambar, '/')) ?>" alt="Avatar" style="width: 100%; height: 100%; object-fit: cover;">
+                    <?php else: ?>
+                        <?= htmlspecialchars(strtoupper(substr($nama, 0, 1))) ?>
+                    <?php endif; ?>
+                </div>
+
+            </button>
+
+            <div class="user-top-dropdown" id="userTopDropdown">
+                <div class="user-top-dropdown-header">
+                    <strong><?= htmlspecialchars($nama) ?></strong>
+                    <span>ID Staf: <?= htmlspecialchars($id_staf) ?></span>
+                </div>
+                <a href="dashboard.php?page=profil" class="user-top-dropdown-item">
+                    <i class="bi bi-person-circle" style="color: #0d6efd;"></i>
+                    <span>Profil</span>
+                </a>
+                <?php if ($kjTopManualPdf !== ''): ?>
+                    <a href="<?= htmlspecialchars($kjTopManualPdf, ENT_QUOTES, 'UTF-8') ?>" target="_blank" class="user-top-dropdown-item">
+                        <i class="bi bi-file-earmark-pdf-fill" style="color: #dc2626;"></i>
+                        <span>Manual Pengguna (PDF)</span>
+                    </a>
                 <?php else: ?>
-                    <?= htmlspecialchars(strtoupper(substr($nama, 0, 1))) ?>
+                    <a href="javascript:void(0)" class="user-top-dropdown-item" onclick="alert('Fail Manual Pengguna Ketua Jabatan (PDF) akan dimuat naik tidak lama lagi.');">
+                        <i class="bi bi-file-earmark-pdf-fill" style="color: #dc2626;"></i>
+                        <span>Manual Pengguna (PDF)</span>
+                    </a>
                 <?php endif; ?>
+                <div class="user-top-dropdown-divider"></div>
+                <a href="logout.php" class="user-top-dropdown-item item-logout" onclick="return confirm('Adakah anda pasti ingin log keluar daripada sistem?');">
+                    <i class="bi bi-box-arrow-right"></i>
+                    <span>Log Keluar</span>
+                </a>
             </div>
 
         </div>
@@ -1816,15 +1964,43 @@ $chartTolak = array_values(array_column($yearlyStats, 'tolak'));
         const sidebar =
             document.getElementById('sidebar');
 
+        if (mobileMenuBtn && sidebar) {
+            mobileMenuBtn.addEventListener(
+                'click',
+                function(e) {
+                    e.stopPropagation();
+                    const dd = document.getElementById('userTopDropdown');
+                    if (dd) dd.classList.remove('show');
+                    sidebar.classList.toggle('show');
+                }
+            );
+        }
 
-        mobileMenuBtn.addEventListener(
-            'click',
-            function() {
+        function toggleTopUserDropdown(event) {
+            if (event) event.stopPropagation();
+            if (sidebar) sidebar.classList.remove('show');
+            const dd = document.getElementById('userTopDropdown');
+            const btn = document.getElementById('userDropdownBtn');
+            if (!dd) return;
+            const isOpen = dd.classList.toggle('show');
+            if (btn) btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        }
 
-                sidebar.classList.toggle('show');
-
+        document.addEventListener('click', function(e) {
+            const dd = document.getElementById('userTopDropdown');
+            const btn = document.getElementById('userDropdownBtn');
+            if (dd && dd.classList.contains('show')) {
+                if (!dd.contains(e.target) && (!btn || !btn.contains(e.target))) {
+                    dd.classList.remove('show');
+                    if (btn) btn.setAttribute('aria-expanded', 'false');
+                }
             }
-        );
+            if (sidebar && sidebar.classList.contains('show')) {
+                if (!sidebar.contains(e.target) && (!mobileMenuBtn || !mobileMenuBtn.contains(e.target))) {
+                    sidebar.classList.remove('show');
+                }
+            }
+        });
 
         // =====================================================
         // INISIALISASI GRAF PERMOHONAN MENGIKUT TAHUN

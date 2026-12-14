@@ -161,35 +161,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         body.login-body {
             min-height: 100vh;
-            height: 100vh;
+            height: auto;
             margin: 0;
             padding: 0;
             font-family: 'Outfit', sans-serif;
             background: #ffffff !important;
-            overflow: hidden;
+            overflow-x: hidden;
+            overflow-y: auto;
         }
 
         .login-split-container {
             display: flex;
+            align-items: stretch;
             min-height: 100vh;
-            height: 100vh;
+            height: auto;
             width: 100%;
-            overflow: hidden;
+            overflow-x: hidden;
         }
 
         /* BAHAGIAN KIRI (VISUAL GAMBAR & BRANDING) */
         .login-visual-side {
             flex: 1 1 auto;
             min-width: 0;
-            height: 100vh;
+            min-height: 100vh;
             position: relative;
             background: url('assets/images/login.jpg') no-repeat center center / cover;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            padding: 3rem;
+            gap: 1.25rem;
+            padding: 2.5rem 2.75rem 1.85rem 2.75rem;
             box-sizing: border-box;
-            overflow: hidden;
+            overflow-x: hidden;
         }
 
         .login-visual-side::after {
@@ -349,24 +352,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             justify-content: space-between;
         }
 
-        /* BAHAGIAN KANAN (SPLIT SIZE SAMA DENGAN PENIAGA: 540px) */
+        /* BAHAGIAN KANAN (SPLIT SIZE RESPONSIF SAMA DENGAN PENIAGA) */
         .login-form-side {
-            flex: 0 0 540px;
-            width: 540px;
-            min-width: 540px;
+            flex: 0 0 clamp(420px, 42vw, 540px);
+            width: clamp(420px, 42vw, 540px);
+            min-width: 0;
             max-width: 540px;
-            height: 100vh;
-            max-height: 100vh;
+            min-height: 100vh;
+            height: auto;
             background: #ffffff;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
-            padding: 2.2rem 2.6rem;
+            padding: 2rem 2.2rem;
             box-sizing: border-box;
             position: relative;
             z-index: 10;
             box-shadow: -10px 0 35px rgba(0, 0, 0, 0.05);
-            overflow-y: auto;
+            overflow-y: visible;
         }
 
         .login-form-side::-webkit-scrollbar {
@@ -653,28 +656,114 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             to { transform: rotate(360deg); }
         }
 
+        @media (max-width: 1200px) {
+            .login-visual-side {
+                padding: 1.75rem 1.75rem 1.5rem 1.75rem;
+            }
+            .visual-title {
+                font-size: 2rem;
+            }
+            .visual-footer-info {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 6px;
+            }
+            .login-form-side {
+                padding: 1.5rem 1.6rem;
+            }
+        }
+
         @media (max-width: 992px) {
             body.login-body {
-                overflow: auto;
+                overflow-y: auto;
                 height: auto;
             }
             .login-split-container {
+                flex-direction: column;
                 height: auto;
                 min-height: 100vh;
                 overflow: visible;
             }
             .login-visual-side {
-                display: none;
+                display: flex;
+                flex: 0 0 auto;
+                width: 100%;
+                min-height: auto;
+                height: auto;
+                padding: 1.75rem 1.5rem 1.5rem 1.5rem;
+                gap: 1.15rem;
+            }
+            .visual-overlay-content {
+                max-width: 100%;
+            }
+            .visual-manual-wrap {
+                justify-content: flex-start;
             }
             .login-form-side {
-                flex: 1 1 100%;
+                flex: 1 1 auto;
                 width: 100%;
                 min-width: 100%;
                 max-width: 100%;
                 height: auto;
-                min-height: 100vh;
+                min-height: auto;
                 overflow-y: visible;
-                padding: 2.2rem 1.5rem;
+                box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.08);
+                padding: 1.75rem 1.5rem 2.25rem 1.5rem;
+            }
+            .login-box {
+                max-width: 540px;
+                margin: 0 auto;
+            }
+        }
+
+        @media (max-width: 576px) {
+            .login-visual-side {
+                padding: 1.35rem 1rem 1.25rem 1rem;
+                gap: 1rem;
+            }
+            .visual-top-brand {
+                gap: 10px;
+            }
+            .visual-top-brand img {
+                height: 40px;
+            }
+            .visual-brand-text h3 {
+                font-size: 1.05rem;
+            }
+            .visual-brand-text p {
+                font-size: 0.72rem;
+            }
+            .visual-badge {
+                font-size: 0.75rem;
+                padding: 5px 12px;
+                margin-bottom: 0.75rem;
+            }
+            .visual-title {
+                font-size: 1.7rem;
+                margin-bottom: 0.65rem;
+            }
+            .visual-subtitle {
+                font-size: 0.88rem;
+                margin-bottom: 0.9rem;
+            }
+            .visual-features-list {
+                grid-template-columns: 1fr;
+                gap: 8px;
+                margin-bottom: 0.5rem;
+            }
+            .visual-feature-item {
+                padding: 8px 12px;
+                font-size: 0.82rem;
+            }
+            .btn-user-manual {
+                width: 100%;
+            }
+            .visual-footer-info {
+                font-size: 0.75rem;
+                padding-top: 0.75rem;
+            }
+            .login-form-side {
+                padding: 1.35rem 1rem 1.85rem 1rem;
             }
         }
     </style>
