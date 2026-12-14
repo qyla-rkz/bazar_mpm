@@ -1401,10 +1401,7 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
                             <?php foreach ($pengumumanList as $peng): ?>
                                 <div class="announcement-box">
                                     <h5><?= htmlspecialchars($peng['tajuk']) ?></h5>
-                                    <p><?= htmlspecialchars(mb_strimwidth($peng['keterangan'] ?? 'Tiada butiran tambahan.', 0, 110, '...')) ?></p>
-                                    <small style="color: #00897b; font-weight: 600; font-size: 0.72rem; margin-top: 4px; display: inline-block;">
-                                        <i class="bi bi-calendar-event me-1"></i> Tarikh: <?= date('d M Y', strtotime($peng['tarikh_dicipta'])) ?>
-                                    </small>
+                                    <p><?= nl2br(htmlspecialchars(trim($peng['keterangan'] ?? '') !== '' ? $peng['keterangan'] : 'Tiada butiran tambahan.')) ?></p>
                                 </div>
                             <?php endforeach; ?>
                         <?php else: ?>
