@@ -451,22 +451,60 @@ if (!function_exists('initTabSessionToken')) {
 
 if (!function_exists('renderTabSessionGuard')) {
     /**
-     * Auto-logout selepas tempoh tanpa aktiviti (default: 300 saat / 5 minit).
-     * Pengguna yang aktif tidak akan terkeluar secara tiba-tiba kerana sesi diping setiap 30 saat.
+     * Auto-logout jika halaman sistem dibuka di tab baharu / tab diduplikasi,
+     * serta auto-logout selepas tempoh tanpa aktiviti (default: 300 saat / 5 minit).
      */
     function renderTabSessionGuard(string $logoutUrl = 'logout.php', int $idleTimeoutSeconds = 300) {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            if (empty($_SESSION['tab_token'])) {
+                $_SESSION['tab_token'] = bin2hex(random_bytes(16));
+                $_SESSION['tab_token_init'] = true;
+            }
+            $tabToken = (string)$_SESSION['tab_token'];
+            $isFirstLoad = !empty($_SESSION['tab_token_init']);
+            if ($isFirstLoad) {
+                $_SESSION['tab_token_init'] = false;
+            }
+        } else {
+            $tabToken = '';
+            $isFirstLoad = false;
+        }
+
         $timeoutUrl = $logoutUrl . (strpos($logoutUrl, '?') === false ? '?timeout=1' : '&timeout=1');
         $jsTimeoutLogout = json_encode($timeoutUrl);
+        $jsTabToken = json_encode($tabToken);
+        $jsIsFirstLoad = $isFirstLoad ? 'true' : 'false';
         $idleMs = max(30, $idleTimeoutSeconds) * 1000;
 
         echo "<script>(function(){"
+            . "var TAB_KEY='smartbazar_tab_token';"
+            . "var SERVER_TOKEN={$jsTabToken};"
+            . "var IS_FIRST_LOAD={$jsIsFirstLoad};"
             . "var IDLE_MS={$idleMs};"
             . "var PING_MS=30000;"
             . "var LOGOUT_URL={$jsTimeoutLogout};"
+            . "var loggedOut=false;"
+            . "function triggerLogout(){if(loggedOut)return;loggedOut=true;try{sessionStorage.removeItem(TAB_KEY);}catch(e){}window.location.replace(LOGOUT_URL);}"
+            . "if(SERVER_TOKEN){"
+            . "try{"
+            . "if(IS_FIRST_LOAD){sessionStorage.setItem(TAB_KEY,SERVER_TOKEN);}"
+            . "else{var stored=sessionStorage.getItem(TAB_KEY);if(stored!==SERVER_TOKEN){triggerLogout();return;}}"
+            . "}catch(e){}"
+            . "if(typeof BroadcastChannel!=='undefined'){"
+            . "try{"
+            . "var tabId=Math.random().toString(36).slice(2)+Date.now();"
+            . "var bc=new BroadcastChannel('smartbazar_tab_guard_'+SERVER_TOKEN);"
+            . "bc.onmessage=function(ev){"
+            . "if(!ev||!ev.data||ev.data.id===tabId)return;"
+            . "if(ev.data.type==='NEW_TAB_CHECK'){bc.postMessage({type:'TAB_ACTIVE',id:tabId});}"
+            . "else if(ev.data.type==='TAB_ACTIVE'){triggerLogout();}"
+            . "};"
+            . "bc.postMessage({type:'NEW_TAB_CHECK',id:tabId});"
+            . "}catch(e){}"
+            . "}"
+            . "}"
             . "var lastActivity=Date.now();"
             . "var lastPing=Date.now();"
-            . "var loggedOut=false;"
-            . "function triggerLogout(){if(loggedOut)return;loggedOut=true;window.location.replace(LOGOUT_URL);}"
             . "function sendPing(){lastPing=Date.now();try{fetch('../api/session_ping.php',{credentials:'same-origin',cache:'no-store'}).then(function(r){if(r.status===401)triggerLogout();}).catch(function(){});}catch(e){}}"
             . "function markActivity(){var now=Date.now();lastActivity=now;if(now-lastPing>=PING_MS){sendPing();}}"
             . "['mousemove','mousedown','keydown','scroll','touchstart','click'].forEach(function(ev){window.addEventListener(ev,markActivity,{passive:true});});"
