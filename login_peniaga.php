@@ -128,7 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $conn->prepare("
                 SELECT id_peniaga, username, password, nama, no_kp, no_tel, email, poskod
                 FROM peniaga
-                WHERE username = ? OR email = ?
+                WHERE LOWER(TRIM(username)) = LOWER(?) OR LOWER(TRIM(email)) = LOWER(?)
                 LIMIT 1
             ");
             $stmt->bind_param("ss", $identifier, $identifier);

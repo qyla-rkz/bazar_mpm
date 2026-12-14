@@ -1190,78 +1190,66 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
                 </div>
             </div>
 
-            <!-- 2. KESELAMATAN & UBAH KATA LALUAN (OTP E-MEL) -->
-            <div class="col-lg-6">
-                <div class="profile-card h-100 d-flex flex-column justify-content-between">
-                    <div>
-                        <h3 class="fw-bold mb-1" style="color:#0f172a; font-size:1.35rem;">Keselamatan</h3>
-                        <p class="text-muted small mb-4">Pastikan akaun anda dilindungi dengan kata laluan yang kukuh dan pengesahan OTP e-mel.</p>
+            <!-- 2. KESELAMATAN & UBAH KATA LALUAN (OTP E-MEL) + ZON BAHAYA -->
+            <div class="col-lg-6 d-flex flex-column gap-4">
+                <div class="profile-card">
+                    <h3 class="fw-bold mb-1" style="color:#0f172a; font-size:1.35rem;">Keselamatan</h3>
+                    <p class="text-muted small mb-4">Pastikan akaun anda dilindungi dengan kata laluan yang kukuh dan pengesahan OTP e-mel.</p>
 
-                        <div class="p-3 rounded-3 mb-3" style="background:#f0fdfa; border:1px solid #ccfbf1;">
-                            <div class="d-flex align-items-start gap-3">
-                                <div style="width:44px; height:44px; border-radius:12px; background:#0f766e; color:#ffffff; display:flex; align-items:center; justify-content:center; font-size:1.2rem; flex-shrink:0;">
-                                    <i class="bi bi-shield-lock-fill"></i>
-                                </div>
-                                <div>
-                                    <div class="fw-bold" style="color:#0f172a; font-size:0.95rem;">Pengesahan OTP E-mel Aktif</div>
-                                    <p class="text-muted small mb-0 mt-1" style="line-height:1.55;">
-                                        Bagi menjamin keselamatan akaun anda, kod OTP 6 digit akan dihantar ke e-mel berdaftar anda sebelum kata laluan baharu ditetapkan.
-                                    </p>
-                                </div>
+                    <div class="p-3 rounded-3 mb-3" style="background:#f0fdfa; border:1px solid #ccfbf1;">
+                        <div class="d-flex align-items-start gap-3">
+                            <div style="width:44px; height:44px; border-radius:12px; background:#0f766e; color:#ffffff; display:flex; align-items:center; justify-content:center; font-size:1.2rem; flex-shrink:0;">
+                                <i class="bi bi-shield-lock-fill"></i>
                             </div>
-                        </div>
-
-                        <div class="p-3 rounded-3 mb-4" style="background:#f8fafc; border:1px solid #e2e8f0;">
-                            <div class="small text-muted fw-semibold mb-1">E-mel Berdaftar untuk OTP</div>
-                            <div class="fw-bold text-dark d-flex align-items-center gap-2" style="word-break:break-all;">
-                                <i class="bi bi-envelope-check-fill text-success"></i>
-                                <span><?= htmlspecialchars($peniaga['email'] ?? '-') ?></span>
+                            <div>
+                                <div class="fw-bold" style="color:#0f172a; font-size:0.95rem;">Pengesahan OTP E-mel Aktif</div>
+                                <p class="text-muted small mb-0 mt-1" style="line-height:1.55;">
+                                    Bagi menjamin keselamatan akaun anda, kod OTP 6 digit akan dihantar ke e-mel berdaftar anda sebelum kata laluan baharu ditetapkan.
+                                </p>
                             </div>
                         </div>
                     </div>
 
-                    <div>
-                        <button type="button" class="btn btn-mpm w-100 py-2" onclick="document.getElementById('peniagaPwConfirmModal').style.display='flex';">
-                            <i class="bi bi-key-fill me-1"></i> Tukar Kata Laluan
-                        </button>
+                    <div class="p-3 rounded-3 mb-3" style="background:#f8fafc; border:1px solid #e2e8f0;">
+                        <div class="small text-muted fw-semibold mb-1">E-mel Berdaftar untuk OTP</div>
+                        <div class="fw-bold text-dark d-flex align-items-center gap-2" style="word-break:break-all;">
+                            <i class="bi bi-envelope-check-fill text-success"></i>
+                            <span><?= htmlspecialchars($peniaga['email'] ?? '-') ?></span>
+                        </div>
                     </div>
+
+                    <button type="button" class="btn btn-mpm w-100 py-2" onclick="document.getElementById('peniagaPwConfirmModal').style.display='flex';">
+                        <i class="bi bi-key-fill me-1"></i> Tukar Kata Laluan
+                    </button>
                 </div>
-            </div>
-        </div>
 
-        <!-- 3. ZON BAHAYA / PERMOHONAN PADAM AKAUN -->
-        <div class="row mt-4" id="zonBahaya">
-            <div class="col-12">
-                <div class="profile-card border border-danger-subtle" style="background: #fffdfd;">
-                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                        <div>
-                            <div class="form-section-title text-danger mb-1" style="font-size: 16px;">
-                                <i class="bi bi-exclamation-triangle-fill me-2"></i> Pengurusan Akaun (Zon Bahaya)
-                            </div>
-                            <div class="form-section-subtitle mb-0">
-                                Sekiranya anda tidak lagi ingin menggunakan portal ini, anda boleh menghantar permohonan kepada pihak Super Admin untuk memadamkan akaun anda secara kekal.
-                            </div>
-                        </div>
+                <!-- 3. ZON BAHAYA / PERMOHONAN PADAM AKAUN -->
+                <div class="profile-card border border-danger-subtle" id="zonBahaya" style="background: #fffdfd;">
+                    <div class="form-section-title text-danger mb-1" style="font-size: 16px;">
+                        <i class="bi bi-exclamation-triangle-fill me-2"></i> Pengurusan Akaun (Zon Bahaya)
+                    </div>
+                    <div class="form-section-subtitle mb-3">
+                        Sekiranya anda tidak lagi ingin menggunakan portal ini, anda boleh menghantar permohonan kepada pihak Super Admin untuk memadamkan akaun anda secara kekal.
+                    </div>
 
-                        <div>
-                            <?php if (!empty($peniaga['mohon_padam'])): ?>
-                                <div class="d-flex align-items-center gap-2 flex-wrap">
-                                    <span class="badge bg-danger p-2 fs-6">
-                                        <i class="bi bi-hourglass-split me-1"></i> Menunggu Tindakan Super Admin
-                                    </span>
-                                    <form method="POST" onsubmit="return confirm('Adakah anda pasti mahu membatalkan permohonan padam akaun ini?');">
-                                        <input type="hidden" name="action" value="cancel_delete_account">
-                                        <button type="submit" class="btn btn-sm btn-outline-secondary">
-                                            <i class="bi bi-x-circle me-1"></i> Batalkan Permohonan
-                                        </button>
-                                    </form>
-                                </div>
-                            <?php else: ?>
-                                <button type="button" class="btn btn-outline-danger btn-sm fw-bold px-3 py-2" data-bs-toggle="modal" data-bs-target="#modalRequestDelete">
-                                    <i class="bi bi-trash3-fill me-1"></i> Mohon Padam Akaun
-                                </button>
-                            <?php endif; ?>
-                        </div>
+                    <div>
+                        <?php if (!empty($peniaga['mohon_padam'])): ?>
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <span class="badge bg-danger p-2 fs-6">
+                                    <i class="bi bi-hourglass-split me-1"></i> Menunggu Tindakan Super Admin
+                                </span>
+                                <form method="POST" onsubmit="return confirm('Adakah anda pasti mahu membatalkan permohonan padam akaun ini?');">
+                                    <input type="hidden" name="action" value="cancel_delete_account">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">
+                                        <i class="bi bi-x-circle me-1"></i> Batalkan Permohonan
+                                    </button>
+                                </form>
+                            </div>
+                        <?php else: ?>
+                            <button type="button" class="btn btn-outline-danger w-100 fw-bold px-3 py-2" data-bs-toggle="modal" data-bs-target="#modalRequestDelete">
+                                <i class="bi bi-trash3-fill me-1"></i> Mohon Padam Akaun
+                            </button>
+                        <?php endif; ?>
                     </div>
 
                     <?php if (!empty($peniaga['mohon_padam'])): ?>
