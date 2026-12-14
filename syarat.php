@@ -479,6 +479,7 @@ if ($userPeranan === 'Super Admin') {
                     <li style="margin-bottom: 6px;">Keutamaan diberikan kepada individu yg mempunyai kad pengenalan beralamatkan kawasan daerah Muar serta penduduk yang menetap di dalam kawasan daerah Muar.</li>
                     <li style="margin-bottom: 6px;">Bagi penjual makanan dan minuman, pemohon serta semua pembantu gerai wajib telah menerima <strong>Suntikan Anti-Tifoid</strong> yang masih sah laku.</li>
                     <li style="margin-bottom: 6px;">Pemohon serta pembantu wajib mempunyai <strong>Sijil Kursus Pengendalian Makanan</strong> yang diiktiraf oleh Kementerian Kesihatan Malaysia (KKM).</li>
+                    <li style="margin-bottom: 6px;">Suruhanjaya Syarikat Malaysia (SSM) mestilah yang <strong>didaftarkan di Muar</strong> sahaja.
                     <li style="margin-bottom: 6px;">Permohonan hendaklah dibuat secara atas talian melalui portal <strong>SMART BAZAR@MUAR</strong> sebelum tarikh tutup rasmi.</li>
                 </ol>
 
