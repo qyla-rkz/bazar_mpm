@@ -1391,23 +1391,62 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
                         </div>
                     <?php endif; ?>
 
-                    <!-- Senarai Hebahan Terkini -->
+                    <!-- Senarai Hebahan Terkini (Poster / Gambar) -->
                     <div style="margin-bottom: 0.25rem;">
                         <div style="font-size: 0.76rem; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 5px;">
                             <i class="bi bi-megaphone me-1 text-teal"></i> Hebahan Rasmi Peniaga:
                         </div>
 
-                        <?php if (!empty($pengumumanList)): ?>
-                            <?php foreach ($pengumumanList as $peng): ?>
-                                <div class="announcement-box">
-                                    <h5><?= htmlspecialchars($peng['tajuk']) ?></h5>
-                                    <p><?= nl2br(htmlspecialchars(trim($peng['keterangan'] ?? '') !== '' ? $peng['keterangan'] : 'Tiada butiran tambahan.')) ?></p>
+                        <?php
+                        $hebahanBergambar = [];
+                        if (!empty($pengumumanList)) {
+                            foreach ($pengumumanList as $peng) {
+                                $rawImg = trim((string)($peng['gambar'] ?? ''));
+                                if ($rawImg === '') continue;
+
+                                $resolvedImg = '';
+                                if (preg_match('#^https?://#i', $rawImg)) {
+                                    $resolvedImg = $rawImg;
+                                } else {
+                                    $norm = str_replace('\\', '/', $rawImg);
+                                    $fname = basename($norm);
+                                    $candidates = [
+                                        'uploads/maklumat/' . $fname,
+                                        'superadmin/uploads/maklumat/' . $fname,
+                                        ltrim(str_replace('../', '', $norm), '/')
+                                    ];
+                                    foreach (array_unique($candidates) as $cand) {
+                                        if ($cand !== '' && is_file(__DIR__ . '/' . $cand)) {
+                                            $resolvedImg = $cand;
+                                            break;
+                                        }
+                                    }
+                                }
+
+                                if ($resolvedImg !== '') {
+                                    $hebahanBergambar[] = [
+                                        'tajuk' => $peng['tajuk'] ?? 'Hebahan Rasmi',
+                                        'src'   => $resolvedImg
+                                    ];
+                                }
+                            }
+                        }
+                        ?>
+
+                        <?php if (!empty($hebahanBergambar)): ?>
+                            <?php foreach ($hebahanBergambar as $hb): ?>
+                                <div class="announcement-box" style="padding: 6px; overflow: hidden;">
+                                    <a href="<?= htmlspecialchars($hb['src'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" title="Klik untuk lihat gambar penuh" style="display: block;">
+                                        <img
+                                            src="<?= htmlspecialchars($hb['src'], ENT_QUOTES, 'UTF-8') ?>"
+                                            alt="<?= htmlspecialchars($hb['tajuk'], ENT_QUOTES, 'UTF-8') ?>"
+                                            style="width: 100%; height: auto; max-height: 260px; object-fit: contain; border-radius: 8px; display: block; background: #f8fafc;">
+                                    </a>
                                 </div>
                             <?php endforeach; ?>
                         <?php else: ?>
-                            <div class="announcement-box">
-                                <h5>Permohonan Petak Bazar Ramadan Muar</h5>
-                                <p>Pastikan anda menyemak syarat kelayakan dan menyediakan dokumen sokongan yang sah sebelum tarikh tutup permohonan.</p>
+                            <div class="announcement-box" style="text-align: center; padding: 1.1rem 0.9rem;">
+                                <p style="margin: 0; color: #64748b; font-size: 0.84rem; font-weight: 500;">Tiada hebahan buat masa ini.</p>
                             </div>
                         <?php endif; ?>
                     </div>
