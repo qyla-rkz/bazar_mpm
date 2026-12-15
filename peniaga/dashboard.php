@@ -1476,7 +1476,7 @@ function resolveDocUrl($docPath, $username = '') {
                                     <i class="bi bi-file-earmark-pdf text-danger"></i> Sediakan Dokumen
                                 </h6>
                                 <p class="text-muted small mb-3" style="font-size: 0.8rem; line-height: 1.45;">
-                                    Sediakan salinan PDF: Sijil SSM / Muar (jika ada), Buku Suntikan Anti-Tifoid, dan Sijil Kursus Pengendali Makanan sebelum memohon.
+                                    Sediakan salinan PDF: Sijil SSM / Muar, Buku Suntikan Anti-Tifoid, dan Sijil Kursus Pengendali Makanan sebelum memohon.
                                 </p>
                             </div>
                             <a href="#syarat" onclick="switchTab('syarat'); return false;" class="btn btn-outline-primary btn-sm fw-semibold w-100" style="border-radius: 8px; font-size: 0.8rem;">
