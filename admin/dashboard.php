@@ -1420,11 +1420,11 @@ $chartTolak = array_values(array_column($yearlyStats, 'tolak'));
                     <span>Senarai Simpanan</span>
                 </a>
 
-                <!-- Petak Dijual Semula -->
+                <!-- Penjualan Semula Petak -->
                 <a href="dashboard.php?page=petak_dijual_semula"
                     class="sidebar-link <?= $page == 'petak_dijual_semula' ? 'active' : '' ?>">
                     <i class="bi bi-shop-window"></i>
-                    <span>Petak Dijual Semula</span>
+                    <span>Penjualan Semula Petak</span>
                 </a>
 
                 <!-- Laporan -->

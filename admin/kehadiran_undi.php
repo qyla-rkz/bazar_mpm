@@ -728,13 +728,13 @@ $printUrl = $printPrefix . "cetak_kehadiran_taklimat.php?tahun=" . urlencode($ta
                     <input type="text" name="no_ic_filter" id="filter_ic_ku" class="form-control form-control-sm" value="<?= htmlspecialchars($noIcPilihan) ?>" placeholder="Cari No. KP / Nama..." style="min-width: 170px;">
                 </div>
 
-                <!-- Tempat / Lokasi -->
+                <!-- Lokasi -->
                 <div class="d-flex align-items-center gap-1">
                     <label for="filter_lokasi_ku" class="form-label mb-0 small fw-bold text-muted text-nowrap">
-                        <i class="bi bi-geo-alt"></i> Tempat:
+                        <i class="bi bi-geo-alt"></i> Lokasi:
                     </label>
                     <select name="lokasi_filter" id="filter_lokasi_ku" class="form-select form-select-sm" style="min-width: 185px; font-weight: 500;" onchange="this.form.submit()">
-                        <option value="">-- Semua Tempat --</option>
+                        <option value="">-- Semua Lokasi --</option>
                         <?php foreach ($lokasiList as $lok): ?>
                             <option value="<?= htmlspecialchars($lok) ?>" <?= ($lokasiPilihan === $lok) ? 'selected' : '' ?>>
                                 <?= htmlspecialchars($lok) ?>
@@ -812,7 +812,7 @@ $printUrl = $printPrefix . "cetak_kehadiran_taklimat.php?tahun=" . urlencode($ta
                         <?php if (empty($peniagaPaparan)): ?>
                             <tr>
                                 <td colspan="14" class="text-center py-4 text-muted">
-                                    Tiada peniaga yang layak bagi tapisan ini (Tahun <?= htmlspecialchars($tahunSemasa) ?><?= !empty($lokasiPilihan) ? ' | Tempat: ' . htmlspecialchars($lokasiPilihan) : '' ?><?= !empty($jenisPetakPilihan) ? ' | Petak: ' . htmlspecialchars($jenisPetakPilihan) : '' ?><?= !empty($kategoriPilihan) ? ' | Kategori: ' . htmlspecialchars($kategoriPilihan) : '' ?>).
+                                    Tiada peniaga yang layak bagi tapisan ini (Tahun <?= htmlspecialchars($tahunSemasa) ?><?= !empty($lokasiPilihan) ? ' | Lokasi: ' . htmlspecialchars($lokasiPilihan) : '' ?><?= !empty($jenisPetakPilihan) ? ' | Petak: ' . htmlspecialchars($jenisPetakPilihan) : '' ?><?= !empty($kategoriPilihan) ? ' | Kategori: ' . htmlspecialchars($kategoriPilihan) : '' ?>).
                                 </td>
                             </tr>
                         <?php else: ?>
