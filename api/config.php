@@ -467,13 +467,17 @@ try {
     }
 } catch (Throwable $e) {}
 
-// Pastikan status 'Disemak' dan lajur kelulusan Ketua Jabatan wujud dalam permohonan_bazar
+// Pastikan status 'Disemak' wujud, tiada lagi status 'Kemaskini' lama, dan lajur kelulusan Ketua Jabatan wujud dalam permohonan_bazar
 try {
     $chkStatusCol = $conn->query("SHOW COLUMNS FROM permohonan_bazar LIKE 'status'");
     if ($chkStatusCol && $sCol = $chkStatusCol->fetch_assoc()) {
         $sType = (string)($sCol['Type'] ?? '');
-        if (strpos($sType, "'Disemak'") === false) {
-            $conn->query("ALTER TABLE permohonan_bazar MODIFY COLUMN status ENUM('Menunggu Semakan','Disemak','Perlu Kemaskini','Kemaskini','Diluluskan','Ditolak') NOT NULL DEFAULT 'Menunggu Semakan'");
+        if (strpos($sType, "'Disemak'") === false || strpos($sType, "'Kemaskini'") !== false) {
+            if (strpos($sType, "'Disemak'") === false) {
+                $conn->query("ALTER TABLE permohonan_bazar MODIFY COLUMN status ENUM('Menunggu Semakan','Disemak','Perlu Kemaskini','Kemaskini','Diluluskan','Ditolak') NOT NULL DEFAULT 'Menunggu Semakan'");
+            }
+            $conn->query("UPDATE permohonan_bazar SET status = 'Menunggu Semakan' WHERE status = 'Kemaskini'");
+            $conn->query("ALTER TABLE permohonan_bazar MODIFY COLUMN status ENUM('Menunggu Semakan','Disemak','Perlu Kemaskini','Diluluskan','Ditolak') NOT NULL DEFAULT 'Menunggu Semakan'");
         }
     }
     $chkDiluluskan = $conn->query("SHOW COLUMNS FROM permohonan_bazar LIKE 'diluluskan_oleh'");

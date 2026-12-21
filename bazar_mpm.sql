@@ -249,7 +249,7 @@ CREATE TABLE `permohonan_bazar` (
   `kategori_jualan` varchar(100) NOT NULL,
   `jenis_kategori_jualan` text NOT NULL,
   `pengakuan` tinyint(1) NOT NULL DEFAULT 0,
-  `status` enum('Menunggu Semakan','Disemak','Perlu Kemaskini','Kemaskini','Diluluskan','Ditolak') NOT NULL DEFAULT 'Menunggu Semakan',
+  `status` enum('Menunggu Semakan','Disemak','Perlu Kemaskini','Diluluskan','Ditolak') NOT NULL DEFAULT 'Menunggu Semakan',
   `created_at` timestamp NULL DEFAULT current_timestamp(),
   `tarikh_kemaskini` datetime DEFAULT NULL,
   `tarikh_semakan` datetime DEFAULT NULL,

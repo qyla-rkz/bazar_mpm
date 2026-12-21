@@ -938,7 +938,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     pengakuan = ?,
                     tarikh_kemaskini = NOW(),
-                    status = 'Kemaskini',
+                    status = 'Menunggu Semakan',
                     status_buka_kemaskini = 'Telah Dikemaskini'
 
                 WHERE id = ?
