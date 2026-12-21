@@ -620,6 +620,7 @@ if (
             jenis_kategori_jualan,
 
             pengakuan,
+            status,
             created_at,
             lokasi_id,
             tahun_bazar
@@ -654,6 +655,7 @@ if (
             ?,
 
             ?,
+            'Menunggu Semakan',
             NOW(),
             ?,
             ?
