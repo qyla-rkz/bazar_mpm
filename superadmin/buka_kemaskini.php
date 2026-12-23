@@ -221,8 +221,12 @@ $activeTab = trim($_GET['tab'] ?? 'senarai');
 $filterStatus = trim($_GET['status'] ?? 'Semua');
 if ($filterStatus === 'Telah Dikemaskini') {
     $activeTab = 'sejarah';
+} elseif ($filterStatus === 'Diluluskan' && !isset($_GET['tab'])) {
+    $activeTab = 'diluluskan';
+} elseif ($filterStatus === 'Diluluskan' && $activeTab === 'senarai') {
+    $activeTab = 'diluluskan';
 }
-if (!in_array($activeTab, ['senarai', 'sejarah'], true)) {
+if (!in_array($activeTab, ['senarai', 'diluluskan', 'sejarah'], true)) {
     $activeTab = 'senarai';
 }
 
@@ -235,9 +239,11 @@ $types = "";
 
 if ($activeTab === 'sejarah') {
     $whereClauses[] = "status_buka_kemaskini = 'Telah Dikemaskini'";
+} elseif ($activeTab === 'diluluskan') {
+    $whereClauses[] = "status_buka_kemaskini = 'Diluluskan'";
 } else {
-    $whereClauses[] = "status_buka_kemaskini != 'Telah Dikemaskini'";
-    if ($filterStatus !== '' && $filterStatus !== 'Semua') {
+    $whereClauses[] = "status_buka_kemaskini NOT IN ('Diluluskan', 'Telah Dikemaskini')";
+    if ($filterStatus !== '' && $filterStatus !== 'Semua' && in_array($filterStatus, ['Menunggu Kelulusan', 'Ditolak'], true)) {
         $whereClauses[] = "status_buka_kemaskini = ?";
         $params[] = $filterStatus;
         $types .= "s";
@@ -261,25 +267,71 @@ if ($tahunFilter !== '' && $tahunFilter !== 'Semua') {
 }
 
 $whereSql = implode(" AND ", $whereClauses);
-$orderBySql = $activeTab === 'sejarah'
-    ? "tarikh_kemaskini DESC, tarikh_lulus_kemaskini DESC, id DESC"
-    : "CASE WHEN status_buka_kemaskini = 'Menunggu Kelulusan' THEN 1 ELSE 2 END ASC, tarikh_mohon_kemaskini DESC, id DESC";
+if ($activeTab === 'sejarah') {
+    $orderBySql = "tarikh_kemaskini DESC, tarikh_lulus_kemaskini DESC, id DESC";
+} elseif ($activeTab === 'diluluskan') {
+    $orderBySql = "tarikh_lulus_kemaskini DESC, id DESC";
+} else {
+    $orderBySql = "CASE WHEN status_buka_kemaskini = 'Menunggu Kelulusan' THEN 1 ELSE 2 END ASC, tarikh_mohon_kemaskini DESC, id DESC";
+}
+
+// Pagination (10 rekod per halaman untuk semua jadual)
+$perPage = 10;
+$currentPage = max(1, (int)($_GET['p'] ?? 1));
+$totalRecords = 0;
+
+$sqlCount = "SELECT COUNT(*) AS total FROM permohonan_bazar WHERE {$whereSql}";
+$stmtCnt = $conn->prepare($sqlCount);
+if ($stmtCnt) {
+    if (!empty($params)) {
+        $stmtCnt->bind_param($types, ...$params);
+    }
+    $stmtCnt->execute();
+    $totalRecords = (int)($stmtCnt->get_result()->fetch_assoc()['total'] ?? 0);
+    $stmtCnt->close();
+}
+
+$totalPages = max(1, (int)ceil($totalRecords / $perPage));
+if ($currentPage > $totalPages) {
+    $currentPage = $totalPages;
+}
+$offset = ($currentPage - 1) * $perPage;
 
 $sqlList = "SELECT id, nama_penuh, no_kp, no_telefon, gmail, username, lokasi_bazar, pilihan_petak, kategori_jualan, jenis_kategori_jualan, status, mohon_buka_kemaskini, status_buka_kemaskini, sebab_mohon_kemaskini, staf_mohon_kemaskini, tarikh_mohon_kemaskini, diluluskan_oleh_superadmin, tarikh_lulus_kemaskini, tarikh_tamat_kemaskini, tarikh_kemaskini, catatan_superadmin, maklumat_dikunci, tahun_bazar
             FROM permohonan_bazar
             WHERE {$whereSql}
-            ORDER BY {$orderBySql}";
+            ORDER BY {$orderBySql}
+            LIMIT ? OFFSET ?";
 
 $senaraiPermohonan = [];
 $stmtL = $conn->prepare($sqlList);
 if ($stmtL) {
-    if (!empty($params)) {
-        $stmtL->bind_param($types, ...$params);
-    }
+    $listParams = array_merge($params, [$perPage, $offset]);
+    $listTypes = $types . "ii";
+    $stmtL->bind_param($listTypes, ...$listParams);
     $stmtL->execute();
     $senaraiPermohonan = $stmtL->get_result()->fetch_all(MYSQLI_ASSOC);
     $stmtL->close();
 }
+
+// Helper bina URL pagination sambil kekalkan tab & tapisan
+$buildPageUrl = function(int $targetPage) use ($activeTab, $filterStatus, $carian, $tahunFilter): string {
+    $q = [
+        'page' => 'buka_kemaskini',
+        'tab'  => $activeTab,
+        'p'    => $targetPage,
+    ];
+    if ($activeTab === 'senarai' && $filterStatus !== '' && $filterStatus !== 'Semua') {
+        $q['status'] = $filterStatus;
+    }
+    if ($carian !== '') {
+        $q['carian'] = $carian;
+    }
+    if ($tahunFilter !== '' && $tahunFilter !== 'Semua') {
+        $q['tahun'] = $tahunFilter;
+    }
+    return 'dashboard.php?' . http_build_query($q);
+};
 
 // Dapatkan senarai tahun untuk dropdown (gabungkan rekod permohonan dan tetapan sesi)
 $tahunList = [];
@@ -549,11 +601,54 @@ $kunciLabelMap = [
         box-shadow: 0 3px 10px rgba(22, 78, 71, 0.18);
     }
 
+    .bk-tab-link.active-diluluskan {
+        background: #15803d;
+        color: #ffffff;
+        border-color: #15803d;
+        box-shadow: 0 3px 10px rgba(21, 128, 61, 0.2);
+    }
+
     .bk-tab-link.active-sejarah {
         background: #5b21b6;
         color: #ffffff;
         border-color: #5b21b6;
         box-shadow: 0 3px 10px rgba(91, 33, 182, 0.18);
+    }
+
+    .bk-pagination-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 16px;
+        padding-top: 14px;
+        border-top: 1px solid #edf2f1;
+    }
+
+    .bk-pagination-info {
+        font-size: 13px;
+        color: #64748b;
+        font-weight: 500;
+    }
+
+    .bk-pagination .page-link {
+        color: #164e47;
+        border-color: #dce6e4;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 6px 12px;
+    }
+
+    .bk-pagination .page-item.active .page-link {
+        background-color: #164e47;
+        border-color: #164e47;
+        color: #ffffff;
+    }
+
+    .bk-pagination .page-item.disabled .page-link {
+        color: #94a3b8;
+        background-color: #f8fafc;
     }
 </style>
 
@@ -596,12 +691,12 @@ $kunciLabelMap = [
             </div>
         </a>
 
-        <a href="dashboard.php?page=buka_kemaskini&tab=senarai&status=Diluluskan" class="stat-card-custom">
+        <a href="dashboard.php?page=buka_kemaskini&tab=diluluskan" class="stat-card-custom" style="<?= $activeTab === 'diluluskan' ? 'border: 2px solid #15803d; background: #f0fdf4;' : '' ?>">
             <div class="stat-card-icon" style="background: #e6f4f2; color: #16866a;">
                 <i class="bi bi-check2-circle"></i>
             </div>
             <div class="stat-card-info">
-                <h4><?= number_format($statLulus) ?></h4>
+                <h4 style="<?= $activeTab === 'diluluskan' ? 'color: #15803d;' : '' ?>"><?= number_format($statLulus) ?></h4>
                 <span>Telah Diluluskan</span>
             </div>
         </a>
@@ -694,7 +789,7 @@ $kunciLabelMap = [
 
     <!-- Panel Utama -->
     <div class="card-panel">
-        <!-- Tab Navigasi: Senarai Permintaan vs Sejarah Buka Kemas Kini -->
+        <!-- Tab Navigasi: Senarai Permintaan vs Buka Kemas Kini Diluluskan vs Sejarah -->
         <div class="bk-tab-nav">
             <a href="dashboard.php?page=buka_kemaskini&tab=senarai&tahun=<?= urlencode($tahunFilter) ?>"
                class="bk-tab-link <?= $activeTab === 'senarai' ? 'active' : '' ?>">
@@ -703,6 +798,12 @@ $kunciLabelMap = [
                 <?php if ($statMenunggu > 0): ?>
                     <span class="badge bg-warning text-dark rounded-pill"><?= number_format($statMenunggu) ?></span>
                 <?php endif; ?>
+            </a>
+            <a href="dashboard.php?page=buka_kemaskini&tab=diluluskan&tahun=<?= urlencode($tahunFilter) ?>"
+               class="bk-tab-link <?= $activeTab === 'diluluskan' ? 'active-diluluskan' : '' ?>">
+                <i class="bi bi-check2-circle"></i>
+                <span>Buka Kemas Kini Diluluskan</span>
+                <span class="badge <?= $activeTab === 'diluluskan' ? 'bg-light text-success' : 'bg-success-subtle text-success' ?> rounded-pill"><?= number_format($statLulus) ?></span>
             </a>
             <a href="dashboard.php?page=buka_kemaskini&tab=sejarah&tahun=<?= urlencode($tahunFilter) ?>"
                class="bk-tab-link <?= $activeTab === 'sejarah' ? 'active-sejarah' : '' ?>">
@@ -720,6 +821,12 @@ $kunciLabelMap = [
                         Sejarah Buka Kemas Kini (Telah Dikemaskini Peniaga)
                     </h3>
                     <span class="text-muted small">Rekod permohonan yang telah diluluskan buka kemas kini oleh Super Admin dan telah selesai dikemas kini oleh peniaga.</span>
+                <?php elseif ($activeTab === 'diluluskan'): ?>
+                    <h3 class="card-panel-title" style="color: #15803d;">
+                        <i class="bi bi-check2-circle text-success"></i>
+                        Senarai Buka Kemas Kini Diluluskan
+                    </h3>
+                    <span class="text-muted small">Rekod permohonan yang telah diluluskan buka kemas kini oleh Super Admin dan sedang dibuka untuk peniaga mengemas kini maklumat.</span>
                 <?php else: ?>
                     <h3 class="card-panel-title">
                         <i class="bi bi-card-checklist text-success"></i>
@@ -729,7 +836,7 @@ $kunciLabelMap = [
                 <?php endif; ?>
             </div>
             <span class="badge bg-light text-dark border px-3 py-2 fw-bold">
-                <?= count($senaraiPermohonan) ?> Rekod Dijumpai
+                <?= number_format($totalRecords) ?> Rekod Dijumpai
             </span>
         </div>
 
@@ -739,7 +846,7 @@ $kunciLabelMap = [
             <input type="hidden" name="tab" value="<?= htmlspecialchars($activeTab) ?>">
 
             <!-- Carian -->
-            <div class="<?= $activeTab === 'sejarah' ? 'col-md-7' : 'col-md-5' ?> col-sm-12">
+            <div class="<?= $activeTab === 'senarai' ? 'col-md-5' : 'col-md-7' ?> col-sm-12">
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
                     <input type="text" name="carian" class="form-control" placeholder="Cari nama pemohon, no. KP, no. telefon, lokasi..." value="<?= htmlspecialchars($carian) ?>">
@@ -750,16 +857,15 @@ $kunciLabelMap = [
             <!-- Status Filter -->
             <div class="col-md-3 col-sm-6">
                 <select name="status" class="form-select form-select-sm">
-                    <option value="Semua" <?= $filterStatus === 'Semua' ? 'selected' : '' ?>>-- Semua Status Aktif --</option>
+                    <option value="Semua" <?= $filterStatus === 'Semua' ? 'selected' : '' ?>>-- Semua Status Permintaan --</option>
                     <option value="Menunggu Kelulusan" <?= $filterStatus === 'Menunggu Kelulusan' ? 'selected' : '' ?>>Menunggu Tindakan</option>
-                    <option value="Diluluskan" <?= $filterStatus === 'Diluluskan' ? 'selected' : '' ?>>Telah Diluluskan</option>
                     <option value="Ditolak" <?= $filterStatus === 'Ditolak' ? 'selected' : '' ?>>Ditolak</option>
                 </select>
             </div>
             <?php endif; ?>
 
             <!-- Tahun Filter -->
-            <div class="<?= $activeTab === 'sejarah' ? 'col-md-3' : 'col-md-2' ?> col-sm-6">
+            <div class="<?= $activeTab === 'senarai' ? 'col-md-2' : 'col-md-3' ?> col-sm-6">
                 <select name="tahun" class="form-select form-select-sm">
                     <option value="Semua" <?= ($tahunFilter === '' || $tahunFilter === 'Semua') ? 'selected' : '' ?>>-- Semua Tahun --</option>
                     <?php foreach ($tahunList as $th): ?>
@@ -811,7 +917,7 @@ $kunciLabelMap = [
                                 }
                             ?>
                             <tr>
-                                <td class="text-center text-muted fw-bold"><?= $idx + 1 ?></td>
+                                <td class="text-center text-muted fw-bold"><?= $offset + $idx + 1 ?></td>
                                 <td>
                                     <div class="fw-bold text-dark fs-6"><?= htmlspecialchars($row['nama_penuh']) ?></div>
                                     <div class="text-muted small mt-1">
@@ -945,6 +1051,60 @@ $kunciLabelMap = [
                 </tbody>
             </table>
         </div>
+
+        <?php if ($totalRecords > 0): ?>
+            <?php
+                $showFrom = $offset + 1;
+                $showTo = min($offset + count($senaraiPermohonan), $totalRecords);
+                $startPage = max(1, $currentPage - 2);
+                $endPage = min($totalPages, $currentPage + 2);
+            ?>
+            <div class="bk-pagination-bar">
+                <div class="bk-pagination-info">
+                    Menunjukkan <strong><?= number_format($showFrom) ?>–<?= number_format($showTo) ?></strong> daripada <strong><?= number_format($totalRecords) ?></strong> rekod (Halaman <?= $currentPage ?> / <?= $totalPages ?>)
+                </div>
+
+                <nav aria-label="Navigasi halaman jadual">
+                    <ul class="pagination pagination-sm mb-0 bk-pagination">
+                        <li class="page-item <?= $currentPage <= 1 ? 'disabled' : '' ?>">
+                            <a class="page-link" href="<?= $currentPage <= 1 ? '#' : htmlspecialchars($buildPageUrl($currentPage - 1)) ?>" <?= $currentPage <= 1 ? 'tabindex="-1" aria-disabled="true"' : '' ?>>
+                                <i class="bi bi-chevron-left"></i> Previous
+                            </a>
+                        </li>
+
+                        <?php if ($startPage > 1): ?>
+                            <li class="page-item">
+                                <a class="page-link" href="<?= htmlspecialchars($buildPageUrl(1)) ?>">1</a>
+                            </li>
+                            <?php if ($startPage > 2): ?>
+                                <li class="page-item disabled"><span class="page-link">...</span></li>
+                            <?php endif; ?>
+                        <?php endif; ?>
+
+                        <?php for ($pg = $startPage; $pg <= $endPage; $pg++): ?>
+                            <li class="page-item <?= $pg === $currentPage ? 'active' : '' ?>">
+                                <a class="page-link" href="<?= htmlspecialchars($buildPageUrl($pg)) ?>"><?= $pg ?></a>
+                            </li>
+                        <?php endfor; ?>
+
+                        <?php if ($endPage < $totalPages): ?>
+                            <?php if ($endPage < $totalPages - 1): ?>
+                                <li class="page-item disabled"><span class="page-link">...</span></li>
+                            <?php endif; ?>
+                            <li class="page-item">
+                                <a class="page-link" href="<?= htmlspecialchars($buildPageUrl($totalPages)) ?>"><?= $totalPages ?></a>
+                            </li>
+                        <?php endif; ?>
+
+                        <li class="page-item <?= $currentPage >= $totalPages ? 'disabled' : '' ?>">
+                            <a class="page-link" href="<?= $currentPage >= $totalPages ? '#' : htmlspecialchars($buildPageUrl($currentPage + 1)) ?>" <?= $currentPage >= $totalPages ? 'tabindex="-1" aria-disabled="true"' : '' ?>>
+                                Next <i class="bi bi-chevron-right"></i>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -960,7 +1120,7 @@ $kunciLabelMap = [
                 </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form method="POST" action="dashboard.php?page=buka_kemaskini">
+            <form method="POST" action="dashboard.php?page=buka_kemaskini&tab=<?= urlencode($activeTab) ?>&p=<?= (int)$currentPage ?>">
                 <?= csrfField() ?>
                 <input type="hidden" name="action" value="lulus_buka_kemaskini">
                 <input type="hidden" name="id" id="lulus_modal_id">
@@ -1122,7 +1282,7 @@ $kunciLabelMap = [
                 </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form method="POST" action="dashboard.php?page=buka_kemaskini">
+            <form method="POST" action="dashboard.php?page=buka_kemaskini&tab=<?= urlencode($activeTab) ?>&p=<?= (int)$currentPage ?>">
                 <?= csrfField() ?>
                 <input type="hidden" name="action" value="tolak_buka_kemaskini">
                 <input type="hidden" name="id" id="tolak_modal_id">
