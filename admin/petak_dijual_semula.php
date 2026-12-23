@@ -1304,7 +1304,7 @@ if ($statusJualPilihan !== '') $filterQuery .= '&status_jual_filter=' . urlencod
                                     <span class="rjs-upload-name"><i class="bi bi-person-bounding-box text-success"></i> Gambar Pemohon</span>
                                     <span class="rjs-upload-hint">JPG / PNG</span>
                                 </div>
-                                <input type="file" name="gambar_pemohon" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp">
+                                <input type="file" name="gambar_pemohon" class="form-control form-control-sm" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp">
                             </div>
                         </div>
                         <div class="col-md-6">
@@ -1313,7 +1313,7 @@ if ($statusJualPilihan !== '') $filterQuery .= '&status_jual_filter=' . urlencod
                                     <span class="rjs-upload-name"><i class="bi bi-credit-card-2-front text-primary"></i> Salinan MyKad</span>
                                     <span class="rjs-upload-hint">PDF / Gambar</span>
                                 </div>
-                                <input type="file" name="no_kp_pdf" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png">
+                                <input type="file" name="no_kp_pdf" class="form-control form-control-sm" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp">
                             </div>
                         </div>
 
@@ -1335,7 +1335,7 @@ if ($statusJualPilihan !== '') $filterQuery .= '&status_jual_filter=' . urlencod
                                     </div>
                                     <div class="col-md-4" id="rjs_tifoid_file_wrap" style="display:none;">
                                         <label class="rjs-label mb-1">Muat Naik Dokumen (PDF / Gambar)</label>
-                                        <input type="file" name="buku_suntikan_tifoid_pdf" id="rjs_tifoid_file" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png">
+                                        <input type="file" name="buku_suntikan_tifoid_pdf" id="rjs_tifoid_file" class="form-control form-control-sm" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp">
                                     </div>
                                 </div>
                             </div>
@@ -1355,7 +1355,7 @@ if ($statusJualPilihan !== '') $filterQuery .= '&status_jual_filter=' . urlencod
                                     </div>
                                     <div class="col-md-7" id="rjs_sijil_file_wrap" style="display:none;">
                                         <label class="rjs-label mb-1">Muat Naik Sijil Pengendali Makanan (PDF / Gambar)</label>
-                                        <input type="file" name="sijil_pengendali_makanan_pdf" id="rjs_sijil_file" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png">
+                                        <input type="file" name="sijil_pengendali_makanan_pdf" id="rjs_sijil_file" class="form-control form-control-sm" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp">
                                     </div>
                                 </div>
                             </div>
@@ -1375,7 +1375,7 @@ if ($statusJualPilihan !== '') $filterQuery .= '&status_jual_filter=' . urlencod
                                     </div>
                                     <div class="col-md-7" id="rjs_ssm_file_wrap" style="display:none;">
                                         <label class="rjs-label mb-1">Muat Naik Salinan SSM (PDF / Gambar)</label>
-                                        <input type="file" name="ssm_pdf" id="rjs_ssm_file" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png">
+                                        <input type="file" name="ssm_pdf" id="rjs_ssm_file" class="form-control form-control-sm" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp">
                                     </div>
                                 </div>
                             </div>

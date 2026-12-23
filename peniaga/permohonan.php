@@ -351,7 +351,9 @@ if (
     $isPetakBerbakar = (stripos($pilihan_petak, 'Berbakar') !== false);
     $senaraiKategoriSah = $isPetakBerbakar ? ['Makanan Berbakar'] : ['Makanan Tidak Berbakar', 'Minuman'];
 
-    if (!verifyCsrfToken()) {
+    if (isPostSizeExceeded()) {
+        $errorMessage = 'Jumlah saiz fail yang dimuat naik terlalu besar dan melebihi had pelayan. Sila pastikan Salinan MyKad tidak melebihi 5MB dan dokumen lain tidak melebihi 10MB, atau mampatkan fail PDF anda sebelum menghantar semula.';
+    } elseif (!verifyCsrfToken()) {
         $errorMessage = 'Sesi borang tidak sah atau telah tamat tempoh. Sila muat semula halaman dan cuba lagi.';
     } elseif ($sudahMohonTahunIni) {
         $noRujInfo = !empty($permohonanSediaAda['no_rujukan']) ? ' (No. Rujukan: ' . $permohonanSediaAda['no_rujukan'] . ')' : '';
@@ -417,15 +419,14 @@ if (
         ================================================= */
 
         foreach ($requiredFiles as $field => $label) {
-
-            if (
-                !isset($_FILES[$field]) ||
-                $_FILES[$field]['error'] !== UPLOAD_ERR_OK
-            ) {
-
-                $fileError =
-                    'Sila muat naik: ' . $label . '.';
-
+            $limitText = ($field === 'no_kp_pdf') ? '5MB' : '10MB';
+            if (!isset($_FILES[$field])) {
+                $fileError = 'Sila muat naik: ' . $label . '.';
+                break;
+            }
+            $errCode = (int)($_FILES[$field]['error'] ?? UPLOAD_ERR_NO_FILE);
+            if ($errCode !== UPLOAD_ERR_OK) {
+                $fileError = getUploadErrorMessage($errCode, $label, $limitText);
                 break;
             }
         }
@@ -495,26 +496,22 @@ if (
                         )
                     );
 
-                $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                $mime = finfo_file($finfo, $file['tmp_name']);
-                finfo_close($finfo);
-
                 if ($isImage) {
-                    if (!in_array($extension, ['jpg', 'jpeg', 'png'], true)) {
-                        $errorMessage = $label . ' mestilah dalam format JPG, JPEG atau PNG.';
+                    $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                    $mime = finfo_file($finfo, $file['tmp_name']);
+                    finfo_close($finfo);
+
+                    if (!in_array($extension, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+                        $errorMessage = $label . ' mestilah dalam format JPG, JPEG, PNG atau WEBP.';
                         break;
                     }
-                    if (!in_array($mime, ['image/jpeg', 'image/png'], true)) {
-                        $errorMessage = $label . ' mestilah fail imej yang sah (JPG atau PNG).';
+                    if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+                        $errorMessage = $label . ' mestilah fail imej yang sah (JPG, PNG atau WEBP).';
                         break;
                     }
                 } else {
-                    if ($extension !== 'pdf') {
-                        $errorMessage = $label . ' mestilah dalam format PDF.';
-                        break;
-                    }
-                    if ($mime !== 'application/pdf') {
-                        $errorMessage = $label . ' mestilah fail PDF yang sah.';
+                    if (!isValidPdfUpload($file['tmp_name'], $file['name'])) {
+                        $errorMessage = $label . ' mestilah fail PDF yang sah. Pastikan fail bukan gambar biasa yang ditukar nama kepada .pdf.';
                         break;
                     }
                 }
@@ -533,6 +530,9 @@ if (
                         $_FILES[$field];
 
                     $extension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+                    if ($field !== 'gambar_pemohon' && $extension === '') {
+                        $extension = 'pdf';
+                    }
 
                     $safeFileName =
                         preg_replace(
@@ -1804,7 +1804,7 @@ if (
                                 <input
                                     type="file"
                                     name="no_kp_pdf"
-                                    accept=".pdf,application/pdf"
+                                    accept="application/pdf,.pdf"
                                     required>
 
                                 <div class="file-note">
@@ -1824,7 +1824,7 @@ if (
                                     type="file"
                                     name="ssm_pdf"
                                     id="ssm_pdf"
-                                    accept=".pdf,application/pdf"
+                                    accept="application/pdf,.pdf"
                                     required>
 
                                 <div class="file-note">
@@ -1846,7 +1846,7 @@ if (
                                     type="file"
                                     name="buku_suntikan_tifoid_pdf"
                                     id="buku_suntikan_tifoid_pdf"
-                                    accept=".pdf,application/pdf"
+                                    accept="application/pdf,.pdf"
                                     required>
 
                                 <div class="file-note">
@@ -1884,7 +1884,7 @@ if (
                                     type="file"
                                     name="sijil_pengendali_makanan_pdf"
                                     id="sijil_pengendali_makanan_pdf"
-                                    accept=".pdf,application/pdf"
+                                    accept="application/pdf,.pdf"
                                     required>
 
                                 <div class="file-note">
@@ -2260,18 +2260,35 @@ if (
             }
         }
 
-        const mykadFileInput = document.querySelector('input[name="no_kp_pdf"]');
-        if (mykadFileInput) {
-            mykadFileInput.addEventListener('change', function() {
-                if (this.files && this.files[0]) {
-                    const max5MB = 5 * 1024 * 1024;
-                    if (this.files[0].size > max5MB) {
-                        alert('Saiz Salinan MyKad tidak boleh melebihi 5MB.');
-                        this.value = '';
-                    }
+        // Semakan saiz & format fail PDF di pihak pengguna (telefon/tablet/desktop)
+        const pdfLimits = {
+            'no_kp_pdf': { maxMB: 5, label: 'Salinan MyKad' },
+            'ssm_pdf': { maxMB: 10, label: 'Salinan SSM Lengkap' },
+            'buku_suntikan_tifoid_pdf': { maxMB: 10, label: 'Buku Suntikan Anti-Tifoid' },
+            'sijil_pengendali_makanan_pdf': { maxMB: 10, label: 'Sijil Pengendali Makanan' }
+        };
+        Object.keys(pdfLimits).forEach(function(fieldName) {
+            const inputEl = document.querySelector('input[name="' + fieldName + '"]');
+            if (!inputEl) return;
+            inputEl.addEventListener('change', function() {
+                if (!this.files || !this.files[0]) return;
+                const f = this.files[0];
+                const cfg = pdfLimits[fieldName];
+                const maxBytes = cfg.maxMB * 1024 * 1024;
+                const ext = (f.name.split('.').pop() || '').toLowerCase();
+                if (ext && ext !== 'pdf' && f.type && f.type !== 'application/pdf') {
+                    alert(cfg.label + ' mestilah dalam format fail PDF sahaja. Sila tukar gambar kepada PDF terlebih dahulu.');
+                    this.value = '';
+                    return;
+                }
+                if (f.size > maxBytes) {
+                    const sizeMB = (f.size / (1024 * 1024)).toFixed(1);
+                    alert('Saiz ' + cfg.label + ' (' + sizeMB + 'MB) melebihi had maksimum ' + cfg.maxMB + 'MB. Sila mampatkan fail PDF terlebih dahulu.');
+                    this.value = '';
+                    return;
                 }
             });
-        }
+        });
 
         const icInput = document.getElementById('no_kp');
         if (icInput) {
@@ -2300,16 +2317,39 @@ if (
             });
         }
 
-        // Pengesahan sebelum hantar borang
+        // Pengesahan sebelum hantar borang + elak klik berganda (terutama di telefon)
         const form = document.querySelector('form');
-        if (form && icInput) {
+        if (form) {
+            let isSubmitting = false;
             form.addEventListener('submit', function(e) {
-                const icVal = icInput.value.trim();
-                if (!/^\d{6}-(01|21|22|23|24)-\d{4}$/.test(icVal)) {
+                if (isSubmitting) {
                     e.preventDefault();
-                    alert('Permohonan hanya dibenarkan untuk pemegang No. Kad Pengenalan kod negeri Johor (01, 21, 22, 23, 24). Sila kemaskini di Profil Saya.');
-                    icInput.focus();
                     return false;
+                }
+                if (icInput) {
+                    const icVal = icInput.value.trim();
+                    if (!/^\d{6}-(01|21|22|23|24)-\d{4}$/.test(icVal)) {
+                        e.preventDefault();
+                        alert('Permohonan hanya dibenarkan untuk pemegang No. Kad Pengenalan kod negeri Johor (01, 21, 22, 23, 24). Sila kemaskini di Profil Saya.');
+                        icInput.focus();
+                        return false;
+                    }
+                }
+                // Semak jumlah saiz keseluruhan fail (elak melebihi had 40MB POST)
+                let totalBytes = 0;
+                form.querySelectorAll('input[type="file"]').forEach(function(inp) {
+                    if (inp.files && inp.files[0]) totalBytes += inp.files[0].size;
+                });
+                if (totalBytes > 40 * 1024 * 1024) {
+                    e.preventDefault();
+                    alert('Jumlah saiz semua fail yang dimuat naik (' + (totalBytes / (1024 * 1024)).toFixed(1) + 'MB) melebihi had 40MB. Sila mampatkan fail PDF anda terlebih dahulu.');
+                    return false;
+                }
+                isSubmitting = true;
+                const submitBtn = form.querySelector('button[type="submit"]');
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Menghantar permohonan... Sila tunggu';
                 }
             });
         }

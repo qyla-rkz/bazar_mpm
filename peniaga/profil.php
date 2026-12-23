@@ -82,26 +82,37 @@ function resolveProfilePic($pic) {
 }
 
 // 0. KEMASKINI GAMBAR PROFIL & GAMBAR PEMOHON (TERUS DARI AVATAR BANNER)
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_avatar') {
+if (isPostSizeExceeded()) {
+    $errorMsg = 'Saiz gambar yang dimuat naik terlalu besar dan melebihi had pelayan. Sila pilih gambar yang lebih kecil (maksimum 5MB).';
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_avatar') {
     $curId = $peniaga ? (int)$peniaga['id_peniaga'] : 0;
     if ($curId > 0 && isset($_FILES['gambar_pemohon']) && $_FILES['gambar_pemohon']['error'] !== UPLOAD_ERR_NO_FILE) {
         $file = $_FILES['gambar_pemohon'];
         if ($file['error'] !== UPLOAD_ERR_OK) {
-            $errorMsg = 'Ralat semasa memuat naik gambar. Sila cuba lagi.';
+            $errorMsg = getUploadErrorMessage((int)$file['error'], 'Gambar Pemohon', '5MB');
         } else {
             $fileSize = $file['size'];
             $fileTmp  = $file['tmp_name'];
             $fileName = $file['name'];
             $fileExt  = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
-            $allowedExts = ['jpg', 'jpeg', 'png'];
-            $allowedMimes = ['image/jpeg', 'image/png'];
+            $allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
+            $allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+            $mimeToExt = [
+                'image/jpeg' => 'jpg',
+                'image/png'  => 'png',
+                'image/webp' => 'webp',
+            ];
             $finfo = function_exists('finfo_open') ? finfo_open(FILEINFO_MIME_TYPE) : false;
-            $detectedMime = $finfo ? finfo_file($finfo, $fileTmp) : '';
+            $detectedMime = $finfo ? strtolower((string)finfo_file($finfo, $fileTmp)) : '';
             if ($finfo) finfo_close($finfo);
             $imgInfo = @getimagesize($fileTmp);
 
+            if ($fileExt === '' && isset($mimeToExt[$detectedMime])) {
+                $fileExt = $mimeToExt[$detectedMime];
+            }
+
             if (!in_array($fileExt, $allowedExts, true) || ($detectedMime !== '' && !in_array($detectedMime, $allowedMimes, true)) || $imgInfo === false) {
-                $errorMsg = 'Format gambar tidak sah. Sila muat naik fail JPG, JPEG atau PNG yang sah sahaja.';
+                $errorMsg = 'Format gambar tidak sah. Sila muat naik fail JPG, JPEG, PNG atau WEBP yang sah sahaja.';
             } elseif ($fileSize > 5 * 1024 * 1024) {
                 $errorMsg = 'Saiz gambar melebihi had maksimum 5MB.';
             } else {
@@ -1023,10 +1034,10 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
 
         <!-- Profile Top Banner -->
         <div class="profile-header-banner">
-            <form method="POST" action="profil.php" enctype="multipart/form-data" id="avatarUploadForm" style="margin:0;">
+            <form method="POST" action="profil.php" enctype="multipart/form-data" id="avatarUploadForm" style="margin:0; position:relative;">
                 <input type="hidden" name="action" value="update_avatar">
-                <input type="file" name="gambar_pemohon" id="avatarFileInput" accept="image/jpeg,image/png,image/jpg" style="display:none;" onchange="handleAvatarUpload(this)">
-                <div class="profile-avatar-upload-wrap" onclick="document.getElementById('avatarFileInput').click();" title="Klik untuk tukar Gambar Profil / Gambar Pemohon (JPG/PNG, maks 5MB)">
+                <input type="file" name="gambar_pemohon" id="avatarFileInput" accept="image/jpeg,image/png,image/webp,image/*" style="position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;" onchange="handleAvatarUpload(this)">
+                <label for="avatarFileInput" class="profile-avatar-upload-wrap" style="cursor:pointer; margin:0;" title="Klik untuk tukar Gambar Profil / Gambar Pemohon (JPG/PNG/WEBP, maks 5MB)">
                     <?php if (!empty($userPic)): ?>
                         <img id="bannerAvatarPreview" src="<?= htmlspecialchars($userPic) ?>" alt="Avatar" class="profile-avatar-large" referrerpolicy="no-referrer" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
                         <div id="bannerAvatarPlaceholder" class="profile-placeholder-large" style="display: none;"><?= htmlspecialchars(strtoupper(substr($userName, 0, 1))) ?></div>
@@ -1041,7 +1052,7 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
                     <span class="avatar-camera-badge" aria-label="Tukar Gambar Profil">
                         <i class="bi bi-camera-fill"></i>
                     </span>
-                </div>
+                </label>
             </form>
             <div class="profile-banner-info">
                 <h1><?= htmlspecialchars($userName) ?></h1>
@@ -1052,13 +1063,13 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
                     </div>
 
                     <?php if (!empty($peniaga['gambar_pemohon'])): ?>
-                        <button type="button" class="sync-badge border-0 text-white" style="background: rgba(16, 185, 129, 0.28); cursor:pointer;" onclick="document.getElementById('avatarFileInput').click();">
+                        <label for="avatarFileInput" class="sync-badge border-0 text-white" style="background: rgba(16, 185, 129, 0.28); cursor:pointer; margin:0;">
                             <i class="bi bi-camera-fill"></i> Tukar Gambar Pemohon
-                        </button>
+                        </label>
                     <?php else: ?>
-                        <button type="button" class="sync-badge border-0 text-white" style="background: rgba(245, 158, 11, 0.45); cursor:pointer;" onclick="document.getElementById('avatarFileInput').click();">
+                        <label for="avatarFileInput" class="sync-badge border-0 text-white" style="background: rgba(245, 158, 11, 0.45); cursor:pointer; margin:0;">
                             <i class="bi bi-exclamation-circle-fill"></i> Muat Naik Gambar Pemohon (Wajib)
-                        </button>
+                        </label>
                     <?php endif; ?>
                 </div>
 
@@ -1704,37 +1715,121 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
             });
         }
 
-        // Live preview & auto-submit for banner avatar upload (Gambar Profil & Gambar Pemohon)
+        // Live preview, auto-compress untuk gambar kamera telefon/tablet & auto-submit
         function handleAvatarUpload(input) {
-            if (input.files && input.files[0]) {
-                const file = input.files[0];
-                const allowedTypes = ['image/jpeg', 'image/png', 'image/jpg'];
-                if (file.type && !allowedTypes.includes(file.type.toLowerCase())) {
-                    alert('Format gambar tidak sah. Sila muat naik fail JPG, JPEG atau PNG sahaja.');
-                    input.value = '';
-                    return;
+            if (!input.files || !input.files[0]) return;
+            const file = input.files[0];
+            const form = document.getElementById('avatarUploadForm');
+            const imgEl = document.getElementById('bannerAvatarPreview');
+            const placeholder = document.getElementById('bannerAvatarPlaceholder');
+            const overlay = document.querySelector('.avatar-hover-overlay');
+
+            const setUploadingUI = () => {
+                if (overlay) {
+                    overlay.style.opacity = '1';
+                    overlay.innerHTML = '<span class="spinner-border spinner-border-sm"></span><span>Memuat naik...</span>';
                 }
+            };
+
+            const submitDirect = () => {
                 if (file.size > 5 * 1024 * 1024) {
                     alert('Saiz fail gambar melebihi 5MB. Sila pilih gambar yang lebih kecil.');
                     input.value = '';
                     return;
                 }
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    const img = document.getElementById('bannerAvatarPreview');
-                    const placeholder = document.getElementById('bannerAvatarPlaceholder');
-                    if (img) {
-                        img.src = e.target.result;
-                        img.style.display = 'block';
-                    }
-                    if (placeholder) {
-                        placeholder.style.display = 'none';
-                    }
-                    const form = document.getElementById('avatarUploadForm');
-                    if (form) form.submit();
-                };
-                reader.readAsDataURL(file);
+                setUploadingUI();
+                if (form) form.submit();
+            };
+
+            // Jika bukan imej langsung, tolak awal
+            const isLikelyImage = (file.type && file.type.toLowerCase().startsWith('image/')) ||
+                /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || '');
+            if (!isLikelyImage) {
+                alert('Format gambar tidak sah. Sila muat naik fail JPG, JPEG, PNG atau WEBP sahaja.');
+                input.value = '';
+                return;
             }
+
+            // Mampatkan & tukar ke JPEG secara automatik (selesaikan isu gambar kamera phone >5MB / format pelik)
+            const canCompress = typeof HTMLCanvasElement !== 'undefined' && typeof DataTransfer !== 'undefined';
+            const needsCompress = file.size > 1 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes((file.type || '').toLowerCase());
+
+            if (!canCompress || !needsCompress) {
+                if (file.size > 5 * 1024 * 1024) {
+                    alert('Saiz fail gambar melebihi 5MB. Sila pilih gambar yang lebih kecil.');
+                    input.value = '';
+                    return;
+                }
+                setUploadingUI();
+                if (form) form.submit();
+                return;
+            }
+
+            setUploadingUI();
+            const objUrl = URL.createObjectURL(file);
+            const tmpImg = new Image();
+            tmpImg.onload = function() {
+                try {
+                    const maxDim = 1200;
+                    let w = tmpImg.naturalWidth || tmpImg.width;
+                    let h = tmpImg.naturalHeight || tmpImg.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w >= h) {
+                            h = Math.round(h * (maxDim / w));
+                            w = maxDim;
+                        } else {
+                            w = Math.round(w * (maxDim / h));
+                            h = maxDim;
+                        }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(tmpImg, 0, 0, w, h);
+                    URL.revokeObjectURL(objUrl);
+
+                    canvas.toBlob(function(blob) {
+                        if (!blob) {
+                            submitDirect();
+                            return;
+                        }
+                        if (imgEl) {
+                            imgEl.src = URL.createObjectURL(blob);
+                            imgEl.style.display = 'block';
+                        }
+                        if (placeholder) placeholder.style.display = 'none';
+
+                        try {
+                            const baseName = (file.name || 'gambar_pemohon').replace(/\.[^.]+$/, '');
+                            const compressedFile = new File([blob], baseName + '.jpg', { type: 'image/jpeg', lastModified: Date.now() });
+                            const dt = new DataTransfer();
+                            dt.items.add(compressedFile);
+                            input.files = dt.files;
+                            if (form) form.submit();
+                        } catch (dtErr) {
+                            submitDirect();
+                        }
+                    }, 'image/jpeg', 0.85);
+                } catch (e) {
+                    URL.revokeObjectURL(objUrl);
+                    submitDirect();
+                }
+            };
+            tmpImg.onerror = function() {
+                URL.revokeObjectURL(objUrl);
+                if (/\.(heic|heif)$/i.test(file.name || '')) {
+                    alert('Format gambar HEIC daripada peranti Apple tidak disokong terus oleh pelayan. Sila pilih gambar dari Galeri Foto (Photo Library) atau tukar kepada JPG/PNG.');
+                    input.value = '';
+                    if (overlay) {
+                        overlay.style.opacity = '';
+                        overlay.innerHTML = '<i class="bi bi-camera-fill" style="font-size:1.1rem;"></i><span>Tukar Gambar</span>';
+                    }
+                    return;
+                }
+                submitDirect();
+            };
+            tmpImg.src = objUrl;
         }
     </script>
 

@@ -210,10 +210,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // =========================================================
 // DATA & STATISTIK
 // =========================================================
-$statMenunggu = (int)($conn->query("SELECT COUNT(*) AS c FROM permohonan_bazar WHERE status_buka_kemaskini = 'Menunggu Kelulusan'")->fetch_assoc()['c'] ?? 0);
-$statLulus = (int)($conn->query("SELECT COUNT(*) AS c FROM permohonan_bazar WHERE status_buka_kemaskini = 'Diluluskan'")->fetch_assoc()['c'] ?? 0);
-$statSelesai = (int)($conn->query("SELECT COUNT(*) AS c FROM permohonan_bazar WHERE status_buka_kemaskini = 'Telah Dikemaskini'")->fetch_assoc()['c'] ?? 0);
-$statTolak = (int)($conn->query("SELECT COUNT(*) AS c FROM permohonan_bazar WHERE status_buka_kemaskini = 'Ditolak'")->fetch_assoc()['c'] ?? 0);
+$statMenunggu = (int)($conn->query("SELECT COUNT(*) AS c FROM permohonan_bazar WHERE mohon_buka_kemaskini = 1 AND status_buka_kemaskini = 'Menunggu Kelulusan'")->fetch_assoc()['c'] ?? 0);
+$statLulus = (int)($conn->query("SELECT COUNT(*) AS c FROM permohonan_bazar WHERE mohon_buka_kemaskini = 1 AND status_buka_kemaskini = 'Diluluskan'")->fetch_assoc()['c'] ?? 0);
+$statSelesai = (int)($conn->query("SELECT COUNT(*) AS c FROM permohonan_bazar WHERE mohon_buka_kemaskini = 1 AND status_buka_kemaskini = 'Telah Dikemaskini'")->fetch_assoc()['c'] ?? 0);
+$statTolak = (int)($conn->query("SELECT COUNT(*) AS c FROM permohonan_bazar WHERE mohon_buka_kemaskini = 1 AND status_buka_kemaskini = 'Ditolak'")->fetch_assoc()['c'] ?? 0);
 $statJumlah = $statMenunggu + $statLulus + $statSelesai + $statTolak;
 
 // Tapisan / Filter & Tab
@@ -229,7 +229,7 @@ if (!in_array($activeTab, ['senarai', 'sejarah'], true)) {
 $carian = trim($_GET['carian'] ?? '');
 $tahunFilter = trim($_GET['tahun'] ?? 'Semua');
 
-$whereClauses = ["(mohon_buka_kemaskini = 1 OR status_buka_kemaskini != 'Tiada')"];
+$whereClauses = ["mohon_buka_kemaskini = 1"];
 $params = [];
 $types = "";
 

@@ -20,20 +20,36 @@ RedirectMatch 403 (^|/)vendor(/|$)
 Options -Indexes
 
 # 3b. Matikan paparan ralat PHP kepada pengguna awam (Production / APP_DEBUG=false)
+#     & tingkatkan had muat naik fail untuk permohonan/kemaskini (telefon & tablet)
 <IfModule mod_php.c>
     php_flag display_errors Off
     php_flag display_startup_errors Off
     php_flag log_errors On
+    php_value upload_max_filesize 15M
+    php_value post_max_size 45M
+    php_value max_file_uploads 10
+    php_value max_execution_time 120
+    php_value max_input_time 120
 </IfModule>
 <IfModule mod_php7.c>
     php_flag display_errors Off
     php_flag display_startup_errors Off
     php_flag log_errors On
+    php_value upload_max_filesize 15M
+    php_value post_max_size 45M
+    php_value max_file_uploads 10
+    php_value max_execution_time 120
+    php_value max_input_time 120
 </IfModule>
 <IfModule mod_php8.c>
     php_flag display_errors Off
     php_flag display_startup_errors Off
     php_flag log_errors On
+    php_value upload_max_filesize 15M
+    php_value post_max_size 45M
+    php_value max_file_uploads 10
+    php_value max_execution_time 120
+    php_value max_input_time 120
 </IfModule>
 
 # 4. Header Keselamatan HTTP (HTTP Security Headers)

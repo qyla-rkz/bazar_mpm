@@ -514,6 +514,92 @@ if (!function_exists('renderTabSessionGuard')) {
     }
 }
 
+if (!function_exists('isPostSizeExceeded')) {
+    function isPostSizeExceeded(): bool {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            return false;
+        }
+        $contentLength = (int)($_SERVER['CONTENT_LENGTH'] ?? 0);
+        return ($contentLength > 0 && empty($_POST) && empty($_FILES));
+    }
+}
+
+if (!function_exists('getUploadErrorMessage')) {
+    function getUploadErrorMessage(int $errorCode, string $label = 'Fail', string $limitText = ''): string {
+        switch ($errorCode) {
+            case UPLOAD_ERR_INI_SIZE:
+            case UPLOAD_ERR_FORM_SIZE:
+                $extra = $limitText !== '' ? ' (had maksimum ' . $limitText . ')' : '';
+                return 'Saiz ' . $label . ' terlalu besar dan melebihi had muat naik pelayan' . $extra . '. Sila mampatkan fail dan cuba lagi.';
+            case UPLOAD_ERR_PARTIAL:
+                return 'Muat naik ' . $label . ' terputus separuh jalan (sambungan internet tidak stabil). Sila cuba lagi.';
+            case UPLOAD_ERR_NO_FILE:
+                return 'Sila muat naik: ' . $label . '.';
+            case UPLOAD_ERR_NO_TMP_DIR:
+            case UPLOAD_ERR_CANT_WRITE:
+            case UPLOAD_ERR_EXTENSION:
+                return 'Ralat pelayan semasa memproses ' . $label . '. Sila cuba sebentar lagi.';
+            default:
+                return $label . ' gagal dimuat naik. Sila cuba lagi.';
+        }
+    }
+}
+
+if (!function_exists('isValidPdfUpload')) {
+    /**
+     * Sahkan fail PDF secara tepat dan serasi dengan aplikasi pengimbas telefon/tablet
+     * (CamScanner, Adobe Scan, iOS Notes, WhatsApp PDF, dsb.) yang kadang-kadang
+     * menghantar MIME type application/x-pdf atau application/octet-stream.
+     */
+    function isValidPdfUpload(string $tmpPath, string $originalName = ''): bool {
+        if ($tmpPath === '' || !is_readable($tmpPath)) {
+            return false;
+        }
+
+        // Semak sambungan fail jika wujud (sesetengah telefon Android tidak sertakan extension dari content provider)
+        $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+        if ($ext !== '' && $ext !== 'pdf') {
+            return false;
+        }
+
+        // Semak magic bytes %PDF- dalam 1024 bait pertama (mengikut spesifikasi PDF)
+        $fh = @fopen($tmpPath, 'rb');
+        if (!$fh) {
+            return false;
+        }
+        $header = fread($fh, 1024);
+        fclose($fh);
+
+        if ($header === false || strpos($header, '%PDF-') === false) {
+            return false;
+        }
+
+        // Semak MIME type menggunakan finfo jika tersedia
+        if (function_exists('finfo_open')) {
+            $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+            if ($finfo) {
+                $mime = strtolower((string)@finfo_file($finfo, $tmpPath));
+                @finfo_close($finfo);
+                $allowedPdfMimes = [
+                    'application/pdf',
+                    'application/x-pdf',
+                    'application/acrobat',
+                    'application/vnd.pdf',
+                    'text/pdf',
+                    'text/x-pdf',
+                    'application/octet-stream',
+                    'binary/octet-stream',
+                ];
+                if ($mime !== '' && !in_array($mime, $allowedPdfMimes, true)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+}
+
 // Laksanakan header keselamatan dan parameter kuki sesi secara automatik
 applySecurityHeaders();
 configureSecureSession();
