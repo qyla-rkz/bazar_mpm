@@ -218,7 +218,7 @@ $statJumlah = $statMenunggu + $statLulus + $statSelesai + $statTolak;
 
 // Tapisan / Filter & Tab
 $activeTab = trim($_GET['tab'] ?? 'senarai');
-$filterStatus = trim($_GET['status'] ?? 'Menunggu Kelulusan');
+$filterStatus = trim($_GET['status'] ?? 'Semua');
 if ($filterStatus === 'Telah Dikemaskini') {
     $activeTab = 'sejarah';
 }
@@ -227,7 +227,7 @@ if (!in_array($activeTab, ['senarai', 'sejarah'], true)) {
 }
 
 $carian = trim($_GET['carian'] ?? '');
-$tahunFilter = trim($_GET['tahun'] ?? date('Y'));
+$tahunFilter = trim($_GET['tahun'] ?? 'Semua');
 
 $whereClauses = ["(mohon_buka_kemaskini = 1 OR status_buka_kemaskini != 'Tiada')"];
 $params = [];
@@ -254,7 +254,7 @@ if ($carian !== '') {
     $types .= "ssss";
 }
 
-if (!empty($tahunFilter)) {
+if ($tahunFilter !== '' && $tahunFilter !== 'Semua') {
     $whereClauses[] = "tahun_bazar = ?";
     $params[] = $tahunFilter;
     $types .= "s";
@@ -270,13 +270,16 @@ $sqlList = "SELECT id, nama_penuh, no_kp, no_telefon, gmail, username, lokasi_ba
             WHERE {$whereSql}
             ORDER BY {$orderBySql}";
 
+$senaraiPermohonan = [];
 $stmtL = $conn->prepare($sqlList);
-if (!empty($params)) {
-    $stmtL->bind_param($types, ...$params);
+if ($stmtL) {
+    if (!empty($params)) {
+        $stmtL->bind_param($types, ...$params);
+    }
+    $stmtL->execute();
+    $senaraiPermohonan = $stmtL->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmtL->close();
 }
-$stmtL->execute();
-$senaraiPermohonan = $stmtL->get_result()->fetch_all(MYSQLI_ASSOC);
-$stmtL->close();
 
 // Dapatkan senarai tahun untuk dropdown (gabungkan rekod permohonan dan tetapan sesi)
 $tahunList = [];
@@ -758,6 +761,7 @@ $kunciLabelMap = [
             <!-- Tahun Filter -->
             <div class="<?= $activeTab === 'sejarah' ? 'col-md-3' : 'col-md-2' ?> col-sm-6">
                 <select name="tahun" class="form-select form-select-sm">
+                    <option value="Semua" <?= ($tahunFilter === '' || $tahunFilter === 'Semua') ? 'selected' : '' ?>>-- Semua Tahun --</option>
                     <?php foreach ($tahunList as $th): ?>
                         <option value="<?= htmlspecialchars($th) ?>" <?= $tahunFilter == $th ? 'selected' : '' ?>>Tahun <?= htmlspecialchars($th) ?></option>
                     <?php endforeach; ?>
