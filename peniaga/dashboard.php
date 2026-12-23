@@ -1780,27 +1780,18 @@ function resolveDocUrl($docPath, $username = '') {
                         <?php
                         $jmlhPetak = (int)$loc['jumlah_petak'];
                         $jmlhPeniagaDiperlukan = (int)($loc['jumlah_peniaga_diperlukan'] ?? $jmlhPetak);
-                        $diluluskan = (int)$loc['jumlah_diluluskan'];
                         $jmlhPemohon = (int)($loc['jumlah_pemohon'] ?? 0);
-                        $baki = max(0, $jmlhPetak - $diluluskan);
-                        $isPenuh = ($jmlhPetak > 0 && $baki === 0);
                         ?>
                         <div class="col-md-6 col-lg-4">
-                            <div class="card border-0 shadow-sm rounded-4 p-3 h-100 d-flex flex-column justify-content-between" style="background:#ffffff; border:1px solid <?= $isPenuh ? '#fecaca' : '#e2e8f0' ?> !important;">
+                            <div class="card border-0 shadow-sm rounded-4 p-3 h-100 d-flex flex-column justify-content-between" style="background:#ffffff; border:1px solid #e2e8f0 !important;">
                                 <div>
                                     <div class="d-flex align-items-center justify-content-between mb-2">
-                                        <div style="width:36px; height:36px; border-radius:10px; background:<?= $isPenuh ? '#fee2e2' : '#e6f4f2' ?>; color:<?= $isPenuh ? '#dc2626' : '#00897b' ?>; display:flex; align-items:center; justify-content:center; font-size:1.1rem;">
+                                        <div style="width:36px; height:36px; border-radius:10px; background:#e6f4f2; color:#00897b; display:flex; align-items:center; justify-content:center; font-size:1.1rem;">
                                             <i class="bi bi-shop"></i>
                                         </div>
-                                        <?php if ($isPenuh): ?>
-                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 rounded-pill" style="font-size:0.72rem;">
-                                                <i class="bi bi-x-circle-fill me-1"></i> Penuh
-                                            </span>
-                                        <?php else: ?>
-                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill" style="font-size:0.72rem;">
-                                                <i class="bi bi-check-circle-fill me-1"></i> Dibuka
-                                            </span>
-                                        <?php endif; ?>
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill" style="font-size:0.72rem;">
+                                            <i class="bi bi-check-circle-fill me-1"></i> Dibuka
+                                        </span>
                                     </div>
                                     <h6 class="fw-bold text-dark mb-2" style="font-size:0.95rem;">
                                         <?= htmlspecialchars($loc['nama_lokasi']) ?>
@@ -1818,11 +1809,7 @@ function resolveDocUrl($docPath, $username = '') {
                                     </div>
                                 </div>
                                 <div>
-                                    <?php if ($isPenuh): ?>
-                                        <button class="btn btn-secondary btn-sm w-100 fw-semibold" disabled style="border-radius:8px; font-size:0.8rem;">
-                                            <i class="bi bi-lock me-1"></i> Kuota Penuh
-                                        </button>
-                                    <?php elseif ($sudahMohonTahunIni): ?>
+                                    <?php if ($sudahMohonTahunIni): ?>
                                         <button class="btn btn-outline-secondary btn-sm w-100 fw-semibold" disabled style="border-radius:8px; font-size:0.8rem;" title="Had 1 permohonan setahun bagi setiap No. Kad Pengenalan">
                                             <i class="bi bi-check-circle me-1"></i> Sudah Memohon Tahun <?= (int)$tahunAktifBazar ?>
                                         </button>

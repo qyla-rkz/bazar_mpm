@@ -212,22 +212,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // =========================================================
 $statMenunggu = (int)($conn->query("SELECT COUNT(*) AS c FROM permohonan_bazar WHERE status_buka_kemaskini = 'Menunggu Kelulusan'")->fetch_assoc()['c'] ?? 0);
 $statLulus = (int)($conn->query("SELECT COUNT(*) AS c FROM permohonan_bazar WHERE status_buka_kemaskini = 'Diluluskan'")->fetch_assoc()['c'] ?? 0);
+$statSelesai = (int)($conn->query("SELECT COUNT(*) AS c FROM permohonan_bazar WHERE status_buka_kemaskini = 'Telah Dikemaskini'")->fetch_assoc()['c'] ?? 0);
 $statTolak = (int)($conn->query("SELECT COUNT(*) AS c FROM permohonan_bazar WHERE status_buka_kemaskini = 'Ditolak'")->fetch_assoc()['c'] ?? 0);
-$statJumlah = $statMenunggu + $statLulus + $statTolak;
+$statJumlah = $statMenunggu + $statLulus + $statSelesai + $statTolak;
 
-// Tapisan / Filter
+// Tapisan / Filter & Tab
+$activeTab = trim($_GET['tab'] ?? 'senarai');
 $filterStatus = trim($_GET['status'] ?? 'Menunggu Kelulusan');
+if ($filterStatus === 'Telah Dikemaskini') {
+    $activeTab = 'sejarah';
+}
+if (!in_array($activeTab, ['senarai', 'sejarah'], true)) {
+    $activeTab = 'senarai';
+}
+
 $carian = trim($_GET['carian'] ?? '');
 $tahunFilter = trim($_GET['tahun'] ?? date('Y'));
 
-$whereClauses = ["mohon_buka_kemaskini = 1 OR status_buka_kemaskini != 'Tiada'"];
+$whereClauses = ["(mohon_buka_kemaskini = 1 OR status_buka_kemaskini != 'Tiada')"];
 $params = [];
 $types = "";
 
-if ($filterStatus !== '' && $filterStatus !== 'Semua') {
-    $whereClauses[] = "status_buka_kemaskini = ?";
-    $params[] = $filterStatus;
-    $types .= "s";
+if ($activeTab === 'sejarah') {
+    $whereClauses[] = "status_buka_kemaskini = 'Telah Dikemaskini'";
+} else {
+    $whereClauses[] = "status_buka_kemaskini != 'Telah Dikemaskini'";
+    if ($filterStatus !== '' && $filterStatus !== 'Semua') {
+        $whereClauses[] = "status_buka_kemaskini = ?";
+        $params[] = $filterStatus;
+        $types .= "s";
+    }
 }
 
 if ($carian !== '') {
@@ -247,12 +261,14 @@ if (!empty($tahunFilter)) {
 }
 
 $whereSql = implode(" AND ", $whereClauses);
-$sqlList = "SELECT id, nama_penuh, no_kp, no_telefon, gmail, username, lokasi_bazar, pilihan_petak, kategori_jualan, jenis_kategori_jualan, status, mohon_buka_kemaskini, status_buka_kemaskini, sebab_mohon_kemaskini, staf_mohon_kemaskini, tarikh_mohon_kemaskini, diluluskan_oleh_superadmin, tarikh_lulus_kemaskini, catatan_superadmin, maklumat_dikunci, tahun_bazar
+$orderBySql = $activeTab === 'sejarah'
+    ? "tarikh_kemaskini DESC, tarikh_lulus_kemaskini DESC, id DESC"
+    : "CASE WHEN status_buka_kemaskini = 'Menunggu Kelulusan' THEN 1 ELSE 2 END ASC, tarikh_mohon_kemaskini DESC, id DESC";
+
+$sqlList = "SELECT id, nama_penuh, no_kp, no_telefon, gmail, username, lokasi_bazar, pilihan_petak, kategori_jualan, jenis_kategori_jualan, status, mohon_buka_kemaskini, status_buka_kemaskini, sebab_mohon_kemaskini, staf_mohon_kemaskini, tarikh_mohon_kemaskini, diluluskan_oleh_superadmin, tarikh_lulus_kemaskini, tarikh_tamat_kemaskini, tarikh_kemaskini, catatan_superadmin, maklumat_dikunci, tahun_bazar
             FROM permohonan_bazar
             WHERE {$whereSql}
-            ORDER BY 
-                CASE WHEN status_buka_kemaskini = 'Menunggu Kelulusan' THEN 1 ELSE 2 END ASC,
-                tarikh_mohon_kemaskini DESC, id DESC";
+            ORDER BY {$orderBySql}";
 
 $stmtL = $conn->prepare($sqlList);
 if (!empty($params)) {
@@ -340,7 +356,7 @@ $kunciLabelMap = [
 
     .stat-badge-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
         gap: 15px;
         margin-bottom: 25px;
     }
@@ -492,6 +508,50 @@ $kunciLabelMap = [
         color: #334155;
         margin-bottom: 6px;
     }
+
+    .bk-tab-nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 18px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid #edf2f1;
+    }
+
+    .bk-tab-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 9px 16px;
+        border-radius: 10px;
+        font-size: 13.5px;
+        font-weight: 700;
+        text-decoration: none;
+        color: #475569;
+        background: #f8fafc;
+        border: 1.5px solid #e2e8f0;
+        transition: all 0.15s ease;
+    }
+
+    .bk-tab-link:hover {
+        background: #f1f5f9;
+        color: #0f172a;
+        border-color: #cbd5e1;
+    }
+
+    .bk-tab-link.active {
+        background: #164e47;
+        color: #ffffff;
+        border-color: #164e47;
+        box-shadow: 0 3px 10px rgba(22, 78, 71, 0.18);
+    }
+
+    .bk-tab-link.active-sejarah {
+        background: #5b21b6;
+        color: #ffffff;
+        border-color: #5b21b6;
+        box-shadow: 0 3px 10px rgba(91, 33, 182, 0.18);
+    }
 </style>
 
 <div class="buka-kemaskini-wrap">
@@ -523,7 +583,7 @@ $kunciLabelMap = [
 
     <!-- Statistik Ringkas -->
     <div class="stat-badge-grid">
-        <a href="dashboard.php?page=buka_kemaskini&status=Menunggu+Kelulusan" class="stat-card-custom" style="<?= $statMenunggu > 0 ? 'border: 2px solid #f59e0b; background: #fffdf5;' : '' ?>">
+        <a href="dashboard.php?page=buka_kemaskini&tab=senarai&status=Menunggu+Kelulusan" class="stat-card-custom" style="<?= $statMenunggu > 0 ? 'border: 2px solid #f59e0b; background: #fffdf5;' : '' ?>">
             <div class="stat-card-icon" style="background: #fef3c7; color: #d97706;">
                 <i class="bi bi-hourglass-split"></i>
             </div>
@@ -533,7 +593,7 @@ $kunciLabelMap = [
             </div>
         </a>
 
-        <a href="dashboard.php?page=buka_kemaskini&status=Diluluskan" class="stat-card-custom">
+        <a href="dashboard.php?page=buka_kemaskini&tab=senarai&status=Diluluskan" class="stat-card-custom">
             <div class="stat-card-icon" style="background: #e6f4f2; color: #16866a;">
                 <i class="bi bi-check2-circle"></i>
             </div>
@@ -543,7 +603,17 @@ $kunciLabelMap = [
             </div>
         </a>
 
-        <a href="dashboard.php?page=buka_kemaskini&status=Ditolak" class="stat-card-custom">
+        <a href="dashboard.php?page=buka_kemaskini&tab=sejarah" class="stat-card-custom" style="<?= $activeTab === 'sejarah' ? 'border: 2px solid #7c3aed; background: #faf5ff;' : '' ?>">
+            <div class="stat-card-icon" style="background: #ede9fe; color: #6d28d9;">
+                <i class="bi bi-clock-history"></i>
+            </div>
+            <div class="stat-card-info">
+                <h4 style="<?= $activeTab === 'sejarah' ? 'color: #6d28d9;' : '' ?>"><?= number_format($statSelesai) ?></h4>
+                <span>Sejarah Kemas Kini</span>
+            </div>
+        </a>
+
+        <a href="dashboard.php?page=buka_kemaskini&tab=senarai&status=Ditolak" class="stat-card-custom">
             <div class="stat-card-icon" style="background: #fee2e2; color: #dc2626;">
                 <i class="bi bi-x-circle"></i>
             </div>
@@ -553,7 +623,7 @@ $kunciLabelMap = [
             </div>
         </a>
 
-        <a href="dashboard.php?page=buka_kemaskini&status=Semua" class="stat-card-custom">
+        <a href="dashboard.php?page=buka_kemaskini&tab=senarai&status=Semua" class="stat-card-custom">
             <div class="stat-card-icon" style="background: #e0f2fe; color: #0284c7;">
                 <i class="bi bi-folder2-open"></i>
             </div>
@@ -621,13 +691,39 @@ $kunciLabelMap = [
 
     <!-- Panel Utama -->
     <div class="card-panel">
+        <!-- Tab Navigasi: Senarai Permintaan vs Sejarah Buka Kemas Kini -->
+        <div class="bk-tab-nav">
+            <a href="dashboard.php?page=buka_kemaskini&tab=senarai&tahun=<?= urlencode($tahunFilter) ?>"
+               class="bk-tab-link <?= $activeTab === 'senarai' ? 'active' : '' ?>">
+                <i class="bi bi-card-checklist"></i>
+                <span>Senarai Permintaan</span>
+                <?php if ($statMenunggu > 0): ?>
+                    <span class="badge bg-warning text-dark rounded-pill"><?= number_format($statMenunggu) ?></span>
+                <?php endif; ?>
+            </a>
+            <a href="dashboard.php?page=buka_kemaskini&tab=sejarah&tahun=<?= urlencode($tahunFilter) ?>"
+               class="bk-tab-link <?= $activeTab === 'sejarah' ? 'active-sejarah' : '' ?>">
+                <i class="bi bi-clock-history"></i>
+                <span>Sejarah Buka Kemas Kini</span>
+                <span class="badge <?= $activeTab === 'sejarah' ? 'bg-light text-dark' : 'bg-secondary-subtle text-secondary' ?> rounded-pill"><?= number_format($statSelesai) ?></span>
+            </a>
+        </div>
+
         <div class="card-panel-header">
             <div>
-                <h3 class="card-panel-title">
-                    <i class="bi bi-card-checklist text-success"></i>
-                    Senarai Permintaan Buka Kemas Kini
-                </h3>
-                <span class="text-muted small">Peniaga hanya boleh mengemas kini maklumat sekiranya permohonan staf diluluskan oleh Super Admin.</span>
+                <?php if ($activeTab === 'sejarah'): ?>
+                    <h3 class="card-panel-title" style="color: #5b21b6;">
+                        <i class="bi bi-clock-history" style="color: #7c3aed;"></i>
+                        Sejarah Buka Kemas Kini (Telah Dikemaskini Peniaga)
+                    </h3>
+                    <span class="text-muted small">Rekod permohonan yang telah diluluskan buka kemas kini oleh Super Admin dan telah selesai dikemas kini oleh peniaga.</span>
+                <?php else: ?>
+                    <h3 class="card-panel-title">
+                        <i class="bi bi-card-checklist text-success"></i>
+                        Senarai Permintaan Buka Kemas Kini
+                    </h3>
+                    <span class="text-muted small">Peniaga hanya boleh mengemas kini maklumat sekiranya permohonan staf diluluskan oleh Super Admin.</span>
+                <?php endif; ?>
             </div>
             <span class="badge bg-light text-dark border px-3 py-2 fw-bold">
                 <?= count($senaraiPermohonan) ?> Rekod Dijumpai
@@ -637,27 +733,30 @@ $kunciLabelMap = [
         <!-- Bar Penapis -->
         <form method="GET" action="dashboard.php" class="row g-2 align-items-center mb-4">
             <input type="hidden" name="page" value="buka_kemaskini">
+            <input type="hidden" name="tab" value="<?= htmlspecialchars($activeTab) ?>">
 
             <!-- Carian -->
-            <div class="col-md-5 col-sm-12">
+            <div class="<?= $activeTab === 'sejarah' ? 'col-md-7' : 'col-md-5' ?> col-sm-12">
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
                     <input type="text" name="carian" class="form-control" placeholder="Cari nama pemohon, no. KP, no. telefon, lokasi..." value="<?= htmlspecialchars($carian) ?>">
                 </div>
             </div>
 
+            <?php if ($activeTab === 'senarai'): ?>
             <!-- Status Filter -->
             <div class="col-md-3 col-sm-6">
                 <select name="status" class="form-select form-select-sm">
-                    <option value="Semua" <?= $filterStatus === 'Semua' ? 'selected' : '' ?>>-- Semua Status --</option>
+                    <option value="Semua" <?= $filterStatus === 'Semua' ? 'selected' : '' ?>>-- Semua Status Aktif --</option>
                     <option value="Menunggu Kelulusan" <?= $filterStatus === 'Menunggu Kelulusan' ? 'selected' : '' ?>>Menunggu Tindakan</option>
                     <option value="Diluluskan" <?= $filterStatus === 'Diluluskan' ? 'selected' : '' ?>>Telah Diluluskan</option>
                     <option value="Ditolak" <?= $filterStatus === 'Ditolak' ? 'selected' : '' ?>>Ditolak</option>
                 </select>
             </div>
+            <?php endif; ?>
 
             <!-- Tahun Filter -->
-            <div class="col-md-2 col-sm-6">
+            <div class="<?= $activeTab === 'sejarah' ? 'col-md-3' : 'col-md-2' ?> col-sm-6">
                 <select name="tahun" class="form-select form-select-sm">
                     <?php foreach ($tahunList as $th): ?>
                         <option value="<?= htmlspecialchars($th) ?>" <?= $tahunFilter == $th ? 'selected' : '' ?>>Tahun <?= htmlspecialchars($th) ?></option>
@@ -667,10 +766,10 @@ $kunciLabelMap = [
 
             <!-- Butang Tapis & Reset -->
             <div class="col-md-2 col-sm-12 d-flex gap-1">
-                <button type="submit" class="btn btn-sm btn-success w-100">
+                <button type="submit" class="btn btn-sm <?= $activeTab === 'sejarah' ? 'btn-primary' : 'btn-success' ?> w-100">
                     <i class="bi bi-funnel"></i> Tapis
                 </button>
-                <a href="dashboard.php?page=buka_kemaskini" class="btn btn-sm btn-outline-secondary" title="Reset Tapisan">
+                <a href="dashboard.php?page=buka_kemaskini&tab=<?= urlencode($activeTab) ?>" class="btn btn-sm btn-outline-secondary" title="Reset Tapisan">
                     <i class="bi bi-arrow-counterclockwise"></i>
                 </a>
             </div>
@@ -766,6 +865,31 @@ $kunciLabelMap = [
                                                 </div>
                                             <?php endif; ?>
                                         </div>
+                                    <?php elseif ($row['status_buka_kemaskini'] === 'Telah Dikemaskini'): ?>
+                                        <span class="badge px-2 py-1" style="background: #6d28d9; color: #fff;">
+                                            <i class="bi bi-check2-all me-1"></i> Telah Dikemaskini
+                                        </span>
+                                        <div class="small text-muted mt-1" style="font-size: 11px;">
+                                            Diluluskan: <?= htmlspecialchars($row['diluluskan_oleh_superadmin'] ?: 'Super Admin') ?>
+                                            <?php if (!empty($row['tarikh_lulus_kemaskini'])): ?>
+                                                <br><?= date('d/m/Y', strtotime($row['tarikh_lulus_kemaskini'])) ?>
+                                            <?php endif; ?>
+                                            <?php if (!empty($row['tarikh_kemaskini'])): ?>
+                                                <div class="mt-1">
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 10px;">
+                                                        <i class="bi bi-pencil-square me-1"></i>
+                                                        Dikemaskini: <?= date('d/m/Y h:i A', strtotime($row['tarikh_kemaskini'])) ?>
+                                                    </span>
+                                                </div>
+                                            <?php endif; ?>
+                                            <?php if (!empty($row['status'])): ?>
+                                                <div class="mt-1">
+                                                    <span class="badge bg-light text-dark border" style="font-size: 10px;">
+                                                        Status Semasa: <?= htmlspecialchars($row['status']) ?>
+                                                    </span>
+                                                </div>
+                                            <?php endif; ?>
+                                        </div>
                                     <?php elseif ($row['status_buka_kemaskini'] === 'Ditolak'): ?>
                                         <span class="badge bg-danger px-2 py-1">
                                             <i class="bi bi-x-circle-fill me-1"></i> Ditolak
@@ -788,7 +912,7 @@ $kunciLabelMap = [
                                                 </span>
                                             <?php endforeach; ?>
                                         </div>
-                                    <?php elseif ($row['status_buka_kemaskini'] === 'Diluluskan'): ?>
+                                    <?php elseif (in_array($row['status_buka_kemaskini'], ['Diluluskan', 'Telah Dikemaskini'], true)): ?>
                                         <span class="text-muted small fst-italic">Tiada sekatan (Semua medan dibuka)</span>
                                     <?php else: ?>
                                         <span class="text-muted small">-</span>
@@ -799,7 +923,7 @@ $kunciLabelMap = [
                                         <!-- Butang Luluskan / Tetapkan Sekatan -->
                                         <button type="button" class="btn btn-sm btn-success fw-bold py-1 px-2 text-nowrap" 
                                             onclick='openLulusModal(<?= json_encode($row, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>)'>
-                                            <i class="bi bi-shield-check me-1"></i> <?= $row['status_buka_kemaskini'] === 'Diluluskan' ? 'Ubah Sekatan' : 'Lulus &amp; Kunci' ?>
+                                            <i class="bi bi-shield-check me-1"></i> <?= $row['status_buka_kemaskini'] === 'Diluluskan' ? 'Ubah Sekatan' : ($row['status_buka_kemaskini'] === 'Telah Dikemaskini' ? 'Buka Semula' : 'Lulus &amp; Kunci') ?>
                                         </button>
 
                                         <?php if ($row['status_buka_kemaskini'] === 'Menunggu Kelulusan'): ?>

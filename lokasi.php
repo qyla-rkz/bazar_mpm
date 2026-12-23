@@ -472,29 +472,6 @@ if (!$result) {
 
                     <?php while ($row = mysqli_fetch_assoc($result)): 
                         $jumlahPetak = (int) ($row['jumlah_petak'] ?? 0);
-                        $jumlahDiluluskan = (int) ($row['jumlah_diluluskan'] ?? 0);
-                        $bakiPetak = max(0, $jumlahPetak - $jumlahDiluluskan);
-                        $peratusTinggal = $jumlahPetak > 0 ? round(($bakiPetak / $jumlahPetak) * 100) : 0;
-
-                        if ($bakiPetak == 0) {
-                            $statusClass = 'full';
-                            $statusText = 'Penuh';
-                            $statusIcon = 'bi-x-circle-fill';
-                            $colorClass = 'text-red';
-                            $fillClass = 'fill-red';
-                        } elseif ($peratusTinggal <= 20) {
-                            $statusClass = 'limited';
-                            $statusText = 'Petak Terhad';
-                            $statusIcon = 'bi-exclamation-circle-fill';
-                            $colorClass = 'text-orange';
-                            $fillClass = 'fill-orange';
-                        } else {
-                            $statusClass = 'available';
-                            $statusText = 'Ada Kekosongan';
-                            $statusIcon = 'bi-check-circle-fill';
-                            $colorClass = 'text-green';
-                            $fillClass = 'fill-green';
-                        }
                     ?>
 
                         <div class="lokasi-card">
@@ -503,9 +480,9 @@ if (!$result) {
                                 <div class="lokasi-icon">
                                     <i class="bi bi-geo-alt-fill"></i>
                                 </div>
-                                <span class="badge-status <?php echo $statusClass; ?>">
-                                    <i class="bi <?php echo $statusIcon; ?>"></i>
-                                    <?php echo $statusText; ?>
+                                <span class="badge-status available">
+                                    <i class="bi bi-check-circle-fill"></i>
+                                    Dibuka
                                 </span>
                             </div>
 
@@ -518,29 +495,13 @@ if (!$result) {
                             <div class="lokasi-availability-box">
 
                                 <div class="avail-main">
-                                    <span class="avail-label">Kekosongan Tapak</span>
+                                    <span class="avail-label">Petak Ditawarkan</span>
                                     <div class="avail-numbers">
-                                        <span class="avail-baki <?php echo $colorClass; ?>">
-                                            <?php echo $bakiPetak; ?>
-                                        </span>
-                                        <span class="avail-slash">/</span>
-                                        <span class="avail-total" title="Jumlah Petak Disediakan MPM">
+                                        <span class="avail-baki text-green">
                                             <?php echo $jumlahPetak; ?>
                                         </span>
                                         <span class="avail-unit">petak</span>
                                     </div>
-                                </div>
-
-                                <div class="avail-progress-bar">
-                                    <div class="avail-fill <?php echo $fillClass; ?>" style="width: <?php echo $peratusTinggal; ?>%;"></div>
-                                </div>
-
-                                <div class="avail-subtext">
-                                    <?php if ($bakiPetak > 0): ?>
-                                        <span><i class="bi bi-info-circle"></i> <strong><?php echo $bakiPetak; ?></strong> daripada <strong><?php echo $jumlahPetak; ?></strong> petak masih tinggal</span>
-                                    <?php else: ?>
-                                        <span class="text-danger"><i class="bi bi-x-circle"></i> Semua petak telah penuh diisi</span>
-                                    <?php endif; ?>
                                 </div>
 
                                 <div class="mt-3 pt-2 border-top d-flex justify-content-end">
