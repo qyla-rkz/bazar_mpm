@@ -507,7 +507,7 @@ if (!function_exists('renderTabSessionGuard')) {
             . "var lastPing=Date.now();"
             . "function sendPing(){lastPing=Date.now();try{fetch('../api/session_ping.php',{credentials:'same-origin',cache:'no-store'}).then(function(r){if(r.status===401)triggerLogout();}).catch(function(){});}catch(e){}}"
             . "function markActivity(){var now=Date.now();lastActivity=now;if(now-lastPing>=PING_MS){sendPing();}}"
-            . "['mousemove','mousedown','keydown','scroll','touchstart','click'].forEach(function(ev){window.addEventListener(ev,markActivity,{passive:true});});"
+            . "['mousemove','mousedown','keydown','scroll','touchstart','click','input','change','focus'].forEach(function(ev){window.addEventListener(ev,markActivity,{passive:true});});"
             . "document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'){if(Date.now()-lastActivity>=IDLE_MS){triggerLogout();}else if(Date.now()-lastPing>=PING_MS){sendPing();}}});"
             . "setInterval(function(){if(Date.now()-lastActivity>=IDLE_MS){triggerLogout();}},5000);"
             . "})();</script>\n";

@@ -567,7 +567,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $errorMessage =
             'Sila lengkapkan semua maklumat yang diperlukan.';
-    } elseif (!in_array($kategori_jualan, $senaraiKategoriSah, true)) {
+    } elseif (!$isLocked('lokasi_petak') && !$isLocked('kategori_jualan') && !in_array($kategori_jualan, $senaraiKategoriSah, true)) {
         $errorMessage = $isPetakBerbakar
             ? 'Bagi petak Berbakar (1 Petak), kategori jualan mestilah Makanan Berbakar sahaja.'
             : 'Bagi pilihan 1 Petak atau 2 Petak, kategori jualan hanya dibenarkan Makanan Tidak Berbakar atau Minuman sahaja.';
@@ -1868,9 +1868,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         <form
             method="POST"
+            action="kemaskini.php?id=<?= (int)$applicationId ?>"
             enctype="multipart/form-data"
             autocomplete="off">
             <?= csrfField() ?>
+            <input type="hidden" name="id" value="<?= (int)$applicationId ?>">
 
             <!-- BANNER NOTIFIKASI KEBENARAN KEMASKINI -->
             <?php if ($updateModeReason === 'kebenaran_superadmin'): ?>
@@ -2041,8 +2043,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             value="<?php echo htmlspecialchars($nama_penuh); ?>"
                             readonly
                             style="background-color: #f1f5f9; cursor: not-allowed; border-color: #cbd5e1; color: #334155; font-weight: 500;"
-                            title="Maklumat ini dikunci. Sila kemaskini di Profil Saya jika ingin mengubahnya."
-                            required>
+                            title="Maklumat ini dikunci. Sila kemaskini di Profil Saya jika ingin mengubahnya.">
                         <span style="font-size: 11px; color: #64748b; margin-top: 4px; display: block;">
                             <i class="bi bi-info-circle"></i> Diambil dari profil akaun. <a href="profil.php" style="color: #0d9488; text-decoration: underline;">Ubah di Profil</a>
                         </span>
@@ -2081,8 +2082,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             placeholder="Contoh: 0123456789"
                             readonly
                             style="background-color: #f1f5f9; cursor: not-allowed; border-color: #cbd5e1; color: #334155; font-weight: 500;"
-                            title="Maklumat ini dikunci. Sila kemaskini di Profil Saya jika ingin mengubahnya."
-                            required>
+                            title="Maklumat ini dikunci. Sila kemaskini di Profil Saya jika ingin mengubahnya.">
                         <span style="font-size: 11px; color: #64748b; margin-top: 4px; display: block;">
                             <i class="bi bi-info-circle"></i> Diambil dari profil akaun. <a href="profil.php" style="color: #0d9488; text-decoration: underline;">Ubah di Profil</a>
                         </span>
@@ -2192,7 +2192,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 type="file"
                                 id="no_kp_pdf"
                                 name="no_kp_pdf"
-                                accept="application/pdf,.pdf"
+                                accept=".pdf,application/pdf,application/x-pdf"
                                 <?php echo $isLocked('dokumen_ic') ? 'disabled' : ''; ?>>
                         </div>
 
@@ -2240,7 +2240,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 type="file"
                                 id="ssm_pdf"
                                 name="ssm_pdf"
-                                accept="application/pdf,.pdf"
+                                accept=".pdf,application/pdf,application/x-pdf"
                                 <?php echo $isLocked('dokumen_ssm') ? 'disabled' : ''; ?>>
                         </div>
 
@@ -2283,7 +2283,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 type="file"
                                 id="buku_suntikan_tifoid_pdf"
                                 name="buku_suntikan_tifoid_pdf"
-                                accept="application/pdf,.pdf"
+                                accept=".pdf,application/pdf,application/x-pdf"
                                 <?php echo $isLocked('dokumen_suntikan') ? 'disabled' : ''; ?>>
                         </div>
 
@@ -2326,7 +2326,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 type="file"
                                 id="sijil_pengendali_makanan_pdf"
                                 name="sijil_pengendali_makanan_pdf"
-                                accept="application/pdf,.pdf"
+                                accept=".pdf,application/pdf,application/x-pdf"
                                 <?php echo $isLocked('dokumen_sijil') ? 'disabled' : ''; ?>>
                         </div>
 
@@ -2425,8 +2425,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                         <div class="form-help" id="helpPilihanPetak">
                             <?php echo $isLocked('lokasi_petak') ? 'Saiz petak ini telah dikunci oleh pihak Majlis.' : 'Pilih jenis atau saiz petak jualan.'; ?>
-                        </div>
-
                         </div>
 
                     </div>
@@ -2641,15 +2639,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         optBakar.textContent = 'Berbakar (1 Petak)';
         selPetak.appendChild(optBakar);
 
-        // Kekalkan pilihan jika sah, atau semak initial value
-        const initPetak = (window.__INITIAL_PILIHAN_PETAK__ === 'Berbakar' || window.__INITIAL_PILIHAN_PETAK__ === 'Petak Berbakar')
-            ? 'Berbakar (1 Petak)'
-            : window.__INITIAL_PILIHAN_PETAK__;
-        if (currentPetakVal === '2 Petak' && has2Petak) {
+        // Kekalkan pilihan jika sah, atau semak initial value (tahan huruf besar/kecil & ruang kosong)
+        const normPetak = function(v) {
+            const s = String(v || '').trim().toLowerCase();
+            if (!s) return '';
+            if (s.indexOf('berbakar') !== -1) return 'Berbakar (1 Petak)';
+            if (s.indexOf('2') !== -1) return '2 Petak';
+            if (s.indexOf('1') !== -1) return '1 Petak';
+            return String(v || '').trim();
+        };
+        const curNorm = normPetak(currentPetakVal);
+        const initPetak = normPetak(window.__INITIAL_PILIHAN_PETAK__);
+
+        if (curNorm === '2 Petak' && has2Petak) {
             selPetak.value = '2 Petak';
-        } else if (currentPetakVal === 'Berbakar (1 Petak)' || currentPetakVal === 'Berbakar') {
+        } else if (curNorm === 'Berbakar (1 Petak)') {
             selPetak.value = 'Berbakar (1 Petak)';
-        } else if (currentPetakVal === '1 Petak') {
+        } else if (curNorm === '1 Petak') {
             selPetak.value = '1 Petak';
         } else if (initPetak) {
             if (initPetak === '2 Petak' && !has2Petak) {
@@ -2658,6 +2664,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 selPetak.value = initPetak;
             }
         } else {
+            selPetak.value = '1 Petak';
+        }
+
+        if (!selPetak.value) {
             selPetak.value = '1 Petak';
         }
 
@@ -2690,8 +2700,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
-        // Hadkan pilihan Kategori Jualan mengikut Jenis Petak
-        if (selKategori) {
+        // Hadkan pilihan Kategori Jualan mengikut Jenis Petak (jangan ubah jika dikunci oleh Pentadbir)
+        if (selKategori && !selKategori.disabled) {
             const prevKat = selKategori.value;
             const isBakar = (val.toLowerCase().indexOf('berbakar') !== -1);
             selKategori.innerHTML = '';
@@ -2726,7 +2736,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     document.addEventListener('DOMContentLoaded', function() {
         updatePilihanPetak();
 
-        // Semakan saiz & format fail PDF di pihak pengguna (telefon/tablet/desktop)
+        // Papar & skrol ke mesej ralat jika ada (penting untuk telefon supaya pengguna nampak sebab gagal)
+        const errAlert = document.querySelector('.form-alert.error');
+        if (errAlert) {
+            setTimeout(function() {
+                errAlert.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 150);
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Kemaskini Tidak Berjaya',
+                    text: errAlert.textContent.trim(),
+                    confirmButtonText: 'Faham',
+                    confirmButtonColor: '#006666'
+                });
+            }
+        }
+
+        // Semakan saiz & format fail PDF di pihak pengguna (serasi Android/iOS/Google Drive/WhatsApp/CamScanner)
+        const allowedPdfMimes = [
+            'application/pdf',
+            'application/x-pdf',
+            'application/acrobat',
+            'application/vnd.pdf',
+            'text/pdf',
+            'text/x-pdf',
+            'application/octet-stream',
+            'binary/octet-stream'
+        ];
         const pdfLimits = {
             'no_kp_pdf': { maxMB: 5, label: 'Salinan MyKad' },
             'ssm_pdf': { maxMB: 10, label: 'Salinan SSM Lengkap' },
@@ -2741,8 +2778,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 const f = this.files[0];
                 const cfg = pdfLimits[fieldName];
                 const maxBytes = cfg.maxMB * 1024 * 1024;
-                const ext = (f.name.split('.').pop() || '').toLowerCase();
-                if (ext && ext !== 'pdf' && f.type && f.type !== 'application/pdf') {
+                const fileName = String(f.name || '');
+                const hasDot = fileName.indexOf('.') !== -1;
+                const ext = hasDot ? fileName.split('.').pop().toLowerCase() : '';
+                const mime = String(f.type || '').toLowerCase();
+                if (hasDot && ext !== 'pdf' && (!mime || allowedPdfMimes.indexOf(mime) === -1 || mime === 'application/octet-stream' || mime === 'binary/octet-stream')) {
+                    alert(cfg.label + ' mestilah dalam format fail PDF sahaja. Sila tukar gambar kepada PDF terlebih dahulu.');
+                    this.value = '';
+                    return;
+                }
+                if (mime && allowedPdfMimes.indexOf(mime) === -1 && ext !== 'pdf') {
                     alert(cfg.label + ' mestilah dalam format fail PDF sahaja. Sila tukar gambar kepada PDF terlebih dahulu.');
                     this.value = '';
                     return;
@@ -2760,6 +2805,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         const kemaskiniForm = document.querySelector('form[enctype="multipart/form-data"]');
         if (kemaskiniForm) {
             let confirmedSubmit = false;
+            const btn = document.getElementById('btnHantarKemaskini');
+            const defaultBtnHtml = btn ? btn.innerHTML : '<i class="bi bi-pencil-square me-1"></i> Hantar Kemaskini';
+
+            // Pulihkan butang jika pengguna tekan Back di telefon (bfcache Safari/Chrome)
+            window.addEventListener('pageshow', function() {
+                confirmedSubmit = false;
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = defaultBtnHtml;
+                }
+            });
+
+            // Skrol ke medan wajib yang belum diisi pada telefon
+            kemaskiniForm.addEventListener('invalid', function(ev) {
+                if (ev.target && typeof ev.target.scrollIntoView === 'function') {
+                    ev.target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }, true);
+
             kemaskiniForm.addEventListener('submit', function(e) {
                 if (confirmedSubmit) {
                     return true;
@@ -2776,7 +2840,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 const doSubmit = function() {
                     confirmedSubmit = true;
-                    const btn = document.getElementById('btnHantarKemaskini');
                     if (btn) {
                         btn.disabled = true;
                         btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Menghantar kemaskini... Sila tunggu';
@@ -2806,7 +2869,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         return false;
                     }
                     confirmedSubmit = true;
-                    const btn = document.getElementById('btnHantarKemaskini');
                     if (btn) {
                         btn.disabled = true;
                         btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Menghantar kemaskini... Sila tunggu';

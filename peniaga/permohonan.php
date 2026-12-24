@@ -1804,7 +1804,7 @@ if (
                                 <input
                                     type="file"
                                     name="no_kp_pdf"
-                                    accept="application/pdf,.pdf"
+                                    accept=".pdf,application/pdf,application/x-pdf"
                                     required>
 
                                 <div class="file-note">
@@ -1824,7 +1824,7 @@ if (
                                     type="file"
                                     name="ssm_pdf"
                                     id="ssm_pdf"
-                                    accept="application/pdf,.pdf"
+                                    accept=".pdf,application/pdf,application/x-pdf"
                                     required>
 
                                 <div class="file-note">
@@ -1846,7 +1846,7 @@ if (
                                     type="file"
                                     name="buku_suntikan_tifoid_pdf"
                                     id="buku_suntikan_tifoid_pdf"
-                                    accept="application/pdf,.pdf"
+                                    accept=".pdf,application/pdf,application/x-pdf"
                                     required>
 
                                 <div class="file-note">
@@ -1884,7 +1884,7 @@ if (
                                     type="file"
                                     name="sijil_pengendali_makanan_pdf"
                                     id="sijil_pengendali_makanan_pdf"
-                                    accept="application/pdf,.pdf"
+                                    accept=".pdf,application/pdf,application/x-pdf"
                                     required>
 
                                 <div class="file-note">
@@ -2260,7 +2260,17 @@ if (
             }
         }
 
-        // Semakan saiz & format fail PDF di pihak pengguna (telefon/tablet/desktop)
+        // Semakan saiz & format fail PDF di pihak pengguna (serasi Android/iOS/Google Drive/WhatsApp/CamScanner)
+        const allowedPdfMimes = [
+            'application/pdf',
+            'application/x-pdf',
+            'application/acrobat',
+            'application/vnd.pdf',
+            'text/pdf',
+            'text/x-pdf',
+            'application/octet-stream',
+            'binary/octet-stream'
+        ];
         const pdfLimits = {
             'no_kp_pdf': { maxMB: 5, label: 'Salinan MyKad' },
             'ssm_pdf': { maxMB: 10, label: 'Salinan SSM Lengkap' },
@@ -2275,8 +2285,16 @@ if (
                 const f = this.files[0];
                 const cfg = pdfLimits[fieldName];
                 const maxBytes = cfg.maxMB * 1024 * 1024;
-                const ext = (f.name.split('.').pop() || '').toLowerCase();
-                if (ext && ext !== 'pdf' && f.type && f.type !== 'application/pdf') {
+                const fileName = String(f.name || '');
+                const hasDot = fileName.indexOf('.') !== -1;
+                const ext = hasDot ? fileName.split('.').pop().toLowerCase() : '';
+                const mime = String(f.type || '').toLowerCase();
+                if (hasDot && ext !== 'pdf' && (!mime || allowedPdfMimes.indexOf(mime) === -1 || mime === 'application/octet-stream' || mime === 'binary/octet-stream')) {
+                    alert(cfg.label + ' mestilah dalam format fail PDF sahaja. Sila tukar gambar kepada PDF terlebih dahulu.');
+                    this.value = '';
+                    return;
+                }
+                if (mime && allowedPdfMimes.indexOf(mime) === -1 && ext !== 'pdf') {
                     alert(cfg.label + ' mestilah dalam format fail PDF sahaja. Sila tukar gambar kepada PDF terlebih dahulu.');
                     this.value = '';
                     return;

@@ -159,7 +159,7 @@ $appSql = "
            status, created_at, tahun_bazar, no_kp_pdf, ssm_pdf,
            buku_suntikan_tifoid_pdf, sijil_pengendali_makanan_pdf, catatan_kemaskini, sebab_ditolak,
            no_undi, tarikh_no_undi,
-           mohon_buka_kemaskini, status_buka_kemaskini, sebab_mohon_kemaskini, catatan_superadmin
+           mohon_buka_kemaskini, status_buka_kemaskini, sebab_mohon_kemaskini, catatan_superadmin, tarikh_tamat_kemaskini
     FROM permohonan_bazar
     WHERE {$whereSql}
     ORDER BY id DESC
