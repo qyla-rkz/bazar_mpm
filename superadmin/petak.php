@@ -540,7 +540,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $tarikhMula  = trim($_POST['tarikh_mula'] ?? '');
                 $masaMula    = trim($_POST['masa_mula'] ?? '08:00');
                 $tarikhTutup = trim($_POST['tarikh_tutup'] ?? '');
-                $masaTutup   = trim($_POST['masa_tutup'] ?? '17:00');
+                $masaTutup   = trim($_POST['masa_tutup'] ?? '23:59');
                 $catatan     = trim($_POST['catatan'] ?? '');
 
                 if ($tahunPermohonan < 2000 || $tahunPermohonan > 2155) {
@@ -1131,7 +1131,10 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
             }
             ?>
 
-            <div>
+            <div class="d-flex align-items-center flex-wrap gap-2">
+                <span class="badge bg-light text-secondary border fw-normal" style="font-size: 12px;">
+                    <i class="bi bi-clock me-1"></i> Waktu Sistem: <?= date('d/m/Y h:i A') ?>
+                </span>
                 <?= $currentStatusBadge ?>
             </div>
         </div>
@@ -1297,10 +1300,17 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
                                             <?php endif; ?>
                                         </form>
 
-                                        <button type="button" 
-                                            class="btn btn-sm btn-outline-primary py-0 px-2 me-1"
+                                        <button type="button"
+                                            class="btn btn-sm btn-outline-primary py-0 px-2 me-1 btn-ubah-tarikh"
                                             style="font-size: 11.5px; height: 26px; line-height: 24px;"
-                                            onclick="editTarikh(<?= htmlspecialchars(json_encode($tRow)) ?>)">
+                                            data-tahun="<?= petak_h($tRow['tahun'] ?? '') ?>"
+                                            data-tarikh-mula="<?= petak_h($tRow['tarikh_mula'] ?? '') ?>"
+                                            data-masa-mula="<?= petak_h(substr((string)($tRow['masa_mula'] ?? '08:00'), 0, 5)) ?>"
+                                            data-tarikh-tutup="<?= petak_h($tRow['tarikh_tutup'] ?? '') ?>"
+                                            data-masa-tutup="<?= petak_h(substr((string)($tRow['masa_tutup'] ?? '17:00'), 0, 5)) ?>"
+                                            data-status="<?= petak_h($tRow['status'] ?? 'Aktif') ?>"
+                                            data-catatan="<?= petak_h($tRow['catatan'] ?? '') ?>"
+                                            onclick="editTarikhFromBtn(this)">
                                             <i class="bi bi-pencil-square me-1"></i> Ubah Tarikh
                                         </button>
 
@@ -1324,18 +1334,108 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
 
     </div>
 
+    <!-- Modal Ubah Tarikh Permohonan -->
+    <div class="modal fade" id="modalUbahTarikh" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <form method="POST">
+                    <input type="hidden" name="csrf_token" value="<?= petak_h($_SESSION['petak_csrf']) ?>">
+                    <input type="hidden" name="action" value="simpan_tarikh_permohonan">
+                    <div class="modal-header" style="background: #16866a; color: #fff;">
+                        <h5 class="modal-title fw-bold" style="font-size: 1rem;">
+                            <i class="bi bi-calendar-event me-2"></i>Ubah Tarikh Permohonan Tahun <span id="modal_ubah_tahun_label"></span>
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" name="tahun" id="modal_ubah_tahun">
+                        <div class="row g-3">
+                            <div class="col-6">
+                                <label class="form-label fw-semibold">Tarikh Buka <span class="text-danger">*</span></label>
+                                <input type="date" name="tarikh_mula" id="modal_ubah_tarikh_mula" class="form-control" required>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-semibold">Masa Buka <span class="text-danger">*</span></label>
+                                <input type="time" name="masa_mula" id="modal_ubah_masa_mula" class="form-control" required>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-semibold text-danger">Tarikh Tutup <span class="text-danger">*</span></label>
+                                <input type="date" name="tarikh_tutup" id="modal_ubah_tarikh_tutup" class="form-control" required>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-semibold text-danger">Masa Tutup <span class="text-danger">*</span></label>
+                                <input type="time" name="masa_tutup" id="modal_ubah_masa_tutup" class="form-control" required>
+                                <div class="form-text" style="font-size: 11.5px;">Contoh: 11:59 PM = 23:59</div>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Status Permohonan</label>
+                                <select name="status" id="modal_ubah_status" class="form-select">
+                                    <option value="Aktif">Aktif (Buka mengikut tarikh &amp; masa)</option>
+                                    <option value="Tidak Aktif">Tidak Aktif (Tutup secara manual)</option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Catatan / Tajuk Makluman</label>
+                                <input type="text" name="catatan" id="modal_ubah_catatan" class="form-control" placeholder="Contoh: Permohonan Bazar Ramadan 2026">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-petak">
+                            <i class="bi bi-check2-circle me-1"></i> Simpan Perubahan
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <script>
-    function editTarikh(t) {
-        document.getElementById('input_tahun_permohonan').value = t.tahun;
-        document.getElementById('input_tarikh_mula').value = t.tarikh_mula;
-        document.getElementById('input_masa_mula').value = t.masa_mula.substring(0, 5);
-        document.getElementById('input_tarikh_tutup').value = t.tarikh_tutup;
-        document.getElementById('input_masa_tutup').value = t.masa_tutup.substring(0, 5);
-        if (document.getElementById('input_status_tarikh')) {
-            document.getElementById('input_status_tarikh').value = t.status;
+    function editTarikhFromBtn(btn) {
+        if (!btn) return;
+        const tahun = btn.getAttribute('data-tahun') || '';
+        const tarikhMula = btn.getAttribute('data-tarikh-mula') || '';
+        const masaMula = (btn.getAttribute('data-masa-mula') || '08:00').substring(0, 5);
+        const tarikhTutup = btn.getAttribute('data-tarikh-tutup') || '';
+        const masaTutup = (btn.getAttribute('data-masa-tutup') || '17:00').substring(0, 5);
+        const status = btn.getAttribute('data-status') || 'Aktif';
+        const catatan = btn.getAttribute('data-catatan') || '';
+
+        const modalEl = document.getElementById('modalUbahTarikh');
+        if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+            document.getElementById('modal_ubah_tahun_label').textContent = tahun;
+            document.getElementById('modal_ubah_tahun').value = tahun;
+            document.getElementById('modal_ubah_tarikh_mula').value = tarikhMula;
+            document.getElementById('modal_ubah_masa_mula').value = masaMula;
+            document.getElementById('modal_ubah_tarikh_tutup').value = tarikhTutup;
+            document.getElementById('modal_ubah_masa_tutup').value = masaTutup;
+            document.getElementById('modal_ubah_status').value = status;
+            document.getElementById('modal_ubah_catatan').value = catatan;
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+            return;
         }
-        document.getElementById('input_catatan_tarikh').value = t.catatan || '';
-        document.getElementById('formTarikhPermohonan').scrollIntoView({ behavior: 'smooth' });
+
+        // Fallback: isi borang utama di atas jadual jika Bootstrap Modal tiada
+        const elTahun = document.getElementById('input_tahun_permohonan');
+        if (elTahun) elTahun.value = tahun;
+        const elTM = document.getElementById('input_tarikh_mula');
+        if (elTM) elTM.value = tarikhMula;
+        const elMM = document.getElementById('input_masa_mula');
+        if (elMM) elMM.value = masaMula;
+        const elTT = document.getElementById('input_tarikh_tutup');
+        if (elTT) elTT.value = tarikhTutup;
+        const elMT = document.getElementById('input_masa_tutup');
+        if (elMT) elMT.value = masaTutup;
+        const elCat = document.getElementById('input_catatan_tarikh');
+        if (elCat) elCat.value = catatan;
+        const formEl = document.getElementById('formTarikhPermohonan');
+        if (formEl) {
+            formEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            formEl.style.transition = 'box-shadow 0.3s ease';
+            formEl.style.boxShadow = '0 0 0 3px rgba(22, 134, 106, 0.35)';
+            setTimeout(() => { formEl.style.boxShadow = ''; }, 1800);
+        }
     }
     </script>
 
