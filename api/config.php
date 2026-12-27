@@ -197,6 +197,7 @@ if ($conn->connect_error) {
         : "Ralat sambungan pangkalan data. Sila cuba sebentar lagi.");
 }
 $conn->set_charset("utf8mb4");
+@$conn->query("SET time_zone = '+08:00'");
 
 // Pastikan lajur no_kp wujud dalam jadual peniaga dan permohonan_bazar
 try {

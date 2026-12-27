@@ -553,16 +553,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 // Format masa
                 if (strlen($masaMula) === 5) $masaMula .= ':00';
-                if (strlen($masaTutup) === 5) $masaTutup .= ':00';
+                if (strlen($masaTutup) === 5) $masaTutup .= ':59';
 
-                $tsMula = strtotime($tarikhMula . ' ' . $masaMula);
-                $tsTutup = strtotime($tarikhTutup . ' ' . $masaTutup);
+                $tzMY = new DateTimeZone('Asia/Kuala_Lumpur');
+                $dtMulaCheck = DateTime::createFromFormat('Y-m-d H:i:s', $tarikhMula . ' ' . $masaMula, $tzMY);
+                $dtTutupCheck = DateTime::createFromFormat('Y-m-d H:i:s', $tarikhTutup . ' ' . $masaTutup, $tzMY);
 
-                if ($tsMula === false || $tsTutup === false) {
+                if (!$dtMulaCheck || !$dtTutupCheck) {
                     throw new Exception('Format tarikh atau masa tidak sah.');
                 }
 
-                if ($tsTutup <= $tsMula) {
+                if ($dtTutupCheck <= $dtMulaCheck) {
                     throw new Exception('Tarikh & masa tutup mestilah selepas tarikh & masa mula permohonan.');
                 }
 
@@ -570,7 +571,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (isset($_POST['status'])) {
                     $statusTarikh = ($_POST['status'] === 'Tidak Aktif') ? 'Tidak Aktif' : 'Aktif';
                 } else {
-                    $chkCur = $conn->prepare("SELECT status FROM tetapan_permohonan WHERE tahun = ?");
+                    $chkCur = $conn->prepare("SELECT status FROM tetapan_permohonan WHERE tahun = ? ORDER BY id DESC LIMIT 1");
                     $chkCur->bind_param("i", $tahunPermohonan);
                     $chkCur->execute();
                     $resCur = $chkCur->get_result();
@@ -578,30 +579,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $chkCur->close();
                 }
 
-                // Simpan atau kemaskini rekod dalam tetapan_permohonan
-                $stmtTarikh = $conn->prepare("
-                    INSERT INTO tetapan_permohonan 
-                        (tahun, tarikh_mula, masa_mula, tarikh_tutup, masa_tutup, status, catatan)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                    ON DUPLICATE KEY UPDATE
-                        tarikh_mula = VALUES(tarikh_mula),
-                        masa_mula = VALUES(masa_mula),
-                        tarikh_tutup = VALUES(tarikh_tutup),
-                        masa_tutup = VALUES(masa_tutup),
-                        status = VALUES(status),
-                        catatan = VALUES(catatan)
-                ");
+                // Simpan atau kemaskini rekod dalam tetapan_permohonan (elak rekod berganda jika UNIQUE KEY tiada)
+                $chkExist = $conn->prepare("SELECT id FROM tetapan_permohonan WHERE tahun = ? ORDER BY id DESC LIMIT 1");
+                $chkExist->bind_param('i', $tahunPermohonan);
+                $chkExist->execute();
+                $resExist = $chkExist->get_result();
+                $hasExistingRow = ($resExist && $resExist->num_rows > 0);
+                $chkExist->close();
 
-                $stmtTarikh->bind_param(
-                    'issssss',
-                    $tahunPermohonan,
-                    $tarikhMula,
-                    $masaMula,
-                    $tarikhTutup,
-                    $masaTutup,
-                    $statusTarikh,
-                    $catatan
-                );
+                if ($hasExistingRow) {
+                    $stmtTarikh = $conn->prepare("
+                        UPDATE tetapan_permohonan
+                        SET tarikh_mula = ?,
+                            masa_mula = ?,
+                            tarikh_tutup = ?,
+                            masa_tutup = ?,
+                            status = ?,
+                            catatan = ?
+                        WHERE tahun = ?
+                    ");
+                    $stmtTarikh->bind_param(
+                        'ssssssi',
+                        $tarikhMula,
+                        $masaMula,
+                        $tarikhTutup,
+                        $masaTutup,
+                        $statusTarikh,
+                        $catatan,
+                        $tahunPermohonan
+                    );
+                } else {
+                    $stmtTarikh = $conn->prepare("
+                        INSERT INTO tetapan_permohonan
+                            (tahun, tarikh_mula, masa_mula, tarikh_tutup, masa_tutup, status, catatan)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ");
+                    $stmtTarikh->bind_param(
+                        'issssss',
+                        $tahunPermohonan,
+                        $tarikhMula,
+                        $masaMula,
+                        $tarikhTutup,
+                        $masaTutup,
+                        $statusTarikh,
+                        $catatan
+                    );
+                }
 
                 $stmtTarikh->execute();
                 $stmtTarikh->close();
@@ -758,7 +781,7 @@ for (
 ========================================================= */
 
 $tarikhList = [];
-$resTarikh = $conn->query("SELECT * FROM tetapan_permohonan ORDER BY tahun DESC");
+$resTarikh = $conn->query("SELECT * FROM tetapan_permohonan ORDER BY tahun DESC, id ASC");
 if ($resTarikh) {
     while ($t = $resTarikh->fetch_assoc()) {
         $tarikhList[$t['tahun']] = $t;
@@ -1111,17 +1134,18 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
             </div>
 
             <?php
+            $tzMY = new DateTimeZone('Asia/Kuala_Lumpur');
+            $nowDtObj = new DateTime('now', $tzMY);
             $currentStatusBadge = '';
             if ($tarikhSelected) {
-                $now = time();
-                $tStart = strtotime($tarikhSelected['tarikh_mula'] . ' ' . $tarikhSelected['masa_mula']);
-                $tEnd   = strtotime($tarikhSelected['tarikh_tutup'] . ' ' . $tarikhSelected['masa_tutup']);
+                $tStartObj = new DateTime($tarikhSelected['tarikh_mula'] . ' ' . $tarikhSelected['masa_mula'], $tzMY);
+                $tEndObj   = new DateTime($tarikhSelected['tarikh_tutup'] . ' ' . $tarikhSelected['masa_tutup'], $tzMY);
 
                 if ($tarikhSelected['status'] !== 'Aktif') {
                     $currentStatusBadge = '<span class="petak-badge danger"><i class="bi bi-x-circle me-1"></i> Tidak Aktif / Ditutup</span>';
-                } elseif ($now < $tStart) {
-                    $currentStatusBadge = '<span class="petak-badge warning"><i class="bi bi-clock me-1"></i> Belum Dibuka (Mula: ' . date('d/m/Y h:i A', $tStart) . ')</span>';
-                } elseif ($now >= $tStart && $now <= $tEnd) {
+                } elseif ($nowDtObj < $tStartObj) {
+                    $currentStatusBadge = '<span class="petak-badge warning"><i class="bi bi-clock me-1"></i> Belum Dibuka (Mula: ' . $tStartObj->format('d/m/Y h:i A') . ')</span>';
+                } elseif ($nowDtObj >= $tStartObj && $nowDtObj <= $tEndObj) {
                     $currentStatusBadge = '<span class="petak-badge active"><i class="bi bi-check-circle me-1"></i> Permohonan Sedang Dibuka</span>';
                 } else {
                     $currentStatusBadge = '<span class="petak-badge danger"><i class="bi bi-lock me-1"></i> Permohonan Telah Ditutup</span>';
@@ -1133,7 +1157,7 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
 
             <div class="d-flex align-items-center flex-wrap gap-2">
                 <span class="badge bg-light text-secondary border fw-normal" style="font-size: 12px;">
-                    <i class="bi bi-clock me-1"></i> Waktu Sistem: <?= date('d/m/Y h:i A') ?>
+                    <i class="bi bi-clock me-1"></i> Waktu Sistem: <?= $nowDtObj->format('d/m/Y h:i A') ?>
                 </span>
                 <?= $currentStatusBadge ?>
             </div>
@@ -1254,15 +1278,14 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
                         <?php else: ?>
                             <?php foreach ($tarikhList as $tRow): ?>
                                 <?php
-                                $rStart = strtotime($tRow['tarikh_mula'] . ' ' . $tRow['masa_mula']);
-                                $rEnd   = strtotime($tRow['tarikh_tutup'] . ' ' . $tRow['masa_tutup']);
-                                $rNow   = time();
+                                $rStartObj = new DateTime($tRow['tarikh_mula'] . ' ' . $tRow['masa_mula'], $tzMY);
+                                $rEndObj   = new DateTime($tRow['tarikh_tutup'] . ' ' . $tRow['masa_tutup'], $tzMY);
                                 $rBadge = '';
                                 if ($tRow['status'] !== 'Aktif') {
                                     $rBadge = '<span class="badge bg-danger">Ditutup</span>';
-                                } elseif ($rNow >= $rStart && $rNow <= $rEnd) {
+                                } elseif ($nowDtObj >= $rStartObj && $nowDtObj <= $rEndObj) {
                                     $rBadge = '<span class="badge bg-success">Dibuka</span>';
-                                } elseif ($rNow < $rStart) {
+                                } elseif ($nowDtObj < $rStartObj) {
                                     $rBadge = '<span class="badge bg-warning text-dark">Belum Buka</span>';
                                 } else {
                                     $rBadge = '<span class="badge bg-secondary">Tamat</span>';
@@ -1272,11 +1295,11 @@ $tarikhSelected = $tarikhList[$selectedYear] ?? null;
                                     <td><strong><?= petak_h($tRow['tahun']) ?></strong></td>
                                     <td>
                                         <i class="bi bi-calendar-check text-success me-1"></i>
-                                        <?= date('d/m/Y', $rStart) ?> <small class="text-muted"><?= date('h:i A', $rStart) ?></small>
+                                        <?= $rStartObj->format('d/m/Y') ?> <small class="text-muted"><?= $rStartObj->format('h:i A') ?></small>
                                     </td>
                                     <td>
                                         <i class="bi bi-calendar-x text-danger me-1"></i>
-                                        <?= date('d/m/Y', $rEnd) ?> <small class="text-muted"><?= date('h:i A', $rEnd) ?></small>
+                                        <?= $rEndObj->format('d/m/Y') ?> <small class="text-muted"><?= $rEndObj->format('h:i A') ?></small>
                                     </td>
                                     <td><?= $rBadge ?></td>
                                     <td><?= petak_h($tRow['catatan'] ?: '-') ?></td>
