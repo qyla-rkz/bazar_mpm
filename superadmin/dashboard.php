@@ -84,7 +84,7 @@ try {
 // Kira jumlah permohonan buka kemaskini yang menunggu kelulusan Super Admin
 $pendingBukaKemaskiniCount = 0;
 try {
-    $cOpen = $conn->query("SELECT COUNT(*) AS c FROM permohonan_bazar WHERE status_buka_kemaskini = 'Menunggu Kelulusan'");
+    $cOpen = $conn->query("SELECT COUNT(*) AS c FROM permohonan_bazar WHERE mohon_buka_kemaskini = 1 AND status_buka_kemaskini = 'Menunggu Kelulusan'");
     if ($cOpen) {
         $pendingBukaKemaskiniCount = (int)$cOpen->fetch_assoc()['c'];
     }
@@ -1370,11 +1370,12 @@ $totalPendingActions = $pendingDelCount + $pendingBukaKemaskiniCount;
 
                 <!-- Buka Semula Kemaskini -->
                 <a href="dashboard.php?page=buka_kemaskini"
+                    id="sidebarBukaKemaskiniLink"
                     class="sidebar-link <?= $page == 'buka_kemaskini' ? 'active' : '' ?>">
                     <i class="bi bi-unlock"></i>
                     <span>Buka Kemaskini</span>
                     <?php if ($pendingBukaKemaskiniCount > 0): ?>
-                        <span class="badge bg-warning text-dark rounded-pill ms-auto" style="font-size: 0.72rem; padding: 3px 8px;" title="<?= $pendingBukaKemaskiniCount ?> permohonan buka kemaskini"><?= $pendingBukaKemaskiniCount ?></span>
+                        <span id="sidebarBukaKemaskiniBadge" class="badge bg-warning text-dark rounded-pill ms-auto" style="font-size: 0.72rem; padding: 3px 8px;" title="<?= $pendingBukaKemaskiniCount ?> permohonan buka kemaskini"><?= $pendingBukaKemaskiniCount ?></span>
                     <?php endif; ?>
                 </a>
 

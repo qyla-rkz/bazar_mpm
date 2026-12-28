@@ -1371,8 +1371,28 @@ function openTolakModal(id, nama) {
     modal.show();
 }
 
-// Interaksi visual checkbox kunci
+// Interaksi visual checkbox kunci & selaraskan badge sidebar dengan kiraan terkini
 document.addEventListener('DOMContentLoaded', function() {
+    var latestPending = <?= (int)$statMenunggu ?>;
+    var sidebarBadge = document.getElementById('sidebarBukaKemaskiniBadge');
+    var sidebarLink = document.getElementById('sidebarBukaKemaskiniLink');
+    if (latestPending > 0) {
+        if (sidebarBadge) {
+            sidebarBadge.textContent = latestPending;
+            sidebarBadge.setAttribute('title', latestPending + ' permohonan buka kemaskini');
+        } else if (sidebarLink) {
+            var newBadge = document.createElement('span');
+            newBadge.id = 'sidebarBukaKemaskiniBadge';
+            newBadge.className = 'badge bg-warning text-dark rounded-pill ms-auto';
+            newBadge.style.cssText = 'font-size: 0.72rem; padding: 3px 8px;';
+            newBadge.setAttribute('title', latestPending + ' permohonan buka kemaskini');
+            newBadge.textContent = latestPending;
+            sidebarLink.appendChild(newBadge);
+        }
+    } else if (sidebarBadge) {
+        sidebarBadge.remove();
+    }
+
     var checkboxes = document.querySelectorAll('.lock-checkbox');
     checkboxes.forEach(function(cb) {
         cb.addEventListener('change', function() {

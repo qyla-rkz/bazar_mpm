@@ -97,6 +97,97 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmtSt->close();
         }
     }
+
+    // 4. KEMASKINI E-MEL PENIAGA
+    elseif ($action === 'kemaskini_email_peniaga') {
+        $idPeniaga = (int)($_POST['id_peniaga'] ?? 0);
+        $emailBaru = trim($_POST['email_baru'] ?? '');
+        $selarasPermohonan = isset($_POST['selaras_permohonan']) && $_POST['selaras_permohonan'] === '1';
+
+        if ($idPeniaga <= 0) {
+            $errorMsg = "ID peniaga tidak sah.";
+        } elseif ($emailBaru === '' || !filter_var($emailBaru, FILTER_VALIDATE_EMAIL)) {
+            $errorMsg = "Sila masukkan alamat e-mel yang sah.";
+        } else {
+            $stmtC = $conn->prepare("SELECT nama, email, username FROM peniaga WHERE id_peniaga = ? LIMIT 1");
+            $stmtC->bind_param("i", $idPeniaga);
+            $stmtC->execute();
+            $resC = $stmtC->get_result();
+            $pData = ($resC && $resC->num_rows > 0) ? $resC->fetch_assoc() : null;
+            $stmtC->close();
+
+            if (!$pData) {
+                $errorMsg = "Akaun peniaga tidak dijumpai.";
+            } else {
+                // Semak sama ada e-mel telah digunakan oleh peniaga lain
+                $stmtDup = $conn->prepare("SELECT id_peniaga FROM peniaga WHERE LOWER(email) = LOWER(?) AND id_peniaga != ? LIMIT 1");
+                $stmtDup->bind_param("si", $emailBaru, $idPeniaga);
+                $stmtDup->execute();
+                $isDup = $stmtDup->get_result()->num_rows > 0;
+                $stmtDup->close();
+
+                if ($isDup) {
+                    $errorMsg = "Alamat e-mel '" . $emailBaru . "' telah digunakan oleh akaun peniaga lain.";
+                } else {
+                    $emailLama = (string)($pData['email'] ?? '');
+                    $stmtUp = $conn->prepare("UPDATE peniaga SET email = ? WHERE id_peniaga = ?");
+                    $stmtUp->bind_param("si", $emailBaru, $idPeniaga);
+                    if ($stmtUp->execute()) {
+                        if ($selarasPermohonan) {
+                            $stmtSync = $conn->prepare("UPDATE permohonan_bazar SET gmail = ? WHERE username = ? OR (gmail = ? AND gmail != '')");
+                            if ($stmtSync) {
+                                $stmtSync->bind_param("sss", $emailBaru, $pData['username'], $emailLama);
+                                $stmtSync->execute();
+                                $stmtSync->close();
+                            }
+                        }
+                        logAuditActivity($conn, 'KEMASKINI_EMAIL_PENIAGA', 'Menukar e-mel peniaga ' . ($pData['nama'] ?? '') . ' daripada ' . $emailLama . ' kepada ' . $emailBaru, $idPeniaga);
+                        $successMsg = "E-mel bagi peniaga <strong>" . htmlspecialchars($pData['nama']) . "</strong> telah berjaya dikemaskini kepada <strong>" . htmlspecialchars($emailBaru) . "</strong>.";
+                    } else {
+                        $errorMsg = safeErrorMessage('Gagal mengemaskini e-mel peniaga.', $conn->error);
+                    }
+                    $stmtUp->close();
+                }
+            }
+        }
+    }
+
+    // 5. RESET KATA LALUAN PENIAGA
+    elseif ($action === 'reset_password_peniaga') {
+        $idPeniaga = (int)($_POST['id_peniaga'] ?? 0);
+        $passwordBaru = $_POST['password_baru'] ?? '';
+        $sahkanPassword = $_POST['sahkan_password'] ?? '';
+
+        if ($idPeniaga <= 0) {
+            $errorMsg = "ID peniaga tidak sah.";
+        } elseif (strlen($passwordBaru) < 8) {
+            $errorMsg = "Kata laluan baharu mestilah sekurang-kurangnya 8 aksara.";
+        } elseif ($passwordBaru !== $sahkanPassword) {
+            $errorMsg = "Pengesahan kata laluan tidak sepadan.";
+        } else {
+            $stmtC = $conn->prepare("SELECT nama, email, username FROM peniaga WHERE id_peniaga = ? LIMIT 1");
+            $stmtC->bind_param("i", $idPeniaga);
+            $stmtC->execute();
+            $resC = $stmtC->get_result();
+            $pData = ($resC && $resC->num_rows > 0) ? $resC->fetch_assoc() : null;
+            $stmtC->close();
+
+            if (!$pData) {
+                $errorMsg = "Akaun peniaga tidak dijumpai.";
+            } else {
+                $hashedPassword = password_hash($passwordBaru, PASSWORD_DEFAULT);
+                $stmtPw = $conn->prepare("UPDATE peniaga SET password = ? WHERE id_peniaga = ?");
+                $stmtPw->bind_param("si", $hashedPassword, $idPeniaga);
+                if ($stmtPw->execute()) {
+                    logAuditActivity($conn, 'RESET_PASSWORD_PENIAGA', 'Super Admin menetapkan semula kata laluan peniaga: ' . ($pData['nama'] ?? '') . ' (@' . ($pData['username'] ?? '') . ')', $idPeniaga);
+                    $successMsg = "Kata laluan bagi peniaga <strong>" . htmlspecialchars($pData['nama']) . "</strong> (@" . htmlspecialchars($pData['username']) . ") telah berjaya ditetapkan semula.";
+                } else {
+                    $errorMsg = safeErrorMessage('Gagal menetapkan semula kata laluan peniaga.', $conn->error);
+                }
+                $stmtPw->close();
+            }
+        }
+    }
     }
 }
 
@@ -119,41 +210,118 @@ if ($resDel) {
     }
 }
 
-// Carian dan penapisan peniaga
+// Carian, penapisan dan paginasi peniaga
 $carian = trim($_GET['carian'] ?? '');
+$filterPoskod = trim($_GET['poskod_filter'] ?? '');
 $filterStatus = trim($_GET['status_filter'] ?? '');
+$perPage = 10;
+$currentPage = max(1, (int)($_GET['p'] ?? 1));
 
-$sqlAll = "SELECT id_peniaga, username, nama, no_kp, no_tel, email, alamat, 
-                  mohon_padam, tarikh_mohon_padam, sebab_padam, status_akaun, tarikh_dicipta
-           FROM peniaga WHERE 1=1";
+// Senarai poskod unik untuk dropdown penapis
+$poskodOptions = [];
+$resPos = $conn->query("SELECT DISTINCT TRIM(poskod) AS poskod FROM peniaga WHERE poskod IS NOT NULL AND TRIM(poskod) != '' ORDER BY poskod ASC");
+if ($resPos) {
+    while ($rPos = $resPos->fetch_assoc()) {
+        $poskodOptions[] = $rPos['poskod'];
+    }
+}
+
+$whereSql = " WHERE 1=1";
 $params = [];
 $types = "";
 
 if ($carian !== '') {
-    $sqlAll .= " AND (nama LIKE ? OR username LIKE ? OR email LIKE ? OR no_tel LIKE ? OR no_kp LIKE ?)";
+    $carianDigits = preg_replace('/[^0-9]/', '', $carian);
     $like = "%" . $carian . "%";
-    $params[] = $like;
-    $params[] = $like;
-    $params[] = $like;
-    $params[] = $like;
-    $params[] = $like;
-    $types .= "sssss";
+    if ($carianDigits !== '') {
+        $whereSql .= " AND (nama LIKE ? OR username LIKE ? OR email LIKE ? OR no_tel LIKE ? OR no_kp LIKE ? OR REPLACE(REPLACE(COALESCE(no_kp, ''), '-', ''), ' ', '') LIKE ? OR REPLACE(REPLACE(COALESCE(no_tel, ''), '-', ''), ' ', '') LIKE ?)";
+        $likeDigits = "%" . $carianDigits . "%";
+        $params[] = $like;
+        $params[] = $like;
+        $params[] = $like;
+        $params[] = $like;
+        $params[] = $like;
+        $params[] = $likeDigits;
+        $params[] = $likeDigits;
+        $types .= "sssssss";
+    } else {
+        $whereSql .= " AND (nama LIKE ? OR username LIKE ? OR email LIKE ? OR no_tel LIKE ? OR no_kp LIKE ?)";
+        $params[] = $like;
+        $params[] = $like;
+        $params[] = $like;
+        $params[] = $like;
+        $params[] = $like;
+        $types .= "sssss";
+    }
+}
+
+if ($filterPoskod === '__TIADA__') {
+    $whereSql .= " AND (poskod IS NULL OR TRIM(poskod) = '')";
+} elseif ($filterPoskod !== '') {
+    $whereSql .= " AND TRIM(poskod) = ?";
+    $params[] = $filterPoskod;
+    $types .= "s";
 }
 
 if ($filterStatus === 'Memohon Padam') {
-    $sqlAll .= " AND mohon_padam = 1";
+    $whereSql .= " AND mohon_padam = 1";
 } elseif ($filterStatus === 'Disekat') {
-    $sqlAll .= " AND status_akaun = 'Disekat'";
+    $whereSql .= " AND status_akaun = 'Disekat'";
 } elseif ($filterStatus === 'Aktif') {
-    $sqlAll .= " AND (status_akaun = 'Aktif' OR status_akaun IS NULL) AND mohon_padam = 0";
+    $whereSql .= " AND (status_akaun = 'Aktif' OR status_akaun IS NULL) AND mohon_padam = 0";
 }
 
-$sqlAll .= " ORDER BY id_peniaga DESC";
+// Kira jumlah rekod ditapis untuk paginasi
+$totalFiltered = 0;
+$stmtCount = $conn->prepare("SELECT COUNT(*) AS c FROM peniaga" . $whereSql);
+if (!empty($params)) {
+    $stmtCount->bind_param($types, ...$params);
+}
+$stmtCount->execute();
+$resCount = $stmtCount->get_result();
+if ($resCount && $rowCount = $resCount->fetch_assoc()) {
+    $totalFiltered = (int)($rowCount['c'] ?? 0);
+}
+$stmtCount->close();
+
+$totalPages = max(1, (int)ceil($totalFiltered / $perPage));
+if ($currentPage > $totalPages) {
+    $currentPage = $totalPages;
+}
+$offset = ($currentPage - 1) * $perPage;
+
+$baseFilterParams = array_filter([
+    'page' => 'urus_peniaga',
+    'carian' => $carian,
+    'poskod_filter' => $filterPoskod,
+    'status_filter' => $filterStatus,
+], function ($v) { return $v !== ''; });
+
+$currentFilterParams = $baseFilterParams;
+if ($currentPage > 1) {
+    $currentFilterParams['p'] = $currentPage;
+}
+$formActionUrl = 'dashboard.php?' . http_build_query($currentFilterParams);
+
+$buildPageUrl = function (int $pageNum) use ($baseFilterParams): string {
+    $q = $baseFilterParams;
+    if ($pageNum > 1) {
+        $q['p'] = $pageNum;
+    }
+    return 'dashboard.php?' . http_build_query($q);
+};
+
+$sqlAll = "SELECT id_peniaga, username, nama, no_kp, no_tel, email, alamat, poskod,
+                  mohon_padam, tarikh_mohon_padam, sebab_padam, status_akaun, tarikh_dicipta
+           FROM peniaga" . $whereSql . " ORDER BY id_peniaga DESC LIMIT ? OFFSET ?";
+
+$pageParams = $params;
+$pageParams[] = $perPage;
+$pageParams[] = $offset;
+$pageTypes = $types . "ii";
 
 $stmtAll = $conn->prepare($sqlAll);
-if (!empty($params)) {
-    $stmtAll->bind_param($types, ...$params);
-}
+$stmtAll->bind_param($pageTypes, ...$pageParams);
 $stmtAll->execute();
 $allPeniaga = $stmtAll->get_result()->fetch_all(MYSQLI_ASSOC);
 $stmtAll->close();
@@ -458,10 +626,61 @@ $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (statu
             </div>
             <div>
                 <span class="badge bg-success-subtle text-success px-3 py-2 fw-semibold">
-                    Jumlah: <?= count($allPeniaga) ?> Rekod
+                    Jumlah: <?= number_format($totalFiltered) ?> Rekod
                 </span>
             </div>
         </div>
+
+        <!-- Bar Carian & Penapis -->
+        <form method="GET" action="dashboard.php" class="row g-2 align-items-end mb-3">
+            <input type="hidden" name="page" value="urus_peniaga">
+            <div class="col-12 col-md-5 col-lg-4">
+                <label for="carianPeniaga" class="form-label small fw-semibold text-secondary mb-1">
+                    Carian (Nama, No. KP, No. Telefon atau E-mel)
+                </label>
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-white text-muted"><i class="bi bi-search"></i></span>
+                    <input type="text" id="carianPeniaga" name="carian" class="form-control"
+                        placeholder="Contoh: Ahmad, 900101-01-1234, 0123456789, email@..."
+                        value="<?= petak_h($carian) ?>">
+                </div>
+            </div>
+            <div class="col-6 col-md-2 col-lg-2">
+                <label for="poskodFilterPeniaga" class="form-label small fw-semibold text-secondary mb-1">
+                    Poskod
+                </label>
+                <select id="poskodFilterPeniaga" name="poskod_filter" class="form-select form-select-sm">
+                    <option value="">Semua Poskod</option>
+                    <?php foreach ($poskodOptions as $posOpt): ?>
+                        <option value="<?= petak_h($posOpt) ?>" <?= $filterPoskod === $posOpt ? 'selected' : '' ?>>
+                            <?= petak_h($posOpt) ?>
+                        </option>
+                    <?php endforeach; ?>
+                    <option value="__TIADA__" <?= $filterPoskod === '__TIADA__' ? 'selected' : '' ?>>Belum Diisi</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-2 col-lg-2">
+                <label for="statusFilterPeniaga" class="form-label small fw-semibold text-secondary mb-1">
+                    Status Akaun
+                </label>
+                <select id="statusFilterPeniaga" name="status_filter" class="form-select form-select-sm">
+                    <option value="">Semua Status</option>
+                    <option value="Aktif" <?= $filterStatus === 'Aktif' ? 'selected' : '' ?>>Aktif</option>
+                    <option value="Memohon Padam" <?= $filterStatus === 'Memohon Padam' ? 'selected' : '' ?>>Memohon Padam</option>
+                    <option value="Disekat" <?= $filterStatus === 'Disekat' ? 'selected' : '' ?>>Disekat</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-3 col-lg-4 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-success fw-semibold px-3">
+                    <i class="bi bi-funnel-fill me-1"></i> Tapis
+                </button>
+                <?php if ($carian !== '' || $filterPoskod !== '' || $filterStatus !== ''): ?>
+                    <a href="dashboard.php?page=urus_peniaga" class="btn btn-sm btn-outline-secondary px-3">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i> Reset
+                    </a>
+                <?php endif; ?>
+            </div>
+        </form>
 
         <!-- Jadual Semua Peniaga -->
         <div class="table-responsive">
@@ -473,15 +692,16 @@ $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (statu
                         <th>No. Kad Pengenalan</th>
                         <th>No. Telefon &amp; E-mel</th>
                         <th>Alamat</th>
-                        <th style="width: 120px;">Status</th>
-                        <th style="width: 120px;">Tarikh Daftar</th>
-                        <th style="width: 120px; text-align: center;">Tindakan</th>
+                        <th style="width: 95px;">Poskod</th>
+                        <th style="width: 110px;">Status</th>
+                        <th style="width: 110px;">Tarikh Daftar</th>
+                        <th style="width: 245px; text-align: center;">Tindakan</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($allPeniaga)): ?>
                         <tr>
-                            <td colspan="8" class="text-center py-4 text-muted">
+                            <td colspan="9" class="text-center py-4 text-muted">
                                 <i class="bi bi-search fs-3 text-muted d-block mb-1"></i>
                                 Tiada rekod peniaga dijumpai bagi carian yang dibuat.
                             </td>
@@ -489,7 +709,7 @@ $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (statu
                     <?php else: ?>
                         <?php foreach ($allPeniaga as $i => $p): ?>
                             <tr>
-                                <td class="text-center text-muted fw-bold"><?= $i + 1 ?></td>
+                                <td class="text-center text-muted fw-bold"><?= $offset + $i + 1 ?></td>
                                 <td>
                                     <div class="d-flex align-items-center gap-2">
                                         <div class="user-avatar-placeholder"><?= strtoupper(substr($p['nama'], 0, 1)) ?></div>
@@ -506,13 +726,20 @@ $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (statu
                                     <div><i class="bi bi-telephone text-secondary me-1"></i> <?= htmlspecialchars($p['no_tel'] ?: '-') ?></div>
                                     <div class="mt-1"><i class="bi bi-envelope text-secondary me-1"></i> <?= htmlspecialchars($p['email']) ?></div>
                                 </td>
-                                <td style="max-width: 220px;">
+                                <td style="max-width: 210px;">
                                     <?php if (!empty($p['alamat'])): ?>
                                         <div class="text-truncate" title="<?= htmlspecialchars($p['alamat']) ?>">
                                             <?= htmlspecialchars($p['alamat']) ?>
                                         </div>
                                     <?php else: ?>
                                         <span class="text-muted">Belum Diisi</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="text-center">
+                                    <?php if (!empty(trim((string)($p['poskod'] ?? '')))): ?>
+                                        <span class="badge bg-light text-dark border fw-semibold"><?= htmlspecialchars(trim((string)$p['poskod'])) ?></span>
+                                    <?php else: ?>
+                                        <span class="text-muted small">Belum Diisi</span>
                                     <?php endif; ?>
                                 </td>
                                 <td>
@@ -530,11 +757,23 @@ $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (statu
                                     </small>
                                 </td>
                                 <td class="text-center">
-                                    <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" style="font-size: 12px; height: 26px; line-height: 24px;"
-                                        title="Padam akaun peniaga ini secara kekal"
-                                        onclick="openDeleteModal(<?= htmlspecialchars(json_encode($p)) ?>)">
-                                        <i class="bi bi-trash3"></i> Padam
-                                    </button>
+                                    <div class="d-flex flex-wrap justify-content-center gap-1">
+                                        <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size: 12px; height: 26px; line-height: 24px;"
+                                            title="Kemaskini alamat e-mel peniaga"
+                                            onclick="openEditEmailModal(<?= htmlspecialchars(json_encode($p)) ?>)">
+                                            <i class="bi bi-envelope-at"></i> E-mel
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-warning text-dark py-0 px-2" style="font-size: 12px; height: 26px; line-height: 24px;"
+                                            title="Tetapkan semula kata laluan peniaga"
+                                            onclick="openResetPasswordModal(<?= htmlspecialchars(json_encode($p)) ?>)">
+                                            <i class="bi bi-key"></i> Reset PW
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" style="font-size: 12px; height: 26px; line-height: 24px;"
+                                            title="Padam akaun peniaga ini secara kekal"
+                                            onclick="openDeleteModal(<?= htmlspecialchars(json_encode($p)) ?>)">
+                                            <i class="bi bi-trash3"></i> Padam
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
@@ -542,6 +781,64 @@ $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (statu
                 </tbody>
             </table>
         </div>
+
+        <!-- Paginasi (10 Rekod Setiap Halaman) -->
+        <?php if ($totalFiltered > 0): ?>
+            <?php
+            $showFrom = $offset + 1;
+            $showTo = min($offset + count($allPeniaga), $totalFiltered);
+            $startPage = max(1, $currentPage - 2);
+            $endPage = min($totalPages, $currentPage + 2);
+            ?>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-2 border-top">
+                <div class="text-muted small">
+                    Memaparkan <strong><?= number_format($showFrom) ?>–<?= number_format($showTo) ?></strong> daripada <strong><?= number_format($totalFiltered) ?></strong> rekod
+                    (Halaman <strong><?= $currentPage ?></strong> / <?= $totalPages ?>)
+                </div>
+
+                <?php if ($totalPages > 1): ?>
+                    <nav aria-label="Paginasi senarai peniaga">
+                        <ul class="pagination pagination-sm mb-0">
+                            <li class="page-item <?= $currentPage <= 1 ? 'disabled' : '' ?>">
+                                <a class="page-link" href="<?= $currentPage > 1 ? petak_h($buildPageUrl($currentPage - 1)) : '#' ?>">
+                                    <i class="bi bi-chevron-left"></i> Sebelumnya
+                                </a>
+                            </li>
+
+                            <?php if ($startPage > 1): ?>
+                                <li class="page-item">
+                                    <a class="page-link" href="<?= petak_h($buildPageUrl(1)) ?>">1</a>
+                                </li>
+                                <?php if ($startPage > 2): ?>
+                                    <li class="page-item disabled"><span class="page-link">&hellip;</span></li>
+                                <?php endif; ?>
+                            <?php endif; ?>
+
+                            <?php for ($pg = $startPage; $pg <= $endPage; $pg++): ?>
+                                <li class="page-item <?= $pg === $currentPage ? 'active' : '' ?>">
+                                    <a class="page-link" href="<?= petak_h($buildPageUrl($pg)) ?>"><?= $pg ?></a>
+                                </li>
+                            <?php endfor; ?>
+
+                            <?php if ($endPage < $totalPages): ?>
+                                <?php if ($endPage < $totalPages - 1): ?>
+                                    <li class="page-item disabled"><span class="page-link">&hellip;</span></li>
+                                <?php endif; ?>
+                                <li class="page-item">
+                                    <a class="page-link" href="<?= petak_h($buildPageUrl($totalPages)) ?>"><?= $totalPages ?></a>
+                                </li>
+                            <?php endif; ?>
+
+                            <li class="page-item <?= $currentPage >= $totalPages ? 'disabled' : '' ?>">
+                                <a class="page-link" href="<?= $currentPage < $totalPages ? petak_h($buildPageUrl($currentPage + 1)) : '#' ?>">
+                                    Seterusnya <i class="bi bi-chevron-right"></i>
+                                </a>
+                            </li>
+                        </ul>
+                    </nav>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
     </div>
 
 </div>
@@ -558,7 +855,7 @@ $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (statu
                 </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form method="POST" action="dashboard.php?page=urus_peniaga">
+            <form method="POST" action="<?= petak_h($formActionUrl) ?>">
                 <?= csrfField() ?>
                 <input type="hidden" name="action" value="padam_peniaga">
                 <input type="hidden" name="id_peniaga" id="delete_modal_id">
@@ -595,6 +892,123 @@ $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (statu
     </div>
 </div>
 
+<!-- =====================================================
+     MODAL EDIT E-MEL PENIAGA (SUPER ADMIN)
+====================================================== -->
+<div class="modal fade" id="modalEditEmailPeniaga" tabindex="-1" aria-labelledby="modalEditEmailLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title fw-bold" id="modalEditEmailLabel">
+                    <i class="bi bi-envelope-at-fill me-2"></i> Kemaskini E-mel Peniaga
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST" action="<?= petak_h($formActionUrl) ?>">
+                <?= csrfField() ?>
+                <input type="hidden" name="action" value="kemaskini_email_peniaga">
+                <input type="hidden" name="id_peniaga" id="edit_email_modal_id">
+
+                <div class="modal-body p-4">
+                    <div class="p-3 bg-light rounded border mb-3">
+                        <div class="fw-bold text-dark fs-6" id="edit_email_modal_nama">-</div>
+                        <div class="text-muted small mt-1" id="edit_email_modal_semasa">-</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="edit_email_baru" class="form-label fw-semibold small text-dark">
+                            Alamat E-mel Baharu <span class="text-danger">*</span>
+                        </label>
+                        <input type="email" class="form-control" id="edit_email_baru" name="email_baru"
+                            placeholder="contoh@email.com" required>
+                    </div>
+
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="selaras_permohonan" value="1" id="checkSyncAppEmail" checked>
+                        <label class="form-check-label text-secondary small fw-semibold" for="checkSyncAppEmail">
+                            Selaraskan juga alamat e-mel pada rekod permohonan petak bazar peniaga ini
+                        </label>
+                    </div>
+                </div>
+
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-primary btn-sm fw-bold">
+                        <i class="bi bi-check-lg me-1"></i> Simpan E-mel Baharu
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- =====================================================
+     MODAL RESET KATA LALUAN PENIAGA (SUPER ADMIN)
+====================================================== -->
+<div class="modal fade" id="modalResetPasswordPeniaga" tabindex="-1" aria-labelledby="modalResetPasswordLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-warning text-dark">
+                <h5 class="modal-title fw-bold" id="modalResetPasswordLabel">
+                    <i class="bi bi-key-fill me-2"></i> Reset Kata Laluan Peniaga
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST" action="<?= petak_h($formActionUrl) ?>" onsubmit="return validateResetPasswordForm();">
+                <?= csrfField() ?>
+                <input type="hidden" name="action" value="reset_password_peniaga">
+                <input type="hidden" name="id_peniaga" id="reset_pw_modal_id">
+
+                <div class="modal-body p-4">
+                    <div class="p-3 bg-light rounded border mb-3">
+                        <div class="fw-bold text-dark fs-6" id="reset_pw_modal_nama">-</div>
+                        <div class="text-muted small mt-1" id="reset_pw_modal_email">-</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label for="reset_password_baru" class="form-label fw-semibold small text-dark mb-0">
+                                Kata Laluan Baharu <span class="text-danger">*</span>
+                            </label>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold" style="font-size: 12px;" onclick="generateRandomPeniagaPassword()">
+                                <i class="bi bi-magic me-1"></i> Jana Kata Laluan
+                            </button>
+                        </div>
+                        <div class="input-group">
+                            <input type="password" class="form-control" id="reset_password_baru" name="password_baru"
+                                placeholder="Minimum 8 aksara" minlength="8" required autocomplete="new-password">
+                            <button class="btn btn-outline-secondary" type="button" onclick="togglePeniagaPwVisibility('reset_password_baru', this)" title="Tunjuk/Sembunyi">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="mb-2">
+                        <label for="reset_sahkan_password" class="form-label fw-semibold small text-dark">
+                            Sahkan Kata Laluan Baharu <span class="text-danger">*</span>
+                        </label>
+                        <div class="input-group">
+                            <input type="password" class="form-control" id="reset_sahkan_password" name="sahkan_password"
+                                placeholder="Ulang kata laluan baharu" minlength="8" required autocomplete="new-password">
+                            <button class="btn btn-outline-secondary" type="button" onclick="togglePeniagaPwVisibility('reset_sahkan_password', this)" title="Tunjuk/Sembunyi">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="reset_pw_error" class="text-danger small fw-semibold mt-1" style="display: none;"></div>
+                </div>
+
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-warning text-dark btn-sm fw-bold">
+                        <i class="bi bi-shield-lock-fill me-1"></i> Tetapkan Kata Laluan
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <script>
 function openDeleteModal(p) {
     document.getElementById('delete_modal_id').value = p.id_peniaga;
@@ -602,5 +1016,78 @@ function openDeleteModal(p) {
     document.getElementById('delete_modal_email').innerText = 'E-mel: ' + p.email + ' | No. Tel: ' + (p.no_tel || '-');
     var modal = new bootstrap.Modal(document.getElementById('modalConfirmDeletePeniaga'));
     modal.show();
+}
+
+function openEditEmailModal(p) {
+    document.getElementById('edit_email_modal_id').value = p.id_peniaga;
+    document.getElementById('edit_email_modal_nama').innerText = p.nama + ' (@' + p.username + ')';
+    document.getElementById('edit_email_modal_semasa').innerText = 'E-mel Semasa: ' + (p.email || '-');
+    document.getElementById('edit_email_baru').value = p.email || '';
+    document.getElementById('checkSyncAppEmail').checked = true;
+    var modal = new bootstrap.Modal(document.getElementById('modalEditEmailPeniaga'));
+    modal.show();
+}
+
+function openResetPasswordModal(p) {
+    document.getElementById('reset_pw_modal_id').value = p.id_peniaga;
+    document.getElementById('reset_pw_modal_nama').innerText = p.nama + ' (@' + p.username + ')';
+    document.getElementById('reset_pw_modal_email').innerText = 'E-mel: ' + (p.email || '-') + ' | No. KP: ' + (p.no_kp || '-');
+    var pw1 = document.getElementById('reset_password_baru');
+    var pw2 = document.getElementById('reset_sahkan_password');
+    pw1.value = '';
+    pw2.value = '';
+    pw1.type = 'password';
+    pw2.type = 'password';
+    var errEl = document.getElementById('reset_pw_error');
+    errEl.style.display = 'none';
+    errEl.innerText = '';
+    var modal = new bootstrap.Modal(document.getElementById('modalResetPasswordPeniaga'));
+    modal.show();
+}
+
+function togglePeniagaPwVisibility(inputId, btn) {
+    var input = document.getElementById(inputId);
+    if (!input) return;
+    var icon = btn.querySelector('i');
+    if (input.type === 'password') {
+        input.type = 'text';
+        if (icon) { icon.classList.remove('bi-eye'); icon.classList.add('bi-eye-slash'); }
+    } else {
+        input.type = 'password';
+        if (icon) { icon.classList.remove('bi-eye-slash'); icon.classList.add('bi-eye'); }
+    }
+}
+
+function generateRandomPeniagaPassword() {
+    var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789@#';
+    var pw = '';
+    for (var i = 0; i < 10; i++) {
+        pw += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    var pw1 = document.getElementById('reset_password_baru');
+    var pw2 = document.getElementById('reset_sahkan_password');
+    pw1.value = pw;
+    pw2.value = pw;
+    pw1.type = 'text';
+    pw2.type = 'text';
+    document.getElementById('reset_pw_error').style.display = 'none';
+}
+
+function validateResetPasswordForm() {
+    var pw1 = document.getElementById('reset_password_baru').value;
+    var pw2 = document.getElementById('reset_sahkan_password').value;
+    var errEl = document.getElementById('reset_pw_error');
+    if (pw1.length < 8) {
+        errEl.innerText = 'Kata laluan baharu mestilah sekurang-kurangnya 8 aksara.';
+        errEl.style.display = 'block';
+        return false;
+    }
+    if (pw1 !== pw2) {
+        errEl.innerText = 'Pengesahan kata laluan tidak sepadan.';
+        errEl.style.display = 'block';
+        return false;
+    }
+    errEl.style.display = 'none';
+    return true;
 }
 </script>
