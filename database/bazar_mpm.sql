@@ -345,6 +345,30 @@ INSERT INTO `petak_tahunan` (`id`, `lokasi_id`, `tahun`, `jumlah_petak`, `kuota_
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `rekod_padam_peniaga`
+--
+
+CREATE TABLE `rekod_padam_peniaga` (
+  `id` int(11) NOT NULL,
+  `id_peniaga` int(11) DEFAULT NULL,
+  `username` varchar(100) NOT NULL,
+  `nama` varchar(255) NOT NULL,
+  `no_kp` varchar(20) DEFAULT NULL,
+  `no_tel` varchar(30) DEFAULT NULL,
+  `email` varchar(255) DEFAULT NULL,
+  `poskod` varchar(10) DEFAULT NULL,
+  `sebab_padam` text DEFAULT NULL,
+  `status_permohonan` enum('Menunggu Tindakan','Diluluskan & Dipadam','Ditolak','Dibatalkan Peniaga','Dipadam Terus') NOT NULL DEFAULT 'Menunggu Tindakan',
+  `padam_permohonan_sekali` tinyint(1) NOT NULL DEFAULT 0,
+  `tarikh_mohon` datetime NOT NULL DEFAULT current_timestamp(),
+  `tarikh_tindakan` datetime DEFAULT NULL,
+  `diproses_oleh` varchar(150) DEFAULT NULL,
+  `catatan_tindakan` text DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `system_settings`
 --
 
@@ -488,6 +512,15 @@ ALTER TABLE `petak_tahunan`
   ADD KEY `idx_tahun` (`tahun`);
 
 --
+-- Indexes for table `rekod_padam_peniaga`
+--
+ALTER TABLE `rekod_padam_peniaga`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_id_peniaga` (`id_peniaga`),
+  ADD KEY `idx_status_permohonan` (`status_permohonan`),
+  ADD KEY `idx_tarikh_mohon` (`tarikh_mohon`);
+
+--
 -- Indexes for table `system_settings`
 --
 ALTER TABLE `system_settings`
@@ -577,6 +610,12 @@ ALTER TABLE `permohonan_bazar`
 --
 ALTER TABLE `petak_tahunan`
   MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=93;
+
+--
+-- AUTO_INCREMENT for table `rekod_padam_peniaga`
+--
+ALTER TABLE `rekod_padam_peniaga`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `tetapan_pengundian`

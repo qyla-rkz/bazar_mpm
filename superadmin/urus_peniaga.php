@@ -18,6 +18,34 @@ requireStaffRole(['Super Admin']);
 
 $successMsg = '';
 $errorMsg = '';
+$namaSuperAdmin = trim($_SESSION['user_nama'] ?? ($_SESSION['user_staf'] ?? 'Super Admin'));
+
+// Pastikan jadual rekod permohonan padam akaun wujud
+try {
+    $conn->query("
+        CREATE TABLE IF NOT EXISTS `rekod_padam_peniaga` (
+          `id` int(11) NOT NULL AUTO_INCREMENT,
+          `id_peniaga` int(11) DEFAULT NULL,
+          `username` varchar(100) NOT NULL,
+          `nama` varchar(255) NOT NULL,
+          `no_kp` varchar(20) DEFAULT NULL,
+          `no_tel` varchar(30) DEFAULT NULL,
+          `email` varchar(255) DEFAULT NULL,
+          `poskod` varchar(10) DEFAULT NULL,
+          `sebab_padam` text DEFAULT NULL,
+          `status_permohonan` enum('Menunggu Tindakan','Diluluskan & Dipadam','Ditolak','Dibatalkan Peniaga','Dipadam Terus') NOT NULL DEFAULT 'Menunggu Tindakan',
+          `padam_permohonan_sekali` tinyint(1) NOT NULL DEFAULT 0,
+          `tarikh_mohon` datetime NOT NULL DEFAULT current_timestamp(),
+          `tarikh_tindakan` datetime DEFAULT NULL,
+          `diproses_oleh` varchar(150) DEFAULT NULL,
+          `catatan_tindakan` text DEFAULT NULL,
+          PRIMARY KEY (`id`),
+          KEY `idx_id_peniaga` (`id_peniaga`),
+          KEY `idx_status_permohonan` (`status_permohonan`),
+          KEY `idx_tarikh_mohon` (`tarikh_mohon`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+    ");
+} catch (Throwable $e) {}
 
 // =========================================================
 // TINDAKAN POST
@@ -34,8 +62,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $padamPermohonanSekali = isset($_POST['padam_permohonan_sekali']) && $_POST['padam_permohonan_sekali'] === '1';
 
         if ($idPeniaga > 0) {
-            // Ambil info peniaga terlebih dahulu
-            $stmtC = $conn->prepare("SELECT nama, email, username FROM peniaga WHERE id_peniaga = ? LIMIT 1");
+            // Ambil info penuh peniaga terlebih dahulu untuk simpanan rekod
+            $stmtC = $conn->prepare("SELECT id_peniaga, nama, email, username, no_kp, no_tel, poskod, mohon_padam, tarikh_mohon_padam, sebab_padam FROM peniaga WHERE id_peniaga = ? LIMIT 1");
             $stmtC->bind_param("i", $idPeniaga);
             $stmtC->execute();
             $resC = $stmtC->get_result();
@@ -55,6 +83,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $stmtDelApp->close();
                     }
 
+                    // Simpan / kemaskini rekod padam akaun
+                    try {
+                        $padamAppInt = $padamPermohonanSekali ? 1 : 0;
+                        $statusRekod = !empty($pData['mohon_padam']) ? 'Diluluskan & Dipadam' : 'Dipadam Terus';
+                        $catatanTindakan = $padamPermohonanSekali
+                            ? 'Akaun peniaga dan rekod permohonan bazar berkaitan telah dipadamkan.'
+                            : 'Akaun peniaga dipadamkan (rekod permohonan bazar dikekalkan).';
+
+                        $chkLog = $conn->prepare("SELECT id FROM rekod_padam_peniaga WHERE id_peniaga = ? AND status_permohonan = 'Menunggu Tindakan' ORDER BY id DESC LIMIT 1");
+                        $existingLogId = 0;
+                        if ($chkLog) {
+                            $chkLog->bind_param("i", $idPeniaga);
+                            $chkLog->execute();
+                            $rLog = $chkLog->get_result();
+                            if ($rLog && $rowL = $rLog->fetch_assoc()) {
+                                $existingLogId = (int)$rowL['id'];
+                            }
+                            $chkLog->close();
+                        }
+
+                        if ($existingLogId > 0) {
+                            $upLog = $conn->prepare("
+                                UPDATE rekod_padam_peniaga
+                                SET status_permohonan = ?,
+                                    padam_permohonan_sekali = ?,
+                                    tarikh_tindakan = NOW(),
+                                    diproses_oleh = ?,
+                                    catatan_tindakan = ?
+                                WHERE id = ?
+                            ");
+                            if ($upLog) {
+                                $upLog->bind_param("sissi", $statusRekod, $padamAppInt, $namaSuperAdmin, $catatanTindakan, $existingLogId);
+                                $upLog->execute();
+                                $upLog->close();
+                            }
+                        } else {
+                            $tarikhMohonVal = !empty($pData['tarikh_mohon_padam']) ? $pData['tarikh_mohon_padam'] : date('Y-m-d H:i:s');
+                            $sebabVal = !empty($pData['sebab_padam']) ? $pData['sebab_padam'] : ($statusRekod === 'Dipadam Terus' ? 'Dipadam terus oleh Super Admin.' : '');
+                            $insLog = $conn->prepare("
+                                INSERT INTO rekod_padam_peniaga
+                                    (id_peniaga, username, nama, no_kp, no_tel, email, poskod, sebab_padam, status_permohonan, padam_permohonan_sekali, tarikh_mohon, tarikh_tindakan, diproses_oleh, catatan_tindakan)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?)
+                            ");
+                            if ($insLog) {
+                                $pUser = (string)($pData['username'] ?? '');
+                                $pNama = (string)($pData['nama'] ?? '');
+                                $pKp = (string)($pData['no_kp'] ?? '');
+                                $pTel = (string)($pData['no_tel'] ?? '');
+                                $pEm = (string)($pData['email'] ?? '');
+                                $pPos = (string)($pData['poskod'] ?? '');
+                                $insLog->bind_param("issssssssisss", $idPeniaga, $pUser, $pNama, $pKp, $pTel, $pEm, $pPos, $sebabVal, $statusRekod, $padamAppInt, $tarikhMohonVal, $namaSuperAdmin, $catatanTindakan);
+                                $insLog->execute();
+                                $insLog->close();
+                            }
+                        }
+                    } catch (Throwable $e) {}
+
                     logAuditActivity($conn, 'PADAM_PENIAGA', 'Memadam akaun peniaga: ' . ($pData['nama'] ?? '') . ' (' . ($pData['email'] ?? '') . ')' . ($padamPermohonanSekali ? ' termasuk permohonan' : ''), $idPeniaga);
                     $successMsg = "Akaun peniaga '<strong>" . htmlspecialchars($pData['nama']) . "</strong>' (" . htmlspecialchars($pData['email']) . ") telah berjaya dipadamkan secara kekal daripada sistem.";
                 } else {
@@ -71,9 +156,73 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif ($action === 'tolak_mohon_padam') {
         $idPeniaga = (int)($_POST['id_peniaga'] ?? 0);
         if ($idPeniaga > 0) {
+            // Ambil info sebelum dikosongkan untuk rekod
+            $pSnap = null;
+            $stmtSnap = $conn->prepare("SELECT id_peniaga, username, nama, no_kp, no_tel, email, poskod, tarikh_mohon_padam, sebab_padam FROM peniaga WHERE id_peniaga = ? LIMIT 1");
+            if ($stmtSnap) {
+                $stmtSnap->bind_param("i", $idPeniaga);
+                $stmtSnap->execute();
+                $rSnap = $stmtSnap->get_result();
+                if ($rSnap && $rSnap->num_rows > 0) {
+                    $pSnap = $rSnap->fetch_assoc();
+                }
+                $stmtSnap->close();
+            }
+
             $stmtUp = $conn->prepare("UPDATE peniaga SET mohon_padam = 0, tarikh_mohon_padam = NULL, sebab_padam = NULL, status_akaun = 'Aktif' WHERE id_peniaga = ?");
             $stmtUp->bind_param("i", $idPeniaga);
             if ($stmtUp->execute()) {
+                // Kemaskini atau masukkan rekod penolakan
+                try {
+                    $catatanTolak = 'Permohonan padam akaun ditolak oleh Super Admin. Akaun dikekalkan aktif.';
+                    $chkLog = $conn->prepare("SELECT id FROM rekod_padam_peniaga WHERE id_peniaga = ? AND status_permohonan = 'Menunggu Tindakan' ORDER BY id DESC LIMIT 1");
+                    $existingLogId = 0;
+                    if ($chkLog) {
+                        $chkLog->bind_param("i", $idPeniaga);
+                        $chkLog->execute();
+                        $rLog = $chkLog->get_result();
+                        if ($rLog && $rowL = $rLog->fetch_assoc()) {
+                            $existingLogId = (int)$rowL['id'];
+                        }
+                        $chkLog->close();
+                    }
+
+                    if ($existingLogId > 0) {
+                        $upLog = $conn->prepare("
+                            UPDATE rekod_padam_peniaga
+                            SET status_permohonan = 'Ditolak',
+                                tarikh_tindakan = NOW(),
+                                diproses_oleh = ?,
+                                catatan_tindakan = ?
+                            WHERE id = ?
+                        ");
+                        if ($upLog) {
+                            $upLog->bind_param("ssi", $namaSuperAdmin, $catatanTolak, $existingLogId);
+                            $upLog->execute();
+                            $upLog->close();
+                        }
+                    } elseif ($pSnap) {
+                        $tarikhMohonVal = !empty($pSnap['tarikh_mohon_padam']) ? $pSnap['tarikh_mohon_padam'] : date('Y-m-d H:i:s');
+                        $sebabVal = (string)($pSnap['sebab_padam'] ?? '');
+                        $insLog = $conn->prepare("
+                            INSERT INTO rekod_padam_peniaga
+                                (id_peniaga, username, nama, no_kp, no_tel, email, poskod, sebab_padam, status_permohonan, padam_permohonan_sekali, tarikh_mohon, tarikh_tindakan, diproses_oleh, catatan_tindakan)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Ditolak', 0, ?, NOW(), ?, ?)
+                        ");
+                        if ($insLog) {
+                            $pUser = (string)($pSnap['username'] ?? '');
+                            $pNama = (string)($pSnap['nama'] ?? '');
+                            $pKp = (string)($pSnap['no_kp'] ?? '');
+                            $pTel = (string)($pSnap['no_tel'] ?? '');
+                            $pEm = (string)($pSnap['email'] ?? '');
+                            $pPos = (string)($pSnap['poskod'] ?? '');
+                            $insLog->bind_param("issssssssss", $idPeniaga, $pUser, $pNama, $pKp, $pTel, $pEm, $pPos, $sebabVal, $tarikhMohonVal, $namaSuperAdmin, $catatanTolak);
+                            $insLog->execute();
+                            $insLog->close();
+                        }
+                    }
+                } catch (Throwable $e) {}
+
                 logAuditActivity($conn, 'TOLAK_PADAM_PENIAGA', "Menolak permohonan padam akaun peniaga #{$idPeniaga}", $idPeniaga);
                 $successMsg = "Permohonan padam akaun telah ditolak. Status akaun peniaga telah ditetapkan semula kepada Aktif.";
             } else {
@@ -198,7 +347,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // Senarai permohonan padam akaun (Prioriti Tinggi)
 $deletionRequests = [];
 $resDel = $conn->query("
-    SELECT id_peniaga, username, nama, no_kp, no_tel, email, 
+    SELECT id_peniaga, username, nama, no_kp, no_tel, email, poskod,
            mohon_padam, tarikh_mohon_padam, sebab_padam, status_akaun, tarikh_dicipta
     FROM peniaga
     WHERE mohon_padam = 1
@@ -209,6 +358,61 @@ if ($resDel) {
         $deletionRequests[] = $row;
     }
 }
+
+// Selaraskan permohonan padam sedia ada ke jadual rekod jika belum direkodkan
+if (!empty($deletionRequests)) {
+    try {
+        foreach ($deletionRequests as $dr) {
+            $drId = (int)$dr['id_peniaga'];
+            $chkEx = $conn->prepare("SELECT id FROM rekod_padam_peniaga WHERE id_peniaga = ? AND status_permohonan = 'Menunggu Tindakan' LIMIT 1");
+            $hasEx = false;
+            if ($chkEx) {
+                $chkEx->bind_param("i", $drId);
+                $chkEx->execute();
+                $hasEx = $chkEx->get_result()->num_rows > 0;
+                $chkEx->close();
+            }
+            if (!$hasEx) {
+                $insEx = $conn->prepare("
+                    INSERT INTO rekod_padam_peniaga
+                        (id_peniaga, username, nama, no_kp, no_tel, email, poskod, sebab_padam, status_permohonan, tarikh_mohon)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu Tindakan', ?)
+                ");
+                if ($insEx) {
+                    $drUser = (string)($dr['username'] ?? '');
+                    $drNama = (string)($dr['nama'] ?? '');
+                    $drKp = (string)($dr['no_kp'] ?? '');
+                    $drTel = (string)($dr['no_tel'] ?? '');
+                    $drEm = (string)($dr['email'] ?? '');
+                    $drPos = (string)($dr['poskod'] ?? '');
+                    $drSebab = (string)($dr['sebab_padam'] ?? '');
+                    $drTarikh = !empty($dr['tarikh_mohon_padam']) ? $dr['tarikh_mohon_padam'] : date('Y-m-d H:i:s');
+                    $insEx->bind_param("issssssss", $drId, $drUser, $drNama, $drKp, $drTel, $drEm, $drPos, $drSebab, $drTarikh);
+                    $insEx->execute();
+                    $insEx->close();
+                }
+            }
+        }
+    } catch (Throwable $e) {}
+}
+
+// Senarai rekod & sejarah permohonan padam akaun
+$deletionHistory = [];
+try {
+    $resHist = $conn->query("
+        SELECT id, id_peniaga, username, nama, no_kp, no_tel, email, poskod,
+               sebab_padam, status_permohonan, padam_permohonan_sekali,
+               tarikh_mohon, tarikh_tindakan, diproses_oleh, catatan_tindakan
+        FROM rekod_padam_peniaga
+        ORDER BY COALESCE(tarikh_tindakan, tarikh_mohon) DESC, id DESC
+        LIMIT 100
+    ");
+    if ($resHist) {
+        while ($hRow = $resHist->fetch_assoc()) {
+            $deletionHistory[] = $hRow;
+        }
+    }
+} catch (Throwable $e) {}
 
 // Carian, penapisan dan paginasi peniaga
 $carian = trim($_GET['carian'] ?? '');
@@ -538,6 +742,25 @@ $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (statu
             <?php endif; ?>
         </div>
 
+        <!-- Tab: Menunggu Tindakan vs Rekod / Sejarah -->
+        <ul class="nav nav-pills nav-sm mb-3 gap-2" id="deleteReqTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active py-1 px-3 fw-semibold" id="tab-del-pending" data-bs-toggle="pill" data-bs-target="#pane-del-pending" type="button" role="tab" style="font-size: 13px;">
+                    <i class="bi bi-hourglass-split me-1"></i> Menunggu Tindakan
+                    <span class="badge bg-light text-dark ms-1"><?= count($deletionRequests) ?></span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link py-1 px-3 fw-semibold" id="tab-del-history" data-bs-toggle="pill" data-bs-target="#pane-del-history" type="button" role="tab" style="font-size: 13px;">
+                    <i class="bi bi-clock-history me-1"></i> Rekod Permohonan Padam
+                    <span class="badge bg-secondary-subtle text-dark ms-1"><?= count($deletionHistory) ?></span>
+                </button>
+            </li>
+        </ul>
+
+        <div class="tab-content" id="deleteReqTabsContent">
+            <!-- TAB 1: MENUNGGU TINDAKAN -->
+            <div class="tab-pane fade show active" id="pane-del-pending" role="tabpanel" aria-labelledby="tab-del-pending">
         <?php if (empty($deletionRequests)): ?>
             <div class="text-center py-4 text-muted">
                 <i class="bi bi-shield-check text-success" style="font-size: 40px; display: block; margin-bottom: 8px;"></i>
@@ -610,6 +833,94 @@ $statActive = (int)($conn->query("SELECT COUNT(*) AS c FROM peniaga WHERE (statu
                 </table>
             </div>
         <?php endif; ?>
+            </div>
+
+            <!-- TAB 2: REKOD / SEJARAH PERMOHONAN PADAM AKAUN -->
+            <div class="tab-pane fade" id="pane-del-history" role="tabpanel" aria-labelledby="tab-del-history">
+                <?php if (empty($deletionHistory)): ?>
+                    <div class="text-center py-4 text-muted">
+                        <i class="bi bi-journal-text text-secondary" style="font-size: 38px; display: block; margin-bottom: 8px;"></i>
+                        <div class="fw-semibold">Belum ada rekod permohonan padam akaun disimpan.</div>
+                        <small>Semua permohonan padam akaun daripada peniaga akan direkodkan secara automatik di sini.</small>
+                    </div>
+                <?php else: ?>
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover align-middle mb-0" style="font-size: 13px;">
+                            <thead class="table-light">
+                                <tr>
+                                    <th style="width: 45px;">#</th>
+                                    <th>Peniaga</th>
+                                    <th>Maklumat Hubungan</th>
+                                    <th>Sebab Permohonan</th>
+                                    <th style="width: 145px;">Tarikh Mohon</th>
+                                    <th style="width: 150px;">Status</th>
+                                    <th style="width: 185px;">Tindakan / Diproses Oleh</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($deletionHistory as $hIdx => $h): ?>
+                                    <?php
+                                    $stVal = $h['status_permohonan'] ?? 'Menunggu Tindakan';
+                                    $stBadgeClass = 'bg-warning text-dark';
+                                    if ($stVal === 'Diluluskan & Dipadam' || $stVal === 'Dipadam Terus') {
+                                        $stBadgeClass = 'bg-danger';
+                                    } elseif ($stVal === 'Ditolak') {
+                                        $stBadgeClass = 'bg-secondary';
+                                    } elseif ($stVal === 'Dibatalkan Peniaga') {
+                                        $stBadgeClass = 'bg-info text-dark';
+                                    }
+                                    ?>
+                                    <tr>
+                                        <td class="text-center text-muted fw-bold"><?= $hIdx + 1 ?></td>
+                                        <td>
+                                            <div class="fw-bold text-dark"><?= htmlspecialchars($h['nama']) ?></div>
+                                            <small class="text-muted">@<?= htmlspecialchars($h['username']) ?></small>
+                                            <?php if (!empty($h['no_kp'])): ?>
+                                                <div><small class="text-muted">KP: <?= htmlspecialchars($h['no_kp']) ?></small></div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td>
+                                            <div><i class="bi bi-envelope text-secondary me-1"></i> <?= htmlspecialchars($h['email'] ?: '-') ?></div>
+                                            <div class="mt-1"><i class="bi bi-telephone text-secondary me-1"></i> <?= htmlspecialchars($h['no_tel'] ?: '-') ?></div>
+                                            <?php if (!empty($h['poskod'])): ?>
+                                                <div class="mt-1"><small class="text-muted">Poskod: <?= htmlspecialchars($h['poskod']) ?></small></div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td>
+                                            <div style="max-width: 240px;">
+                                                <?= !empty($h['sebab_padam']) ? htmlspecialchars($h['sebab_padam']) : '<em class="text-muted">Tiada sebab dinyatakan.</em>' ?>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <?= !empty($h['tarikh_mohon']) ? date('d/m/Y h:i A', strtotime($h['tarikh_mohon'])) : '-' ?>
+                                        </td>
+                                        <td>
+                                            <span class="badge <?= $stBadgeClass ?>"><?= htmlspecialchars($stVal) ?></span>
+                                            <?php if (!empty($h['padam_permohonan_sekali'])): ?>
+                                                <div class="mt-1"><small class="text-danger fw-semibold"><i class="bi bi-trash3 me-1"></i>Termasuk permohonan bazar</small></div>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td>
+                                            <?php if (!empty($h['diproses_oleh'])): ?>
+                                                <div class="fw-semibold text-dark"><?= htmlspecialchars($h['diproses_oleh']) ?></div>
+                                                <?php if (!empty($h['tarikh_tindakan'])): ?>
+                                                    <small class="text-muted"><?= date('d/m/Y h:i A', strtotime($h['tarikh_tindakan'])) ?></small>
+                                                <?php endif; ?>
+                                                <?php if (!empty($h['catatan_tindakan'])): ?>
+                                                    <div class="text-muted mt-1" style="font-size: 11.5px;"><?= htmlspecialchars($h['catatan_tindakan']) ?></div>
+                                                <?php endif; ?>
+                                            <?php else: ?>
+                                                <span class="text-muted small">Belum diproses</span>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </div>
     </div>
 
     <!-- =====================================================

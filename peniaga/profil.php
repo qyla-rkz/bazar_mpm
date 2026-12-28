@@ -448,6 +448,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     }
 }
 
+// Pastikan jadual rekod permohonan padam akaun wujud
+$ensureDeleteLogTable = function ($db) {
+    try {
+        $db->query("
+            CREATE TABLE IF NOT EXISTS `rekod_padam_peniaga` (
+              `id` int(11) NOT NULL AUTO_INCREMENT,
+              `id_peniaga` int(11) DEFAULT NULL,
+              `username` varchar(100) NOT NULL,
+              `nama` varchar(255) NOT NULL,
+              `no_kp` varchar(20) DEFAULT NULL,
+              `no_tel` varchar(30) DEFAULT NULL,
+              `email` varchar(255) DEFAULT NULL,
+              `poskod` varchar(10) DEFAULT NULL,
+              `sebab_padam` text DEFAULT NULL,
+              `status_permohonan` enum('Menunggu Tindakan','Diluluskan & Dipadam','Ditolak','Dibatalkan Peniaga','Dipadam Terus') NOT NULL DEFAULT 'Menunggu Tindakan',
+              `padam_permohonan_sekali` tinyint(1) NOT NULL DEFAULT 0,
+              `tarikh_mohon` datetime NOT NULL DEFAULT current_timestamp(),
+              `tarikh_tindakan` datetime DEFAULT NULL,
+              `diproses_oleh` varchar(150) DEFAULT NULL,
+              `catatan_tindakan` text DEFAULT NULL,
+              PRIMARY KEY (`id`),
+              KEY `idx_id_peniaga` (`id_peniaga`),
+              KEY `idx_status_permohonan` (`status_permohonan`),
+              KEY `idx_tarikh_mohon` (`tarikh_mohon`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+        ");
+    } catch (Throwable $e) {}
+};
+
 // 3. MOHON PADAM AKAUN (REQUEST ACCOUNT DELETION)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'request_delete_account') {
     $curId = $peniaga ? (int)$peniaga['id_peniaga'] : 0;
@@ -457,6 +486,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $upDel = $conn->prepare("UPDATE peniaga SET mohon_padam = 1, tarikh_mohon_padam = NOW(), sebab_padam = ?, status_akaun = 'Memohon Padam' WHERE id_peniaga = ?");
         $upDel->bind_param("si", $sebabPadam, $curId);
         if ($upDel->execute()) {
+            // Simpan rekod permohonan padam akaun
+            $ensureDeleteLogTable($conn);
+            try {
+                $insLog = $conn->prepare("
+                    INSERT INTO rekod_padam_peniaga
+                        (id_peniaga, username, nama, no_kp, no_tel, email, poskod, sebab_padam, status_permohonan, tarikh_mohon)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Menunggu Tindakan', NOW())
+                ");
+                if ($insLog) {
+                    $pUsername = (string)($peniaga['username'] ?? '');
+                    $pNama = (string)($peniaga['nama'] ?? '');
+                    $pNoKp = (string)($peniaga['no_kp'] ?? '');
+                    $pNoTel = (string)($peniaga['no_tel'] ?? '');
+                    $pEmail = (string)($peniaga['email'] ?? '');
+                    $pPoskod = (string)($peniaga['poskod'] ?? '');
+                    $insLog->bind_param("isssssss", $curId, $pUsername, $pNama, $pNoKp, $pNoTel, $pEmail, $pPoskod, $sebabPadam);
+                    $insLog->execute();
+                    $insLog->close();
+                }
+            } catch (Throwable $e) {}
+
+            if (function_exists('logAuditActivity')) {
+                logAuditActivity($conn, 'MOHON_PADAM_AKAUN', 'Peniaga memohon padam akaun: ' . ($peniaga['nama'] ?? '') . ($sebabPadam !== '' ? ' | Sebab: ' . $sebabPadam : ''), $curId);
+            }
+
             $successMsg = 'Permohonan padam akaun anda telah berjaya dihantar kepada Super Admin. Akaun anda akan disemak dan dipadamkan oleh pihak staf MPM.';
             $peniaga['mohon_padam'] = 1;
             $peniaga['tarikh_mohon_padam'] = date('Y-m-d H:i:s');
@@ -476,6 +530,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $upCancel = $conn->prepare("UPDATE peniaga SET mohon_padam = 0, tarikh_mohon_padam = NULL, sebab_padam = NULL, status_akaun = 'Aktif' WHERE id_peniaga = ?");
         $upCancel->bind_param("i", $curId);
         if ($upCancel->execute()) {
+            // Kemaskini rekod permohonan padam kepada Dibatalkan Peniaga
+            $ensureDeleteLogTable($conn);
+            try {
+                $diprosesOleh = trim((string)($peniaga['nama'] ?? 'Peniaga')) . ' (Peniaga)';
+                $catatanBatal = 'Dibatalkan sendiri oleh peniaga.';
+                $upLog = $conn->prepare("
+                    UPDATE rekod_padam_peniaga
+                    SET status_permohonan = 'Dibatalkan Peniaga',
+                        tarikh_tindakan = NOW(),
+                        diproses_oleh = ?,
+                        catatan_tindakan = ?
+                    WHERE id_peniaga = ? AND status_permohonan = 'Menunggu Tindakan'
+                    ORDER BY id DESC
+                    LIMIT 1
+                ");
+                if ($upLog) {
+                    $upLog->bind_param("ssi", $diprosesOleh, $catatanBatal, $curId);
+                    $upLog->execute();
+                    $upLog->close();
+                }
+            } catch (Throwable $e) {}
+
             $successMsg = 'Permohonan padam akaun anda telah dibatalkan. Akaun anda kekal Aktif.';
             $peniaga['mohon_padam'] = 0;
             $peniaga['tarikh_mohon_padam'] = null;
