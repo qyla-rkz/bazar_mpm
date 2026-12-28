@@ -1,0 +1,9 @@
+# Sekat semua akses HTTP terus ke dokumen sensitif pemohon (MyKad, SSM, Tifoid, Sijil, Gambar)
+# Semua fail mesti diakses melalui api/view_document.php yang menyemak sesi & kebenaran pengguna.
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

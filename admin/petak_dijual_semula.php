@@ -134,15 +134,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                         if (empty($_FILES[$fieldName]['name']) || ($_FILES[$fieldName]['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
                             return null;
                         }
+                        $tmpPath = $_FILES[$fieldName]['tmp_name'];
+                        $fileSize = (int)($_FILES[$fieldName]['size'] ?? 0);
                         $ext = strtolower(pathinfo($_FILES[$fieldName]['name'], PATHINFO_EXTENSION));
                         if (!in_array($ext, $allowedExts, true)) {
                             return null;
                         }
-                        if (!is_dir($uploadAbs)) {
-                            @mkdir($uploadAbs, 0775, true);
+                        // Had saiz fail: 5MB untuk gambar, 10MB untuk dokumen PDF
+                        $maxSize = ($ext === 'pdf') ? (10 * 1024 * 1024) : (5 * 1024 * 1024);
+                        if ($fileSize <= 0 || $fileSize > $maxSize) {
+                            return null;
                         }
-                        $fname = $prefix . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-                        if (move_uploaded_file($_FILES[$fieldName]['tmp_name'], $uploadAbs . '/' . $fname)) {
+                        // Semak jenis MIME sebenar fail menggunakan finfo
+                        $extToMimes = [
+                            'pdf'  => ['application/pdf'],
+                            'jpg'  => ['image/jpeg'],
+                            'jpeg' => ['image/jpeg'],
+                            'png'  => ['image/png'],
+                            'webp' => ['image/webp'],
+                        ];
+                        if (function_exists('finfo_open')) {
+                            $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+                            $mime  = $finfo ? strtolower((string)@finfo_file($finfo, $tmpPath)) : '';
+                            if ($finfo) @finfo_close($finfo);
+                            $allowedMimes = $extToMimes[$ext] ?? [];
+                            if ($mime === '' || !in_array($mime, $allowedMimes, true)) {
+                                return null;
+                            }
+                        }
+                        if ($ext !== 'pdf' && @getimagesize($tmpPath) === false) {
+                            return null;
+                        }
+                        if (!is_dir($uploadAbs)) {
+                            @mkdir($uploadAbs, 0755, true);
+                        }
+                        $fname = $prefix . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(8)) . '.' . $ext;
+                        if (move_uploaded_file($tmpPath, $uploadAbs . '/' . $fname)) {
                             return $uploadSub . '/' . $fname;
                         }
                         return null;

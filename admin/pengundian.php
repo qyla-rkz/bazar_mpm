@@ -173,7 +173,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $qStmt->close();
 
                 // Kemaskini jumlah e-mel dalam rekod tetapan
-                $conn->query("UPDATE tetapan_pengundian SET jumlah_emel_dihantar = jumlah_emel_dihantar + {$bilEmelBerjaya} WHERE id = {$undianId}");
+                $stUpUndi = $conn->prepare("UPDATE tetapan_pengundian SET jumlah_emel_dihantar = jumlah_emel_dihantar + ? WHERE id = ?");
+                if ($stUpUndi) {
+                    $stUpUndi->bind_param("ii", $bilEmelBerjaya, $undianId);
+                    $stUpUndi->execute();
+                    $stUpUndi->close();
+                }
 
                 $successMsg = "Tarikh pengundian berjaya disimpan! E-mel notifikasi rasmi telah dijana dan dihantar secara automatik kepada {$bilEmelBerjaya} orang peniaga yang layak.";
             } else {
@@ -182,8 +187,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
     } elseif ($action === 'hantar_semula') {
         $undianId = (int)($_POST['undian_id'] ?? 0);
-        $uRes = $conn->query("SELECT * FROM tetapan_pengundian WHERE id = {$undianId} LIMIT 1");
-        if ($uRes && $uRow = $uRes->fetch_assoc()) {
+        $uRow = null;
+        $stGetUndi = $conn->prepare("SELECT * FROM tetapan_pengundian WHERE id = ? LIMIT 1");
+        if ($stGetUndi) {
+            $stGetUndi->bind_param("i", $undianId);
+            $stGetUndi->execute();
+            $uRes = $stGetUndi->get_result();
+            $uRow = $uRes ? $uRes->fetch_assoc() : null;
+            $stGetUndi->close();
+        }
+        if ($uRow) {
             $tahun = $uRow['tahun'];
             $lokasi_bazar = $uRow['lokasi_bazar'];
             $quotaResendData = getQuotaEligibilityData($conn, $tahun);
@@ -232,13 +245,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $sent = sendPengundianEmail($targetEmail, $pRow['nama_penuh'], $uRow, $pRow);
                     if ($sent) {
                         $bilSemula++;
-                        $conn->query("UPDATE permohonan_bazar SET emel_pengundian_dihantar = 1 WHERE id = " . (int)$pRow['id']);
+                        $pRowIdInt = (int)$pRow['id'];
+                        $stUpEm = $conn->prepare("UPDATE permohonan_bazar SET emel_pengundian_dihantar = 1 WHERE id = ?");
+                        if ($stUpEm) {
+                            $stUpEm->bind_param("i", $pRowIdInt);
+                            $stUpEm->execute();
+                            $stUpEm->close();
+                        }
                     }
                 }
             }
             $qStmt->close();
 
-            $conn->query("UPDATE tetapan_pengundian SET jumlah_emel_dihantar = jumlah_emel_dihantar + {$bilSemula} WHERE id = {$undianId}");
+            $stUpSem = $conn->prepare("UPDATE tetapan_pengundian SET jumlah_emel_dihantar = jumlah_emel_dihantar + ? WHERE id = ?");
+            if ($stUpSem) {
+                $stUpSem->bind_param("ii", $bilSemula, $undianId);
+                $stUpSem->execute();
+                $stUpSem->close();
+            }
             logAuditActivity($conn, 'HANTAR_SEMULA_EMEL_UNDIAN', "Hantar semula e-mel sesi pengundian #{$undianId} kepada {$bilSemula} peniaga", $undianId);
             $successMsg = "E-mel pemberitahuan sesi pengundian telah berjaya dihantar semula kepada {$bilSemula} orang peniaga.";
         } else {
@@ -247,7 +271,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     } elseif ($action === 'padam_pengundian') {
         $delId = (int)($_POST['undian_id'] ?? 0);
         if ($delId > 0) {
-            $conn->query("DELETE FROM tetapan_pengundian WHERE id = {$delId}");
+            $stDelUndi = $conn->prepare("DELETE FROM tetapan_pengundian WHERE id = ?");
+            if ($stDelUndi) {
+                $stDelUndi->bind_param("i", $delId);
+                $stDelUndi->execute();
+                $stDelUndi->close();
+            }
             logAuditActivity($conn, 'PADAM_SESI_PENGUNDIAN', "Memadam rekod sesi pengundian #{$delId}", $delId);
             $successMsg = "Rekod sesi pengundian telah dipadam.";
         }
@@ -282,7 +311,13 @@ $quotaUndianData = getQuotaEligibilityData($conn, $tahunSemasa);
 // Kira statistik keseluruhan tahun ini (layak & e-mel)
 $statDiluluskan = 0;
 $statEmelDihantar = 0;
-$sAllRes = $conn->query("SELECT id, emel_pengundian_dihantar FROM permohonan_bazar WHERE status = 'Diluluskan' AND tahun_bazar = '{$tahunSemasa}' ORDER BY created_at ASC, id ASC");
+$stAll = $conn->prepare("SELECT id, emel_pengundian_dihantar FROM permohonan_bazar WHERE status = 'Diluluskan' AND tahun_bazar = ? ORDER BY created_at ASC, id ASC");
+$sAllRes = null;
+if ($stAll) {
+    $stAll->bind_param("s", $tahunSemasa);
+    $stAll->execute();
+    $sAllRes = $stAll->get_result();
+}
 if ($sAllRes) {
     while ($sRow = $sAllRes->fetch_assoc()) {
         $qS = $quotaUndianData['by_id'][(int)$sRow['id']] ?? null;
@@ -293,6 +328,9 @@ if ($sAllRes) {
             }
         }
     }
+}
+if ($stAll) {
+    $stAll->close();
 }
 
 // Pilihan Filter Tambahan: Lokasi

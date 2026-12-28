@@ -75,15 +75,15 @@ $isPoskodLocked = (!empty($existingPoskod) && isPoskodMuar($existingPoskod));
 
 function resolveProfilePic($pic) {
     if (empty($pic)) return '';
-    if (strpos($pic, 'http://') === 0 || strpos($pic, 'https://') === 0) return $pic;
-    $clean = ltrim($pic, '/');
-    if (strpos($clean, '../') === 0) return $clean;
-    return '../' . $clean;
+    return secureDocumentUrl((string)$pic, '../');
 }
 
 // 0. KEMASKINI GAMBAR PROFIL & GAMBAR PEMOHON (TERUS DARI AVATAR BANNER)
 if (isPostSizeExceeded()) {
     $errorMsg = 'Saiz gambar yang dimuat naik terlalu besar dan melebihi had pelayan. Sila pilih gambar yang lebih kecil (maksimum 5MB).';
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && !verifyCsrfToken()) {
+    $errorMsg = 'Token keselamatan (CSRF) tidak sah. Sila muat semula halaman dan cuba lagi.';
+    $_POST = [];
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_avatar') {
     $curId = $peniaga ? (int)$peniaga['id_peniaga'] : 0;
     if ($curId > 0 && isset($_FILES['gambar_pemohon']) && $_FILES['gambar_pemohon']['error'] !== UPLOAD_ERR_NO_FILE) {
@@ -1035,6 +1035,7 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
         <!-- Profile Top Banner -->
         <div class="profile-header-banner">
             <form method="POST" action="profil.php" enctype="multipart/form-data" id="avatarUploadForm" style="margin:0; position:relative;">
+<?= csrfField() ?>
                 <input type="hidden" name="action" value="update_avatar">
                 <input type="file" name="gambar_pemohon" id="avatarFileInput" accept="image/jpeg,image/png,image/webp,image/*" style="position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;" onchange="handleAvatarUpload(this)">
                 <label for="avatarFileInput" class="profile-avatar-upload-wrap" style="cursor:pointer; margin:0;" title="Klik untuk tukar Gambar Profil / Gambar Pemohon (JPG/PNG/WEBP, maks 5MB)">
@@ -1079,6 +1080,7 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
                             <i class="bi bi-exclamation-octagon-fill"></i> Permohonan Padam Akaun Dihantar
                         </span>
                         <form method="POST" style="display:inline;" onsubmit="return confirm('Adakah anda pasti mahu membatalkan permohonan padam akaun ini?');">
+<?= csrfField() ?>
                             <input type="hidden" name="action" value="cancel_delete_account">
                             <button type="submit" class="btn btn-sm btn-outline-light py-1 px-2 fw-semibold" style="font-size: 0.78rem;">
                                 <i class="bi bi-x-circle me-1"></i> Batalkan Permohonan
@@ -1121,6 +1123,7 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
                     </div>
 
                     <form method="POST" action="profil.php">
+<?= csrfField() ?>
                         <input type="hidden" name="action" value="update_profile">
 
                         <div class="mb-3">
@@ -1250,6 +1253,7 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
                                     <i class="bi bi-hourglass-split me-1"></i> Menunggu Tindakan Super Admin
                                 </span>
                                 <form method="POST" onsubmit="return confirm('Adakah anda pasti mahu membatalkan permohonan padam akaun ini?');">
+<?= csrfField() ?>
                                     <input type="hidden" name="action" value="cancel_delete_account">
                                     <button type="submit" class="btn btn-sm btn-outline-secondary">
                                         <i class="bi bi-x-circle me-1"></i> Batalkan Permohonan
@@ -1291,6 +1295,7 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
                 Kod OTP 6 digit akan dihantar ke emel berdaftar anda (<strong><?= htmlspecialchars($peniaga['email'] ?? '') ?></strong>) untuk pengesahan.
             </p>
             <form method="POST" action="profil.php" class="mb-2">
+<?= csrfField() ?>
                 <input type="hidden" name="action" value="send_pw_otp">
                 <button type="submit" class="btn btn-mpm w-100 py-2">
                     <i class="bi bi-envelope-fill me-1"></i> Ya, Hantar OTP
@@ -1323,6 +1328,7 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
             <?php endif; ?>
 
             <form method="POST" action="profil.php" class="mb-2">
+<?= csrfField() ?>
                 <input type="hidden" name="action" value="verify_pw_otp">
                 <input
                     type="text"
@@ -1342,6 +1348,7 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
             </form>
 
             <form method="POST" action="profil.php" class="mb-2">
+<?= csrfField() ?>
                 <input type="hidden" name="action" value="send_pw_otp">
                 <button type="submit" class="btn btn-link btn-sm text-decoration-none fw-bold" style="color:#0f766e;">
                     <i class="bi bi-arrow-clockwise me-1"></i> Hantar Semula OTP
@@ -1349,6 +1356,7 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
             </form>
 
             <form method="POST" action="profil.php">
+<?= csrfField() ?>
                 <input type="hidden" name="action" value="cancel_pw_otp">
                 <button type="submit" class="btn btn-light w-100 py-2 fw-semibold text-secondary">
                     Batal
@@ -1380,6 +1388,7 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
             <?php endif; ?>
 
             <form method="POST" action="profil.php" id="changePasswordForm">
+<?= csrfField() ?>
                 <input type="hidden" name="action" value="change_password">
 
                 <?php if (!empty($peniaga['password'])): ?>
@@ -1458,6 +1467,7 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
             </form>
 
             <form method="POST" action="profil.php">
+<?= csrfField() ?>
                 <input type="hidden" name="action" value="cancel_pw_otp">
                 <button type="submit" class="btn btn-light w-100 py-2 fw-semibold text-secondary">
                     Batal
@@ -1478,6 +1488,7 @@ $userPic = !empty($peniaga['gambar_pemohon']) ? resolveProfilePic($peniaga['gamb
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <form method="POST">
+<?= csrfField() ?>
                     <input type="hidden" name="action" value="request_delete_account">
                     <div class="modal-body p-4">
                         <p class="text-secondary" style="font-size: 0.95rem; line-height: 1.5;">

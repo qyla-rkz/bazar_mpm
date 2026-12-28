@@ -43,6 +43,9 @@ $poskod = '';
 $senaraiPoskodMuar = getPoskodDaerahMuar();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!verifyCsrfToken()) {
+        $error = 'Token keselamatan (CSRF) tidak sah. Sila muat semula halaman dan cuba lagi.';
+    } else {
     $nama             = trim($_POST['nama'] ?? '');
     $username         = trim($_POST['username'] ?? '');
     $email            = trim($_POST['email'] ?? '');
@@ -137,6 +140,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $insertStmt->close();
             }
         }
+    }
     }
 }
 ?>
@@ -656,6 +660,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 <!-- Borang Pendaftaran Peniaga -->
                 <form method="POST" action="register_peniaga.php" id="registerPeniagaForm">
+                    <?= csrfField() ?>
                     <div class="auth-form-group">
                         <label class="auth-label" for="nama">Nama Penuh <span style="color:#ef4444;">*</span></label>
                         <div class="auth-input-wrap">

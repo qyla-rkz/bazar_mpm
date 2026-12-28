@@ -269,11 +269,13 @@ function documentLink($file, $label, $username)
      * Laluan fail sebenar
      */
 
-    $fileUrl =
-        '../uploads/permohonan/' .
+    $fileUrl = secureDocumentUrl(
+        'uploads/permohonan/' .
         $safeUsername .
         '/' .
-        $fileName;
+        $fileName,
+        '../'
+    );
 
 
     return '
@@ -1486,13 +1488,13 @@ $sijil_makanan_pdf =
                         $found = false;
                         foreach ($candidates as $cand) {
                             if (file_exists($docRoot . '/' . $cand)) {
-                                $photoUrl = '../' . $cand;
+                                $photoUrl = secureDocumentUrl($cand, '../');
                                 $found = true;
                                 break;
                             }
                         }
                         if (!$found) {
-                            $photoUrl = '../' . $cleanPath;
+                            $photoUrl = secureDocumentUrl($cleanPath, '../');
                         }
                     }
                 }

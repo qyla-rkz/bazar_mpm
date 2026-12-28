@@ -98,9 +98,12 @@ if (in_array($otpAction, ['send_otp', 'verify_otp', 'reset_with_otp'], true)) {
         }
 
         if (!$user || empty($user['email']) || !filter_var($user['email'], FILTER_VALIDATE_EMAIL)) {
-            jsonResponse('error', $portal === 'staf'
-                ? 'Akaun staf dengan ID Staf atau e-mel ini tidak dijumpai dalam rekod sistem.'
-                : 'Akaun peniaga dengan e-mel atau username ini tidak dijumpai dalam rekod sistem.');
+            // Mesej generik untuk mengelakkan account enumeration
+            unset($_SESSION['forgot_otp_pending']);
+            jsonResponse('success', 'Sekiranya akaun tersebut berdaftar dalam sistem, kod OTP 6 digit telah dihantar ke alamat e-mel yang didaftarkan.', [
+                'masked_email' => 'e-mel berdaftar anda',
+                'role'         => ($portal === 'staf') ? 'pengguna' : 'peniaga'
+            ]);
         }
 
         $otp       = (string)random_int(100000, 999999);
@@ -153,13 +156,15 @@ if (in_array($otpAction, ['send_otp', 'verify_otp', 'reset_with_otp'], true)) {
             $mail->Port    = $smtp_port;
             $mail->CharSet = 'UTF-8';
             $mail->Timeout = 10;
-            $mail->SMTPOptions = [
-                'ssl' => [
-                    'verify_peer'       => false,
-                    'verify_peer_name'  => false,
-                    'allow_self_signed' => true
-                ]
-            ];
+            if ($secureSetting === 'none' || $secureSetting === 'false' || $secureSetting === '' || (defined('APP_ENV') && APP_ENV !== 'production')) {
+                $mail->SMTPOptions = [
+                    'ssl' => [
+                        'verify_peer'       => false,
+                        'verify_peer_name'  => false,
+                        'allow_self_signed' => true
+                    ]
+                ];
+            }
 
             $mail->setFrom($smtp_user, 'SMART BAZAR@MUAR - Majlis Perbandaran Muar');
             $mail->addAddress($user['email'], $user['name']);
@@ -190,8 +195,13 @@ if (in_array($otpAction, ['send_otp', 'verify_otp', 'reset_with_otp'], true)) {
                 : substr($localPart, 0, 1) . '***';
             $maskedEmail = $maskedUser . '@' . ($emParts[1] ?? '');
 
+            $_SESSION['forgot_otp_pending'] = [
+                'email'   => $user['email'],
+                'role'    => $role,
+                'expires' => time() + 600
+            ];
+
             jsonResponse('success', 'Kod OTP 6 digit telah dihantar ke e-mel (' . $maskedEmail . '). Sila semak peti masuk anda.', [
-                'email'        => $user['email'],
                 'masked_email' => $maskedEmail,
                 'role'         => $role
             ]);
@@ -203,9 +213,15 @@ if (in_array($otpAction, ['send_otp', 'verify_otp', 'reset_with_otp'], true)) {
 
     // 2. SAHKAN KOD OTP 6 DIGIT
     if ($otpAction === 'verify_otp') {
-        $email = trim($_POST['email'] ?? '');
-        $role  = trim($_POST['role'] ?? 'peniaga');
-        $otp   = trim($_POST['otp'] ?? '');
+        $pending = $_SESSION['forgot_otp_pending'] ?? null;
+        if ($pending && time() <= (int)($pending['expires'] ?? 0)) {
+            $email = trim((string)($pending['email'] ?? ''));
+            $role  = trim((string)($pending['role'] ?? 'peniaga'));
+        } else {
+            $email = trim($_POST['email'] ?? '');
+            $role  = trim($_POST['role'] ?? 'peniaga');
+        }
+        $otp     = trim($_POST['otp'] ?? '');
         $purpose = 'forgot_password';
 
         if ($email === '' || !in_array($role, ['peniaga', 'pengguna'], true)) {
@@ -444,9 +460,9 @@ try {
         }
     }
 
-    // Jika tiada akaun ditemui
+    // Jika tiada akaun ditemui (mesej generik untuk mengelakkan account enumeration)
     if (!$user || empty($user['email'])) {
-        jsonResponse('error', 'Akaun dengan e-mel atau nama pengguna ini tidak dijumpai dalam rekod sistem.');
+        jsonResponse('success', 'Sekiranya akaun tersebut berdaftar dalam sistem, pautan tetapan semula kata laluan telah dihantar ke alamat e-mel yang didaftarkan.');
     }
 
     // Padam token lama yang belum digunakan bagi e-mel ini

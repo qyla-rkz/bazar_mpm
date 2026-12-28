@@ -33,6 +33,39 @@ function parseEnvFile($filePath) {
     return $envVars;
 }
 
+// Kunci .env yang dibenarkan dan kunci sensitif yang perlu ditopengkan
+$allowedEnvKeys = [
+    'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASS',
+    'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_SECURE',
+    'APP_ENV', 'APP_DEBUG', 'APP_URL'
+];
+$maskedPlaceholder = '********';
+
+function isSensitiveEnvKey(string $key): bool {
+    return (bool)preg_match('/(PASS|SECRET|TOKEN|PRIVATE_KEY|API_KEY)/i', $key);
+}
+
+function maskRawEnvContent(string $raw, string $placeholder): string {
+    $lines = preg_split('/\r\n|\r|\n/', $raw);
+    $out = [];
+    foreach ($lines as $line) {
+        $trimmed = trim($line);
+        if ($trimmed === '' || strpos($trimmed, '#') === 0 || strpos($trimmed, '=') === false) {
+            $out[] = $line;
+            continue;
+        }
+        list($k, $v) = explode('=', $line, 2);
+        $keyName = trim($k);
+        $valClean = trim($v, " \t\n\r\0\x0B\"'");
+        if (isSensitiveEnvKey($keyName) && $valClean !== '') {
+            $out[] = $keyName . '=' . $placeholder;
+        } else {
+            $out[] = $line;
+        }
+    }
+    return implode("\n", $out);
+}
+
 // =========================================================
 // GET: AMBIL TETAPAN SISTEM & .ENV
 // =========================================================
@@ -44,8 +77,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $dbSettings = [];
     }
 
-    $envVars = parseEnvFile($envPath);
-    $rawEnv = file_exists($envPath) ? file_get_contents($envPath) : '';
+    $envVarsRaw = parseEnvFile($envPath);
+    $envVars = [];
+    foreach ($envVarsRaw as $k => $v) {
+        $envVars[$k] = (isSensitiveEnvKey($k) && $v !== '') ? $maskedPlaceholder : $v;
+    }
+    $rawEnvActual = file_exists($envPath) ? file_get_contents($envPath) : '';
+    $rawEnv = maskRawEnvContent($rawEnvActual, $maskedPlaceholder);
 
     $settings = [
         'maintenance_mode' => $dbSettings['maintenance_mode'] ?? '0'
@@ -220,28 +258,75 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    // 3. Simpan Terus fail .env
+    // 3. Simpan Terus fail .env (dengan semakan whitelist kunci & pemeliharaan nilai sensitif bertopeng)
     if ($action === 'save_raw_env') {
-        if (!isset($data['raw_env'])) {
+        if (!isset($data['raw_env']) || !is_string($data['raw_env'])) {
             echo json_encode(['status' => 'error', 'message' => 'Kandungan .env tidak disediakan.']);
             exit;
         }
 
-        $raw = $data['raw_env'];
+        $existingEnvVars = parseEnvFile($envPath);
+        $lines = preg_split('/\r\n|\r|\n/', $data['raw_env']);
+        $sanitizedLines = [];
+        $rejectedKeys = [];
+
+        foreach ($lines as $line) {
+            $trimmed = trim($line);
+            if ($trimmed === '' || strpos($trimmed, '#') === 0) {
+                $sanitizedLines[] = $line;
+                continue;
+            }
+            if (strpos($line, '=') === false) {
+                continue;
+            }
+            list($k, $v) = explode('=', $line, 2);
+            $keyName = trim($k);
+            if (!in_array($keyName, $allowedEnvKeys, true)) {
+                $rejectedKeys[] = $keyName;
+                continue;
+            }
+            $valTrimmed = trim($v);
+            $valUnquoted = trim($valTrimmed, "\"'");
+            if (isSensitiveEnvKey($keyName) && $valUnquoted === $maskedPlaceholder) {
+                $origVal = $existingEnvVars[$keyName] ?? '';
+                $needsQuote = ($origVal !== '' && preg_match('/[\s#&"\']/', $origVal));
+                $restored = $needsQuote ? '"' . str_replace('"', '\"', $origVal) . '"' : $origVal;
+                $sanitizedLines[] = $keyName . '=' . $restored;
+            } else {
+                // Elak aksara kawalan tidak sah
+                $cleanVal = str_replace(["\0"], '', $valTrimmed);
+                $sanitizedLines[] = $keyName . '=' . $cleanVal;
+            }
+        }
+
+        if (!empty($rejectedKeys)) {
+            http_response_code(400);
+            echo json_encode([
+                'status' => 'error',
+                'message' => 'Kunci konfigurasi tidak dibenarkan: ' . implode(', ', array_unique($rejectedKeys))
+            ]);
+            exit;
+        }
+
+        $finalContent = implode("\n", $sanitizedLines) . "\n";
 
         // Cipta salinan sandaran .env.bak
         if (file_exists($envPath)) {
             @copy($envPath, $envPath . '.bak');
         }
 
-        if (file_put_contents($envPath, $raw) === false) {
+        if (file_put_contents($envPath, $finalContent) === false) {
             echo json_encode(['status' => 'error', 'message' => 'Gagal menulis ke fail .env. Sila semak kebenaran fail/folder.']);
             exit;
         }
 
+        if (isset($conn) && function_exists('logAuditActivity')) {
+            logAuditActivity($conn, 'KEMASKINI_ENV', 'Super Admin mengemaskini konfigurasi fail .env');
+        }
+
         echo json_encode([
             'status' => 'success', 
-            'message' => 'Fail konfigurasi .env berjaya disimpan! Salinan sandaran (.env.bak) telah dicipta.'
+            'message' => 'Fail konfigurasi .env berjaya disimpan! Nilai kata laluan bertopeng dikekalkan dengan selamat.'
         ]);
         exit;
     }

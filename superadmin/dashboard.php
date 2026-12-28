@@ -1385,6 +1385,13 @@ $totalPendingActions = $pendingDelCount + $pendingBukaKemaskiniCount;
                     <span>Pengurusan Petak</span>
                 </a>
 
+                <!-- Laporan Tahunan -->
+                <a href="dashboard.php?page=laporan_tahunan"
+                    class="sidebar-link <?= $page == 'laporan_tahunan' ? 'active' : '' ?>">
+                    <i class="bi bi-file-earmark-bar-graph"></i>
+                    <span>Laporan Tahunan</span>
+                </a>
+
                 <!-- Pengurusan Hebahan -->
                 <a href="dashboard.php?page=maklumat"
                     class="sidebar-link <?= $page == 'maklumat' ? 'active' : '' ?>">
@@ -1460,6 +1467,9 @@ $totalPendingActions = $pendingDelCount + $pendingBukaKemaskiniCount;
                 } elseif ($page == 'petak') {
 
                     include 'petak.php';
+                } elseif ($page == 'laporan_tahunan') {
+
+                    include 'laporan_tahunan.php';
                 } elseif ($page == 'maklumat') {
 
                     include 'maklumat.php';
@@ -1728,6 +1738,7 @@ $totalPendingActions = $pendingDelCount + $pendingBukaKemaskiniCount;
                                         <a href="dashboard.php?page=urus_peniaga" class="sa-shortcut-pill"><i class="bi bi-shop"></i> Peniaga</a>
                                         <a href="dashboard.php?page=buka_kemaskini" class="sa-shortcut-pill"><i class="bi bi-unlock"></i> Buka Kemaskini</a>
                                         <a href="dashboard.php?page=petak" class="sa-shortcut-pill"><i class="bi bi-grid-3x3-gap"></i> Petak</a>
+                                        <a href="dashboard.php?page=laporan_tahunan" class="sa-shortcut-pill"><i class="bi bi-file-earmark-bar-graph"></i> Laporan Tahunan</a>
                                         <a href="dashboard.php?page=maklumat" class="sa-shortcut-pill"><i class="bi bi-megaphone"></i> Hebahan</a>
                                         <a href="dashboard.php?page=tetapan" class="sa-shortcut-pill"><i class="bi bi-gear"></i> Tetapan</a>
                                     </div>

@@ -452,11 +452,11 @@ $getPdfUrl = function ($filePath) use ($safeUsername) {
 
     foreach (array_unique($candidates) as $candidate) {
         if (is_file($docRoot . '/' . $candidate)) {
-            return '../' . $candidate;
+            return secureDocumentUrl($candidate, '../');
         }
     }
 
-    return '../' . $cleanPath;
+    return secureDocumentUrl($cleanPath, '../');
 };
 
 $gambarPemohonUrl = $getPdfUrl($gambarPemohon);

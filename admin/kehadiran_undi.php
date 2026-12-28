@@ -301,7 +301,13 @@ $statTidakHadirTotal = 0;
 $statTidakBerminatTotal = 0;
 $statDijualSemulaTotal = 0;
 $statDijualSemulaPetak = 0;
-$sAllRes = $conn->query("SELECT id, pilihan_petak, no_undi, no_resit_pelbagai, status_kehadiran_undi FROM permohonan_bazar WHERE status = 'Diluluskan' AND tahun_bazar = '{$tahunSemasa}' ORDER BY created_at ASC, id ASC");
+$stAll = $conn->prepare("SELECT id, pilihan_petak, no_undi, no_resit_pelbagai, status_kehadiran_undi FROM permohonan_bazar WHERE status = 'Diluluskan' AND tahun_bazar = ? ORDER BY created_at ASC, id ASC");
+$sAllRes = null;
+if ($stAll) {
+    $stAll->bind_param("s", $tahunSemasa);
+    $stAll->execute();
+    $sAllRes = $stAll->get_result();
+}
 if ($sAllRes) {
     while ($sRow = $sAllRes->fetch_assoc()) {
         $qS = $quotaUndianData['by_id'][(int)$sRow['id']] ?? null;

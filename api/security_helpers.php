@@ -13,6 +13,30 @@ if (!function_exists('applySecurityHeaders')) {
         header('X-Content-Type-Options: nosniff');
         header('Referrer-Policy: strict-origin-when-cross-origin');
         header('Permissions-Policy: geolocation=(), microphone=(), camera=()');
+        header("Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'");
+        if (function_exists('isHttpsRequest') && isHttpsRequest()) {
+            header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+        }
+    }
+}
+
+if (!function_exists('secureDocumentUrl')) {
+    /**
+     * Tukar laluan fail dalam uploads/permohonan/ kepada URL pelayan dokumen terlindung (api/view_document.php).
+     */
+    function secureDocumentUrl(string $path, string $prefix = '../'): string {
+        $trimmed = trim($path);
+        if ($trimmed === '') {
+            return '';
+        }
+        if (strpos($trimmed, 'http://') === 0 || strpos($trimmed, 'https://') === 0 || strpos($trimmed, 'api/view_document.php') !== false) {
+            return $trimmed;
+        }
+        $clean = ltrim(preg_replace('#^(\.\./|\./)+#', '', str_replace('\\', '/', $trimmed)), '/');
+        if (strpos($clean, 'uploads/permohonan/') === 0) {
+            return $prefix . 'api/view_document.php?file=' . rawurlencode($clean);
+        }
+        return $prefix . $clean;
     }
 }
 

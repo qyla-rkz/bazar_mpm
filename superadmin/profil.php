@@ -79,6 +79,11 @@ $id_pengguna = (int)$admin['id_pengguna'];
 $msgAvatarSuccess = '';
 $msgAvatarError = '';
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !verifyCsrfToken()) {
+    $msgAvatarError = 'Token keselamatan (CSRF) tidak sah. Sila muat semula halaman dan cuba lagi.';
+    $_POST = [];
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'kemaskini_gambar') {
     if (isset($_POST['padam_gambar']) && $_POST['padam_gambar'] === '1') {
         if (!empty($admin['gambar'])) {
@@ -1826,6 +1831,7 @@ unset($_SESSION['profil_error']);
         </div>
 
         <form method="POST">
+<?= csrfField() ?>
             <div style="margin-bottom: 16px;">
                 <label style="display: block; font-size: 13px; font-weight: 700; color: #344c46; margin-bottom: 6px;">ID Staf (Kekal)</label>
                 <input type="text" value="<?= htmlspecialchars($admin['id_staf']) ?>" disabled style="width: 100%; padding: 10px 14px; border: 1px solid #dce6e4; background: #f1f5f9; border-radius: 9px; color: #64748b; font-size: 14px; box-sizing: border-box;">
@@ -1893,6 +1899,7 @@ unset($_SESSION['profil_error']);
         <?php endif; ?>
 
         <form method="POST" action="dashboard.php?page=profil" id="changePasswordForm">
+<?= csrfField() ?>
             <input type="hidden" name="action" value="change_password">
 
             <!-- 1. Kata Laluan Semasa -->
@@ -2264,6 +2271,7 @@ unset($_SESSION['profil_error']);
         </div>
 
         <form method="POST" action="dashboard.php?page=profil" enctype="multipart/form-data" id="avatarUploadForm">
+<?= csrfField() ?>
             <input type="hidden" name="action" value="kemaskini_gambar">
 
             <!-- Pratonton Gambar -->
@@ -2310,6 +2318,7 @@ unset($_SESSION['profil_error']);
 
         <!-- Form Tersembunyi untuk Padam Gambar -->
         <form method="POST" action="dashboard.php?page=profil" id="deleteAvatarForm" style="display:none;">
+<?= csrfField() ?>
             <input type="hidden" name="action" value="kemaskini_gambar">
             <input type="hidden" name="padam_gambar" value="1">
         </form>

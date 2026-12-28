@@ -93,13 +93,15 @@ function sendPermohonanEmail(
         }
         $mail->Port       = $smtpPort;
 
-        $mail->SMTPOptions = [
-            'ssl' => [
-                'verify_peer' => false,
-                'verify_peer_name' => false,
-                'allow_self_signed' => true
-            ]
-        ];
+        if ($smtpSecure === '' || (defined('APP_ENV') && APP_ENV !== 'production')) {
+            $mail->SMTPOptions = [
+                'ssl' => [
+                    'verify_peer' => false,
+                    'verify_peer_name' => false,
+                    'allow_self_signed' => true
+                ]
+            ];
+        }
 
 
         /* =====================================================
@@ -789,13 +791,15 @@ function sendPengundianEmail(
         }
         $mail->Port       = $smtpPort;
 
-        $mail->SMTPOptions = [
-            'ssl' => [
-                'verify_peer' => false,
-                'verify_peer_name' => false,
-                'allow_self_signed' => true
-            ]
-        ];
+        if ($smtpSecure === '' || (defined('APP_ENV') && APP_ENV !== 'production')) {
+            $mail->SMTPOptions = [
+                'ssl' => [
+                    'verify_peer' => false,
+                    'verify_peer_name' => false,
+                    'allow_self_signed' => true
+                ]
+            ];
+        }
 
         $mail->setFrom(
             $smtpUser,
@@ -1026,13 +1030,15 @@ function sendPeringatanSemakanEmail(
         }
         $mail->Port       = $smtpPort;
 
-        $mail->SMTPOptions = [
-            'ssl' => [
-                'verify_peer' => false,
-                'verify_peer_name' => false,
-                'allow_self_signed' => true
-            ]
-        ];
+        if ($smtpSecure === '' || (defined('APP_ENV') && APP_ENV !== 'production')) {
+            $mail->SMTPOptions = [
+                'ssl' => [
+                    'verify_peer' => false,
+                    'verify_peer_name' => false,
+                    'allow_self_signed' => true
+                ]
+            ];
+        }
 
         $mail->setFrom(
             $smtpUser,

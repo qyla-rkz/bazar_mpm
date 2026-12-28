@@ -78,6 +78,11 @@ $id_pengguna = (int)$admin['id_pengguna'];
 $msgAvatarSuccess = '';
 $msgAvatarError = '';
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !verifyCsrfToken()) {
+    $msgAvatarError = 'Token keselamatan (CSRF) tidak sah. Sila muat semula halaman dan cuba lagi.';
+    $_POST = [];
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'kemaskini_gambar') {
     if (isset($_POST['padam_gambar']) && $_POST['padam_gambar'] === '1') {
         if (!empty($admin['gambar'])) {
@@ -1884,6 +1889,7 @@ unset($_SESSION['profil_error']);
             </button>
 
             <form method="POST" style="margin:0;">
+<?= csrfField() ?>
 
                 <button
                     type="button"
@@ -2137,6 +2143,7 @@ unset($_SESSION['profil_error']);
 
 
         <form method="POST">
+<?= csrfField() ?>
 
             <button
                 type="submit"
@@ -2214,6 +2221,7 @@ unset($_SESSION['profil_error']);
 
 
             <form method="POST">
+<?= csrfField() ?>
 
                 <input
                     type="text"
@@ -2280,6 +2288,7 @@ unset($_SESSION['profil_error']);
             <?php endif; ?>
 
             <form method="POST" action="dashboard.php?page=profil">
+<?= csrfField() ?>
 
                 <div class="password-field">
                     <label for="old_password">
@@ -2744,6 +2753,7 @@ unset($_SESSION['profil_error']);
         </div>
 
         <form method="POST" action="dashboard.php?page=profil" enctype="multipart/form-data" id="avatarUploadForm">
+<?= csrfField() ?>
             <input type="hidden" name="action" value="kemaskini_gambar">
 
             <!-- Pratonton Gambar -->
@@ -2790,6 +2800,7 @@ unset($_SESSION['profil_error']);
 
         <!-- Form Tersembunyi untuk Padam Gambar -->
         <form method="POST" action="dashboard.php?page=profil" id="deleteAvatarForm" style="display:none;">
+<?= csrfField() ?>
             <input type="hidden" name="action" value="kemaskini_gambar">
             <input type="hidden" name="padam_gambar" value="1">
         </form>

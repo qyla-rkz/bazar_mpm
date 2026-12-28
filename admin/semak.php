@@ -876,7 +876,7 @@ function resolveSemakFileUrl($filePath, $username = '')
 
     // 1. Cuba laluan asal fail jika fail wujud
     if ($docRoot && is_file($docRoot . '/' . $cleanPath)) {
-        return '../' . $cleanPath;
+        return secureDocumentUrl($cleanPath, '../');
     }
 
     $candidates = [];
@@ -900,11 +900,11 @@ function resolveSemakFileUrl($filePath, $username = '')
 
     foreach (array_unique($candidates) as $candidate) {
         if ($docRoot && is_file($docRoot . '/' . $candidate)) {
-            return '../' . $candidate;
+            return secureDocumentUrl($candidate, '../');
         }
     }
 
-    return '../' . $cleanPath;
+    return secureDocumentUrl($cleanPath, '../');
 }
 
 function resolveApplicantPhotoUrl($gambarPemohon, $username = '', $no_kp = '', $gmail = '', $conn = null)

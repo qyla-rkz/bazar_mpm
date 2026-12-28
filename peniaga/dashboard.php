@@ -261,11 +261,11 @@ function resolveDocUrl($docPath, $username = '') {
 
     foreach (array_unique($candidates) as $candidate) {
         if ($docRoot && is_file($docRoot . '/' . $candidate)) {
-            return '../' . $candidate;
+            return secureDocumentUrl($candidate, '../');
         }
     }
 
-    return '../' . $cleanPath;
+    return secureDocumentUrl($cleanPath, '../');
 }
 ?>
 <!DOCTYPE html>

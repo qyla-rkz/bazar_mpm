@@ -14,10 +14,7 @@ $currentPage = basename($_SERVER['PHP_SELF'] ?? '');
 
 $resolveHeaderPic = function($pic) {
     if (empty($pic)) return '';
-    if (strpos($pic, 'http://') === 0 || strpos($pic, 'https://') === 0) return $pic;
-    $clean = ltrim($pic, '/');
-    if (strpos($clean, '../') === 0) return $clean;
-    return '../' . $clean;
+    return secureDocumentUrl((string)$pic, '../');
 };
 
 // Dapatkan gambar profil terkini (gambar_pemohon)
