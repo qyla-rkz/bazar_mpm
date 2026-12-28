@@ -10,12 +10,16 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-requirePeniagaAuth('../login_peniaga.php');
-
 $edit_id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['id'])) {
     $edit_id = (int)$_POST['id'];
 }
+
+$loginRedirectUrl = ($edit_id > 0)
+    ? ('../login_peniaga.php?next=kemaskini&id=' . $edit_id)
+    : '../login_peniaga.php';
+
+requirePeniagaAuth($loginRedirectUrl);
 
 // Jika tiada ID permohonan yang spesifik dipilih, alihkan terus ke Sejarah Permohonan
 if ($edit_id <= 0 && $_SERVER['REQUEST_METHOD'] !== 'POST') {

@@ -158,7 +158,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                     logAuditActivity($conn, 'LOGIN_PENIAGA_BERJAYA', 'Log masuk peniaga berjaya', $peniaga['id_peniaga']);
 
-                    header('Location: peniaga/dashboard.php');
+                    $nextPage = trim((string)($_POST['next'] ?? ($_GET['next'] ?? '')));
+                    $nextId   = (int)($_POST['next_id'] ?? ($_GET['id'] ?? 0));
+                    if ($nextPage === 'kemaskini' && $nextId > 0) {
+                        header('Location: peniaga/kemaskini.php?id=' . $nextId);
+                    } else {
+                        header('Location: peniaga/dashboard.php');
+                    }
                     exit;
                 } else {
                     recordFailedLogin($conn, $identifier, 'peniaga');
@@ -1634,6 +1640,14 @@ if (!empty($error) || !empty($info_msg) || (isset($_GET['step']) && $_GET['step'
                     <!-- Form Log Masuk Peniaga (Username / Email & Password) -->
                     <form method="POST" action="login_peniaga.php" style="margin-bottom: 0.5rem;">
                         <?= csrfField() ?>
+                        <?php
+                        $loginNext = trim((string)($_GET['next'] ?? ($_POST['next'] ?? '')));
+                        $loginNextId = (int)($_GET['id'] ?? ($_POST['next_id'] ?? 0));
+                        if ($loginNext === 'kemaskini' && $loginNextId > 0):
+                        ?>
+                            <input type="hidden" name="next" value="kemaskini">
+                            <input type="hidden" name="next_id" value="<?= $loginNextId ?>">
+                        <?php endif; ?>
                         <div class="auth-form-group">
                             <label class="auth-label" for="username">Username atau E-mel Peniaga</label>
                             <div class="auth-input-wrap">

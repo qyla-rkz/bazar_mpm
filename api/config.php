@@ -70,9 +70,26 @@ if (!function_exists('getRequestHost')) {
 
 if (!function_exists('getAppBasePath')) {
     /**
-     * Kesan laluan asas aplikasi secara automatik ('' jika di root DocumentRoot, atau '/bazar_mpm' jika dalam subfolder).
+     * Kesan laluan asas aplikasi secara automatik ('' jika di root, atau '/bazar_mpm' jika dalam subfolder / Apache Alias).
      */
     function getAppBasePath(): string {
+        // 1. Kesan daripada SCRIPT_NAME (paling tepat walaupun pelayan guna Apache Alias / symlink)
+        $scriptName = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+        if ($scriptName !== '' && $scriptName[0] === '/') {
+            if (preg_match('#^(.*?)/(?:admin|superadmin|peniaga|ketua_jabatan|api)/#i', $scriptName, $m)) {
+                $base = rtrim($m[1], '/');
+                return $base === '' ? '' : $base;
+            }
+            $dir = rtrim(dirname($scriptName), '/');
+            if ($dir !== '' && $dir !== '.' && $dir !== '/') {
+                return $dir;
+            }
+            if ($dir === '' || $dir === '/') {
+                return '';
+            }
+        }
+
+        // 2. Fallback: bandingkan DOCUMENT_ROOT dengan direktori aplikasi
         $docRoot = !empty($_SERVER['DOCUMENT_ROOT']) ? realpath($_SERVER['DOCUMENT_ROOT']) : false;
         $appRoot = realpath(dirname(__DIR__));
         if ($docRoot !== false && $appRoot !== false) {
@@ -85,6 +102,8 @@ if (!function_exists('getAppBasePath')) {
                 return '/' . trim(substr($appNorm, strlen($docNorm)), '/');
             }
         }
+
+        // 3. Fallback: laluan dalam APP_URL
         $envUrl = trim((string)($_ENV['APP_URL'] ?? (getenv('APP_URL') ?: '')));
         if ($envUrl !== '') {
             $envHost = (string)(parse_url($envUrl, PHP_URL_HOST) ?? '');
