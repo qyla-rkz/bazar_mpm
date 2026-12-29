@@ -128,10 +128,13 @@ if (!function_exists('getAppUrl')) {
      */
     function getAppUrl(): string {
         $envUrl = trim((string)($_ENV['APP_URL'] ?? (getenv('APP_URL') ?: '')));
+        if ($envUrl !== '' && !preg_match('#^https?://#i', $envUrl)) {
+            $envUrl = 'https://' . ltrim($envUrl, '/');
+        }
         $reqHost = getRequestHost();
         if ($envUrl !== '') {
             $envHost = (string)(parse_url($envUrl, PHP_URL_HOST) ?? '');
-            if (!(isLocalHostName($envHost) && $reqHost !== '' && !isLocalHostName($reqHost))) {
+            if ($envHost !== '' && !(isLocalHostName($envHost) && $reqHost !== '' && !isLocalHostName($reqHost))) {
                 return rtrim($envUrl, '/');
             }
         }
@@ -140,7 +143,10 @@ if (!function_exists('getAppUrl')) {
             || (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https')
             || (strtolower((string)($_SERVER['HTTP_X_FORWARDED_SSL'] ?? '')) === 'on');
         $protocol = $isHttps ? 'https://' : 'http://';
-        $host = $reqHost !== '' ? $reqHost : 'localhost';
+        $host = $reqHost !== '' ? $reqHost : 'smartbazar.mpmuar.gov.my';
+        if (isLocalHostName($host)) {
+            return rtrim($protocol . $host . getAppBasePath(), '/');
+        }
         return rtrim($protocol . $host . getAppBasePath(), '/');
     }
 }
@@ -550,7 +556,209 @@ try {
             KEY (`token`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     ");
+
+    // Pastikan jadual notifikasi_peniaga wujud bagi notifikasi dalam sistem peniaga
+    $conn->query("
+        CREATE TABLE IF NOT EXISTS `notifikasi_peniaga` (
+            `id` INT AUTO_INCREMENT PRIMARY KEY,
+            `peniaga_id` INT NULL,
+            `email` VARCHAR(255) NOT NULL DEFAULT '',
+            `username` VARCHAR(100) NULL,
+            `permohonan_id` INT NULL,
+            `no_rujukan` VARCHAR(100) NULL,
+            `jenis` VARCHAR(60) NOT NULL DEFAULT 'Umum',
+            `tajuk` VARCHAR(255) NOT NULL,
+            `ringkasan` TEXT NULL,
+            `kandungan_html` LONGTEXT NULL,
+            `pautan` VARCHAR(255) NULL,
+            `emel_dihantar` TINYINT(1) NOT NULL DEFAULT 0,
+            `dibaca` TINYINT(1) NOT NULL DEFAULT 0,
+            `tarikh_dibaca` DATETIME NULL,
+            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY `idx_peniaga_id` (`peniaga_id`),
+            KEY `idx_email` (`email`),
+            KEY `idx_username` (`username`),
+            KEY `idx_dibaca` (`dibaca`),
+            KEY `idx_created_at` (`created_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+    ");
 } catch (Throwable $e) {}
+
+if (!function_exists('createPeniagaNotification')) {
+    /**
+     * Simpan notifikasi dalam sistem untuk peniaga (dipautkan secara automatik apabila e-mel auto-generate dijana).
+     */
+    function createPeniagaNotification($conn, array $data): int {
+        if (!($conn instanceof mysqli)) {
+            return 0;
+        }
+        try {
+            $email = trim((string)($data['email'] ?? ''));
+            $username = trim((string)($data['username'] ?? ''));
+            $peniagaId = isset($data['peniaga_id']) && (int)$data['peniaga_id'] > 0 ? (int)$data['peniaga_id'] : null;
+            $noKp = trim((string)($data['no_kp'] ?? ''));
+            $permohonanId = isset($data['permohonan_id']) && (int)$data['permohonan_id'] > 0 ? (int)$data['permohonan_id'] : null;
+            $noRujukan = trim((string)($data['no_rujukan'] ?? ''));
+            $jenis = trim((string)($data['jenis'] ?? 'Umum'));
+            $tajuk = trim((string)($data['tajuk'] ?? 'Notifikasi Sistem SMART BAZAR@MUAR'));
+            $ringkasan = trim((string)($data['ringkasan'] ?? ''));
+            $kandunganHtml = (string)($data['kandungan_html'] ?? '');
+            $pautan = trim((string)($data['pautan'] ?? ''));
+            $emelDihantar = !empty($data['emel_dihantar']) ? 1 : 0;
+
+            if (mb_strlen($tajuk) > 255) {
+                $tajuk = mb_substr($tajuk, 0, 252) . '...';
+            }
+
+            // Cuba padankan peniaga_id / username / email daripada jadual peniaga
+            if ($peniagaId === null || $username === '' || $email === '') {
+                $cleanNoKp = preg_replace('/\D/', '', $noKp);
+                $stmtP = $conn->prepare("
+                    SELECT id_peniaga, username, email
+                    FROM peniaga
+                    WHERE (? != '' AND email = ?)
+                       OR (? != '' AND username = ?)
+                       OR (? != '' AND REPLACE(REPLACE(COALESCE(no_kp, ''), '-', ''), ' ', '') = ?)
+                    LIMIT 1
+                ");
+                if ($stmtP) {
+                    $stmtP->bind_param("ssssss", $email, $email, $username, $username, $cleanNoKp, $cleanNoKp);
+                    $stmtP->execute();
+                    $resP = $stmtP->get_result();
+                    if ($resP && $rowP = $resP->fetch_assoc()) {
+                        if ($peniagaId === null && !empty($rowP['id_peniaga'])) {
+                            $peniagaId = (int)$rowP['id_peniaga'];
+                        }
+                        if ($username === '' && !empty($rowP['username'])) {
+                            $username = (string)$rowP['username'];
+                        }
+                        if ($email === '' && !empty($rowP['email'])) {
+                            $email = (string)$rowP['email'];
+                        }
+                    }
+                    $stmtP->close();
+                }
+            }
+
+            if ($peniagaId === null && $email === '' && $username === '') {
+                return 0;
+            }
+
+            $stmt = $conn->prepare("
+                INSERT INTO notifikasi_peniaga
+                    (peniaga_id, email, username, permohonan_id, no_rujukan, jenis, tajuk, ringkasan, kandungan_html, pautan, emel_dihantar)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            if (!$stmt) {
+                return 0;
+            }
+
+            $uVal = $username !== '' ? $username : null;
+            $refVal = $noRujukan !== '' ? $noRujukan : null;
+            $ringVal = $ringkasan !== '' ? $ringkasan : null;
+            $htmlVal = $kandunganHtml !== '' ? $kandunganHtml : null;
+            $linkVal = $pautan !== '' ? $pautan : null;
+
+            $stmt->bind_param(
+                "ississssssi",
+                $peniagaId,
+                $email,
+                $uVal,
+                $permohonanId,
+                $refVal,
+                $jenis,
+                $tajuk,
+                $ringVal,
+                $htmlVal,
+                $linkVal,
+                $emelDihantar
+            );
+            $stmt->execute();
+            $insertId = (int)$stmt->insert_id;
+            $stmt->close();
+            return $insertId;
+        } catch (Throwable $e) {
+            error_log('createPeniagaNotification Error: ' . $e->getMessage());
+            return 0;
+        }
+    }
+}
+
+if (!function_exists('getPeniagaUnreadNotificationCount')) {
+    function getPeniagaUnreadNotificationCount($conn, int $peniagaId = 0, string $email = '', string $username = ''): int {
+        if (!($conn instanceof mysqli)) {
+            return 0;
+        }
+        $email = trim($email);
+        $username = trim($username);
+        if ($peniagaId <= 0 && $email === '' && $username === '') {
+            return 0;
+        }
+        try {
+            $stmt = $conn->prepare("
+                SELECT COUNT(*) AS cnt
+                FROM notifikasi_peniaga
+                WHERE dibaca = 0
+                  AND (
+                      (? > 0 AND peniaga_id = ?)
+                      OR (? != '' AND email = ?)
+                      OR (? != '' AND username = ?)
+                  )
+            ");
+            if (!$stmt) return 0;
+            $stmt->bind_param("iissss", $peniagaId, $peniagaId, $email, $email, $username, $username);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            return (int)($row['cnt'] ?? 0);
+        } catch (Throwable $e) {
+            return 0;
+        }
+    }
+}
+
+if (!function_exists('getPeniagaNotifications')) {
+    function getPeniagaNotifications($conn, int $peniagaId = 0, string $email = '', string $username = '', int $limit = 20, int $offset = 0, bool $onlyUnread = false): array {
+        if (!($conn instanceof mysqli)) {
+            return [];
+        }
+        $email = trim($email);
+        $username = trim($username);
+        if ($peniagaId <= 0 && $email === '' && $username === '') {
+            return [];
+        }
+        $limit = max(1, min(100, $limit));
+        $offset = max(0, $offset);
+        try {
+            $unreadClause = $onlyUnread ? "AND dibaca = 0" : "";
+            $sql = "
+                SELECT id, peniaga_id, email, username, permohonan_id, no_rujukan, jenis, tajuk, ringkasan, kandungan_html, pautan, emel_dihantar, dibaca, tarikh_dibaca, created_at
+                FROM notifikasi_peniaga
+                WHERE (
+                    (? > 0 AND peniaga_id = ?)
+                    OR (? != '' AND email = ?)
+                    OR (? != '' AND username = ?)
+                )
+                {$unreadClause}
+                ORDER BY created_at DESC, id DESC
+                LIMIT ? OFFSET ?
+            ";
+            $stmt = $conn->prepare($sql);
+            if (!$stmt) return [];
+            $stmt->bind_param("iissssii", $peniagaId, $peniagaId, $email, $email, $username, $username, $limit, $offset);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            $items = [];
+            while ($row = $res->fetch_assoc()) {
+                $items[] = $row;
+            }
+            $stmt->close();
+            return $items;
+        } catch (Throwable $e) {
+            return [];
+        }
+    }
+}
 
 // Inisialisasi jadual keselamatan (login_attempts & audit_log)
 initSecurityTables($conn);

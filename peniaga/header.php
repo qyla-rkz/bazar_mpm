@@ -567,8 +567,9 @@ body::-webkit-scrollbar {
         </li>
     </ul>
 
-    <!-- Profile Chip with Box Dropdown + Mobile Menu Toggle -->
+    <!-- Notification Bell + Profile Chip with Box Dropdown + Mobile Menu Toggle -->
     <div class="navbar-right-controls">
+    <?php include __DIR__ . '/notifikasi_widget.php'; ?>
     <div class="user-dropdown-wrapper">
         <button class="user-chip-btn" id="userMenuBtn" type="button" onclick="togglePeniagaDropdown(event)">
             <?php if (!empty($userPic)): ?>
@@ -598,6 +599,10 @@ body::-webkit-scrollbar {
             <a href="profil.php" class="dropdown-item item-profil">
                 <i class="bi bi-person-circle"></i>
                 <span>Profil Saya</span>
+            </a>
+            <a href="notifikasi.php" class="dropdown-item">
+                <i class="bi bi-bell-fill" style="color:#00897b;"></i>
+                <span>Notifikasi</span>
             </a>
             <div class="dropdown-divider"></div>
             <a href="logout.php" class="dropdown-item item-logout" onclick="return confirm('Adakah anda pasti mahu log keluar?');">

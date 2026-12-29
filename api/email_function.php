@@ -45,6 +45,17 @@ if (!function_exists('resolvePeniagaEmail')) {
     }
 }
 
+if (!function_exists('_extractNotifSummary')) {
+    function _extractNotifSummary(string $altText, int $maxLen = 190): string {
+        $text = preg_replace('/^Assalamualaikum\s+dan\s+Salam\s+Sejahtera[^\n]*\n+/i', '', trim($altText));
+        $text = preg_replace('/\s+/', ' ', trim((string)$text));
+        if (mb_strlen($text) > $maxLen) {
+            return rtrim(mb_substr($text, 0, $maxLen - 3)) . '...';
+        }
+        return $text;
+    }
+}
+
 /* =========================================================
    SEND PERMOHONAN EMAIL
 ========================================================= */
@@ -57,11 +68,18 @@ function sendPermohonanEmail(
     $email_content = '',
     $extraDetails = []
 ) {
+    global $conn;
     if ($status === 'Tidak Layak') {
         return false;
     }
 
     $mail = new PHPMailer(true);
+    $subject = '';
+    $message = '';
+    $altMessage = '';
+    $refNo = '';
+    $notifJenis = trim((string)$status);
+    $notifPautan = 'sejarah.php';
 
     try {
 
@@ -378,9 +396,18 @@ function sendPermohonanEmail(
                     </div>
 
                     <div style="text-align: center; margin: 25px 0 10px;">
-                        <a href="' . htmlspecialchars($linkKemaskini, ENT_QUOTES, 'UTF-8') . '" style="display: inline-block; background: linear-gradient(135deg, #d97706 0%, #b45309 100%); color: #ffffff; padding: 12px 28px; border-radius: 8px; font-weight: bold; font-size: 14px; text-decoration: none; box-shadow: 0 4px 12px rgba(217,119,6,0.3);">
-                            ✏️ Kemas Kini Permohonan Sekarang
-                        </a>
+                        <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin: 0 auto;">
+                            <tr>
+                                <td align="center" bgcolor="#d97706" style="border-radius: 8px; background-color: #d97706;">
+                                    <a href="' . htmlspecialchars($linkKemaskini, ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 12px 28px; font-family: \'Segoe UI\', Arial, Helvetica, sans-serif; font-size: 14px; font-weight: bold; color: #ffffff; text-decoration: none; border-radius: 8px; border: 1px solid #b45309;">
+                                        &#9999;&#65039; Kemas Kini Permohonan Sekarang
+                                    </a>
+                                </td>
+                            </tr>
+                        </table>
+                        <p style="margin: 10px 0 0; font-size: 11.5px; color: #64748b; word-break: break-all;">
+                            Jika butang di atas tidak berfungsi, sila klik pautan ini: <a href="' . htmlspecialchars($linkKemaskini, ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener noreferrer" style="color: #b45309; text-decoration: underline;">' . htmlspecialchars($linkKemaskini, ENT_QUOTES, 'UTF-8') . '</a>
+                        </p>
                     </div>
                 ';
 
@@ -452,7 +479,7 @@ function sendPermohonanEmail(
                             Sila buat <strong>semakan semula ke atas butiran permohonan dan dokumen</strong> yang telah dimuat naik. Sekiranya terdapat sebarang kesilapan atau maklumat/dokumen yang perlu diperbaharui, <strong>permohonan tersebut boleh dikemas kini</strong> secara terus melalui portal SMART BAZAR@MUAR sebelum pihak MPM memuktamadkan semakan.
                         </p>
                         <div style="text-align: center; margin-top: 12px;">
-                            <a href="' . htmlspecialchars(getAppUrl() . '/login_peniaga.php', ENT_QUOTES, 'UTF-8') . '" style="display: inline-block; background-color: #0d9488; color: #ffffff; padding: 9px 20px; border-radius: 6px; font-weight: bold; font-size: 13px; text-decoration: none; box-shadow: 0 2px 4px rgba(13,148,136,0.2);">
+                            <a href="' . htmlspecialchars(getAppUrl() . '/login_peniaga.php', ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: #0d9488; color: #ffffff; padding: 9px 20px; border-radius: 6px; font-weight: bold; font-size: 13px; text-decoration: none; box-shadow: 0 2px 4px rgba(13,148,136,0.2);">
                                 🔍 Semak &amp; Kemas Kini Permohonan
                             </a>
                         </div>
@@ -527,7 +554,7 @@ function sendPermohonanEmail(
                             Sekiranya terdapat sebarang maklumat yang tidak lengkap atau dokumen sokongan yang perlu diperbetulkan (seperti Kad Pengenalan, Suntikan Anti-Tifoid, Sijil Pengendali Makanan, atau SSM), <strong>permohonan tersebut boleh dikemas kini</strong> dengan segera sebelum tarikh tutup semakan.
                         </p>
                         <div style="text-align: center; margin-top: 14px;">
-                            <a href="' . htmlspecialchars(getAppUrl() . '/login_peniaga.php', ENT_QUOTES, 'UTF-8') . '" style="display: inline-block; background-color: #059669; color: #ffffff; padding: 10px 24px; border-radius: 6px; font-weight: bold; font-size: 13px; text-decoration: none; box-shadow: 0 2px 6px rgba(5,150,105,0.25);">
+                            <a href="' . htmlspecialchars(getAppUrl() . '/login_peniaga.php', ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: #059669; color: #ffffff; padding: 10px 24px; border-radius: 6px; font-weight: bold; font-size: 13px; text-decoration: none; box-shadow: 0 2px 6px rgba(5,150,105,0.25);">
                                 ✏️ Log Masuk &amp; Kemas Kini Permohonan
                             </a>
                         </div>
@@ -741,12 +768,40 @@ function sendPermohonanEmail(
 
 
         /* =====================================================
-           SEND
+           SEND & SIMPAN NOTIFIKASI DALAM SISTEM
         ===================================================== */
 
-        $mail->send();
+        $appIdNotif = !empty($extraDetails['id']) ? (int)$extraDetails['id'] : 0;
+        if (in_array($status, ['Perlu Kemaskini', 'Peringatan Semakan'], true) && $appIdNotif > 0) {
+            $notifPautan = 'kemaskini.php?id=' . $appIdNotif;
+        }
 
-        return true;
+        $emailSentOk = false;
+        try {
+            $mail->send();
+            $emailSentOk = true;
+        } catch (Exception $sendEx) {
+            error_log('PHPMailer Error: ' . $sendEx->getMessage());
+            $emailSentOk = false;
+        }
+
+        if (isset($conn) && ($conn instanceof mysqli) && function_exists('createPeniagaNotification')) {
+            createPeniagaNotification($conn, [
+                'email'          => (string)$gmail,
+                'username'       => (string)($extraDetails['username'] ?? ''),
+                'no_kp'          => (string)($extraDetails['no_kp'] ?? ''),
+                'permohonan_id'  => $appIdNotif > 0 ? $appIdNotif : null,
+                'no_rujukan'     => $refNo,
+                'jenis'          => $notifJenis !== '' ? $notifJenis : 'Umum',
+                'tajuk'          => $subject,
+                'ringkasan'      => _extractNotifSummary($altMessage),
+                'kandungan_html' => $message,
+                'pautan'         => $notifPautan,
+                'emel_dihantar'  => $emailSentOk ? 1 : 0,
+            ]);
+        }
+
+        return $emailSentOk;
     } catch (Exception $e) {
         error_log('PHPMailer Error: ' . $e->getMessage());
         return false;
@@ -764,6 +819,7 @@ function sendPengundianEmail(
     $undianData,
     $permohonanData
 ) {
+    global $conn;
     $mail = new PHPMailer(true);
 
     try {
@@ -985,8 +1041,33 @@ function sendPengundianEmail(
             . "Lokasi Google Maps: https://maps.app.goo.gl/LKwyMUFgF84gsLAr7\n"
             . "E-mel: " . $smtpUser;
 
-        $mail->send();
-        return true;
+        $emailSentOk = false;
+        try {
+            $mail->send();
+            $emailSentOk = true;
+        } catch (Exception $sendEx) {
+            error_log('PHPMailer sendPengundianEmail Error: ' . $sendEx->getMessage());
+            $emailSentOk = false;
+        }
+
+        if (isset($conn) && ($conn instanceof mysqli) && function_exists('createPeniagaNotification')) {
+            $appIdUndi = !empty($permohonanData['id']) ? (int)$permohonanData['id'] : 0;
+            createPeniagaNotification($conn, [
+                'email'          => (string)$gmail,
+                'username'       => (string)($permohonanData['username'] ?? ''),
+                'no_kp'          => (string)($permohonanData['no_kp'] ?? ''),
+                'permohonan_id'  => $appIdUndi > 0 ? $appIdUndi : null,
+                'no_rujukan'     => $refNo !== '-' ? $refNo : '',
+                'jenis'          => 'Pengundian',
+                'tajuk'          => $subject,
+                'ringkasan'      => _extractNotifSummary($mail->AltBody),
+                'kandungan_html' => $message,
+                'pautan'         => 'sejarah.php',
+                'emel_dihantar'  => $emailSentOk ? 1 : 0,
+            ]);
+        }
+
+        return $emailSentOk;
     } catch (Exception $e) {
         error_log('PHPMailer sendPengundianEmail Error: ' . $e->getMessage());
         return false;
@@ -1003,6 +1084,7 @@ function sendPeringatanSemakanEmail(
     $nama_penuh,
     $permohonanData = []
 ) {
+    global $conn;
     $mail = new PHPMailer(true);
 
     try {
@@ -1116,9 +1198,18 @@ function sendPeringatanSemakanEmail(
                     Sekiranya anda mendapati maklumat tidak tepat atau dokumen yang telah dimuat naik kabur / tidak lengkap, anda <strong>boleh mengemas kini permohonan tersebut secara terus</strong> melalui portal SMART BAZAR@MUAR sekarang.
                 </p>
                 <div style="text-align: center; margin: 15px 0 6px;">
-                    <a href="' . htmlspecialchars($linkKemaskini, ENT_QUOTES, 'UTF-8') . '" style="display: inline-block; background-color: #059669; color: #ffffff; padding: 11px 26px; border-radius: 8px; font-weight: bold; font-size: 13.5px; text-decoration: none; box-shadow: 0 3px 8px rgba(5,150,105,0.25);">
-                        🔍 Semak &amp; Kemas Kini Permohonan Sekarang
-                    </a>
+                    <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin: 0 auto;">
+                        <tr>
+                            <td align="center" bgcolor="#059669" style="border-radius: 8px; background-color: #059669;">
+                                <a href="' . htmlspecialchars($linkKemaskini, ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 11px 26px; font-family: \'Segoe UI\', Arial, Helvetica, sans-serif; font-size: 13.5px; font-weight: bold; color: #ffffff; text-decoration: none; border-radius: 8px; border: 1px solid #047857;">
+                                    &#128269; Semak &amp; Kemas Kini Permohonan Sekarang
+                                </a>
+                            </td>
+                        </tr>
+                    </table>
+                    <p style="margin: 10px 0 0; font-size: 11.5px; color: #475569; word-break: break-all;">
+                        Jika butang di atas tidak berfungsi, sila klik pautan ini: <a href="' . htmlspecialchars($linkKemaskini, ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener noreferrer" style="color: #047857; text-decoration: underline;">' . htmlspecialchars($linkKemaskini, ENT_QUOTES, 'UTF-8') . '</a>
+                    </p>
                 </div>
             </div>
 
@@ -1194,8 +1285,32 @@ function sendPeringatanSemakanEmail(
             . "Jalan Pintasan Muar, 84000 Muar, Johor Darul Ta'zim\n"
             . "E-mel: " . $smtpUser;
 
-        $mail->send();
-        return true;
+        $emailSentOk = false;
+        try {
+            $mail->send();
+            $emailSentOk = true;
+        } catch (Exception $sendEx) {
+            error_log('PHPMailer sendPeringatanSemakanEmail Error: ' . $sendEx->getMessage());
+            $emailSentOk = false;
+        }
+
+        if (isset($conn) && ($conn instanceof mysqli) && function_exists('createPeniagaNotification')) {
+            createPeniagaNotification($conn, [
+                'email'          => (string)$gmail,
+                'username'       => (string)($permohonanData['username'] ?? ''),
+                'no_kp'          => (string)($permohonanData['no_kp'] ?? ''),
+                'permohonan_id'  => $appId > 0 ? $appId : null,
+                'no_rujukan'     => $refNo,
+                'jenis'          => 'Peringatan Semakan',
+                'tajuk'          => $subject,
+                'ringkasan'      => _extractNotifSummary($mail->AltBody),
+                'kandungan_html' => $message,
+                'pautan'         => $appId > 0 ? ('kemaskini.php?id=' . $appId) : 'sejarah.php',
+                'emel_dihantar'  => $emailSentOk ? 1 : 0,
+            ]);
+        }
+
+        return $emailSentOk;
     } catch (Exception $e) {
         error_log('PHPMailer sendPeringatanSemakanEmail Error: ' . $e->getMessage());
         return false;
