@@ -98,7 +98,6 @@ $sql = "
         ON p.id_jabatan = j.id_jabatan
 
     WHERE pb.id = ?
-    AND pb.status = 'Diluluskan'
 
     LIMIT 1
 ";
@@ -161,7 +160,7 @@ if (!$permohonan) {
                 <strong>Permohonan tidak dijumpai.</strong>
 
                 <p>
-                    Rekod permohonan yang diluluskan ini mungkin
+                    Rekod permohonan ini mungkin
                     telah dipadam atau tidak wujud.
                 </p>
 
