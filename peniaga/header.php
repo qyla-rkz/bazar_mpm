@@ -551,7 +551,7 @@ body::-webkit-scrollbar {
             </a>
         </li>
         <li>
-            <a href="dashboard.php#syarat" class="dash-nav-link <?= ($currentPage === 'syarat.php') ? 'active' : '' ?>">
+            <a href="dashboard.php#syarat" class="dash-nav-link">
                 <i class="bi bi-journal-text"></i> Syarat
             </a>
         </li>

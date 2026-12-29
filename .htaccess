@@ -1,4 +1,4 @@
-DirectoryIndex index.php portal.php login.php
+DirectoryIndex index.php
 
 # 1. Halang akses ke fail sensitif (seperti .env)
 <FilesMatch "^\.">
